@@ -175,6 +175,11 @@ class TraceBuilder:
     def lap_numbers(self) -> list[int]:
         return sorted(n for n, lap in self._laps.items() if len(lap.rows) >= 2)
 
+    def discard(self, lap_number: int) -> None:
+        """Forget a lap's samples. The live engine keeps only the lap in progress."""
+        self._laps.pop(lap_number, None)
+        self._last_sector.pop(lap_number, None)
+
     def rewinds(self, lap_number: int) -> int:
         lap = self._laps.get(lap_number)
         return lap.rewinds if lap else 0

@@ -32,6 +32,8 @@ offset size  field
 
 **CRC-16/CCITT-FALSE**: polynomial 0x1021, initial value 0xFFFF, no reflection, no final
 XOR. Check value: the ASCII string `123456789` gives **0x29B1**.
+The CRC is sent little-endian like every other field (low byte first). SEQ counts
+separately for each TYPE, so a gap in one type's SEQ means a frame of that type was lost.
 
 ### Receiving (resynchronisation)
 

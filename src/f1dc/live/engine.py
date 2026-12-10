@@ -1,0 +1,369 @@
+"""Live state for the wheel feed (feature 004, research R3-R8).
+
+Fed raw datagrams as they arrive, it keeps the current picture of the player's car and
+session and produces wheel frames on demand. It deliberately reuses ingest's own rules --
+the codecs, lap validity (``ingest.validity.evaluate``) and per-metre resampling
+(``ingest.traces.TraceBuilder``) -- so a lap counts live by exactly the rule it counts by
+afterwards (constitution principle VI), and the live delta is measured on the same
+one-metre grid as the Compare page (principle V).
+
+The engine has no clock of its own: every call takes ``now``. Live, that is wall time;
+in replay it is the recording's own timestamps, which is what makes a replay
+deterministic (SC-006).
+"""
+
+from __future__ import annotations
+
+import math
+from collections import deque
+from collections.abc import Callable
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass
+from types import SimpleNamespace
+
+import numpy as np
+
+from f1dc.ingest.laps import assists_summary
+from f1dc.ingest.traces import TraceBuilder
+from f1dc.ingest.validity import evaluate
+from f1dc.live.frames import CarFrame, FastFrame, SessionFrame, WheelData
+from f1dc.wire.f1_2023.car_damage import CarDamageCodec
+from f1dc.wire.f1_2023.car_status import CarStatusCodec
+from f1dc.wire.f1_2023.car_telemetry import CarTelemetryCodec
+from f1dc.wire.f1_2023.lap_data import LapDataCodec
+from f1dc.wire.f1_2023.session import SessionCodec
+from f1dc.wire.header import HEADER_SIZE, decode_header
+
+REF_NONE, REF_SESSION, REF_PAST = 0, 1, 2
+TREND_UNKNOWN, TREND_CLOSING, TREND_STABLE, TREND_GROWING = 0, 1, 2, 3
+
+#: Data older than this means no session is running (menus, paused, game closed).
+SESSION_TIMEOUT_S = 2.0
+TREND_WINDOW_S = 5.0
+TREND_DEADBAND_MS = 50.0
+ERS_CAPACITY_J = 4_000_000.0
+
+#: Visual compound id -> (frame code, tyre family used for windows and references).
+COMPOUNDS = {16: (0, "dry"), 17: (1, "dry"), 18: (2, "dry"), 7: (3, "inter"), 8: (4, "wet")}
+WHEELS = ("fl", "fr", "rl", "rr")
+
+#: Default core-temperature windows, °C (research R8). Starting points, not published by
+#: the game -- override them in wheel.json.
+DEFAULT_TYRE_WINDOWS = {"dry": (85.0, 110.0), "inter": (60.0, 95.0), "wet": (45.0, 80.0)}
+
+
+@dataclass(frozen=True)
+class ReferenceLap:
+    """A lap the delta is measured against: elapsed time at each whole metre."""
+
+    kind: int
+    lap_time_ms: int
+    time_ms: np.ndarray  # index = metre; NaN inside recording gaps
+    label: str = ""
+
+    def time_at(self, distance: float) -> float | None:
+        if distance < 0 or len(self.time_ms) < 2:
+            return None
+        i = int(distance)
+        if i >= len(self.time_ms) - 1:
+            return float(self.lap_time_ms) if distance >= len(self.time_ms) - 1 else None
+        a, b = self.time_ms[i], self.time_ms[i + 1]
+        if math.isnan(a) or math.isnan(b):
+            return None
+        return float(a + (b - a) * (distance - i))
+
+
+#: (track_id, assists_summary, tyre family, session_uid to exclude) -> past best lap or None
+PastReferenceProvider = Callable[[int, str, str, str], ReferenceLap | None]
+
+
+@dataclass
+class _LapFlags:
+    number: int
+    invalid: bool = False
+    in_lap: bool = False
+    out_lap: bool = False
+    pit: bool = False
+    safety_car: bool = False
+
+
+class _Trend:
+    def __init__(self) -> None:
+        self.samples: deque[tuple[float, float]] = deque()
+
+    def add(self, now: float, gap_ms: int | None) -> int:
+        if gap_ms is None:
+            self.samples.clear()
+            return TREND_UNKNOWN
+        self.samples.append((now, float(gap_ms)))
+        while self.samples and now - self.samples[0][0] > TREND_WINDOW_S:
+            self.samples.popleft()
+        if now - self.samples[0][0] < TREND_WINDOW_S * 0.5:
+            return TREND_UNKNOWN  # not enough history yet
+        change = self.samples[-1][1] - self.samples[0][1]
+        if change < -TREND_DEADBAND_MS:
+            return TREND_CLOSING
+        if change > TREND_DEADBAND_MS:
+            return TREND_GROWING
+        return TREND_STABLE
+
+
+class LiveEngine:
+    def __init__(
+        self,
+        past_reference: PastReferenceProvider | None = None,
+        tyre_windows: dict[str, tuple[float, float]] | None = None,
+        *,
+        lookup_in_background: bool = False,
+    ) -> None:
+        self.past_reference = past_reference
+        # The library lookup takes 0.2-1.3 s (measured); live, it must not stall the wheel.
+        # Replay and tests look up synchronously so their output stays deterministic.
+        self._lookups = (ThreadPoolExecutor(1, thread_name_prefix="past-ref")
+                         if lookup_in_background and past_reference else None)
+        self.tyre_windows = {**DEFAULT_TYRE_WINDOWS, **(tyre_windows or {})}
+        self._reset(None)
+        self.last_packet_at: float | None = None
+
+    def _reset(self, session_uid: int | None) -> None:
+        self.session_uid = session_uid
+        self.player = 0
+        self.session = None          # SessionData
+        self.lap = None              # LapData, player
+        self.cars: dict[int, object] = {}
+        self.telemetry = None        # CarTelemetryData
+        self.status = None           # CarStatusData
+        self.damage = None           # CarDamageData
+        self.safety_car = 0
+        self.traces = TraceBuilder()
+        self.flags: _LapFlags | None = None
+        self.reference: ReferenceLap | None = None
+        self.session_best: ReferenceLap | None = None
+        self._past_key: tuple | None = None
+        self._past: ReferenceLap | None = None
+        self.trend_ahead, self.trend_behind = _Trend(), _Trend()
+        self.session_changed = True
+        self.laps_completed: list[tuple[int, int, bool]] = []  # (lap, time ms, counts)
+
+    # ------------------------------------------------------------------ input
+
+    def feed(self, payload: bytes, now: float) -> bool:
+        """Consume one datagram. Returns True when a telemetry frame for the player arrived,
+        which is the moment to send a FAST frame."""
+        if len(payload) < HEADER_SIZE:
+            return False
+        try:
+            h = decode_header(payload)
+        except Exception:
+            return False
+        if h.session_uid == 0:
+            return False  # menus
+        if h.session_uid != self.session_uid:
+            self._reset(h.session_uid)
+        self.last_packet_at = now
+        self.player = h.player_car_index
+        pid, frame = h.packet_id, h.frame_identifier
+        live_frame = h.has_frame_counter
+
+        if pid == 1 and len(payload) == SessionCodec.wire_size:
+            data = SessionCodec.decode(payload)
+            if self.session is None or data.track_id != self.session.track_id:
+                self.session_changed = True
+            self.session = data
+            self.safety_car = data.safety_car_status
+        elif pid == 2 and len(payload) == LapDataCodec.wire_size:
+            self._on_lap_data(payload, frame, live_frame)
+        elif pid == 6 and len(payload) == CarTelemetryCodec.wire_size:
+            t = CarTelemetryCodec.decode_car(payload, self.player)
+            self.telemetry = t
+            if live_frame:
+                self.traces.on_telemetry(frame, t.speed_kph, t.throttle, t.brake, t.steer,
+                                         t.gear, t.engine_rpm, t.drs)
+            return True
+        elif pid == 7 and len(payload) == CarStatusCodec.wire_size:
+            self.status = CarStatusCodec.decode_car(payload, self.player)
+        elif pid == 10 and len(payload) == CarDamageCodec.wire_size:
+            self.damage = CarDamageCodec.decode_car(payload, self.player)
+        return False
+
+    def _on_lap_data(self, payload: bytes, frame: int, live_frame: bool) -> None:
+        self.cars = {i: LapDataCodec.decode_car(payload, i) for i in range(22)}
+        lap = self.cars[self.player]
+        previous = self.lap
+        self.lap = lap
+        number = lap.current_lap_num
+        if number <= 0:
+            return
+
+        if self.flags is None or number != self.flags.number:
+            if previous is not None and self.flags is not None and number == self.flags.number + 1:
+                self._close_lap(self.flags, lap.last_lap_time_ms)
+            self.flags = _LapFlags(number)
+            self.reference = self.session_best or self._past_reference()
+
+        f = self.flags
+        f.invalid |= bool(lap.current_lap_invalid)
+        f.in_lap |= lap.is_in_lap
+        f.out_lap |= lap.is_out_lap
+        f.pit |= lap.pit_status != 0
+        f.safety_car |= self.safety_car != 0
+        if live_frame:
+            self.traces.on_lap_data(frame, number, lap.lap_distance, lap.current_lap_time_ms,
+                                    lap.sector)
+
+    def _counts(self, f: _LapFlags, lap_time_ms: int | None) -> bool:
+        category = self.session.session_category if self.session else "unknown"
+        counts, _reason = evaluate(
+            session_category=category, lap_number=f.number, lap_time_ms=lap_time_ms,
+            valid=not f.invalid, is_in_lap=f.in_lap, is_out_lap=f.out_lap,
+            pit_status=1 if f.pit else 0, under_safety_car=f.safety_car,
+        )
+        return counts
+
+    def _close_lap(self, f: _LapFlags, lap_time_ms: int) -> None:
+        """Lap ``f.number`` just ended. ``m_lastLapTimeInMS`` reported now is ITS time."""
+        counts = lap_time_ms > 0 and self._counts(f, lap_time_ms)
+        self.laps_completed.append((f.number, lap_time_ms, counts))
+        if counts and (self.session_best is None or lap_time_ms < self.session_best.lap_time_ms):
+            length = self.session.track_length if self.session else 0
+            trace = self.traces.build(f.number, length, lap_time_ms)
+            if trace is not None:
+                times = trace["time_ms"][: length + 1] if length else trace["time_ms"]
+                self.session_best = ReferenceLap(REF_SESSION, lap_time_ms, np.asarray(times),
+                                                 f"lap {f.number} (this session)")
+        self.traces.discard(f.number)
+
+    def _past_reference(self) -> ReferenceLap | None:
+        if self.past_reference is None or self.session is None or self.status is None:
+            return None
+        family = COMPOUNDS.get(self.status.visual_tyre_compound, (None, "dry"))[1]
+        summary = assists_summary(SimpleNamespace(
+            session_data=self.session,
+            traction_control=self.status.traction_control,
+            anti_lock_brakes=self.status.anti_lock_brakes,
+        ))
+        key = (self.session.track_id, summary, family, str(self.session_uid))
+        if key != self._past_key:
+            self._past_key, self._past = key, None
+            if self._lookups is None:
+                self._past = self.past_reference(*key)
+            else:
+                future = self._lookups.submit(self.past_reference, *key)
+                future.add_done_callback(lambda f, k=key: self._past_found(k, f))
+        return self._past
+
+    def _past_found(self, key: tuple, future: Future) -> None:
+        if future.exception() is None and key == self._past_key:
+            self._past = future.result()
+
+    # ------------------------------------------------------------------ state
+
+    def active(self, now: float) -> bool:
+        return (self.session is not None and self.last_packet_at is not None
+                and now - self.last_packet_at <= SESSION_TIMEOUT_S)
+
+    def _gap(self, car) -> int | None:
+        if car is None or not self.session or self.session.session_category != "race":
+            return None
+        gap = car.delta_to_car_in_front_ms
+        return None if car.car_position <= 1 or gap == 0 or car.pit_status != 0 else gap
+
+    def _car_behind(self):
+        if self.lap is None:
+            return None
+        target = self.lap.car_position + 1
+        return next((c for c in self.cars.values()
+                     if c.car_position == target and c.result_status == 2), None)
+
+    # ------------------------------------------------------------------ frames
+
+    def fast_frame(self, now: float) -> FastFrame:
+        if not self.active(now) or self.lap is None or self.telemetry is None:
+            return FastFrame(
+                session_active=False, drs_open=False, drs_available=False,
+                pit_limiter=False, in_pit=False, lap_counts=False, delta_valid=False,
+                data_age_ms=None, gear=None, speed_kph=None, rpm=None, rev_pct=None,
+                rev_leds=None, position=None, lap=None, total_laps=None,
+                lap_time_ms=None, delta_ms=None, predicted_ms=None, reference=REF_NONE,
+                lap_distance_m=None, sector=None,
+            )
+        lap, t, st = self.lap, self.telemetry, self.status
+        distance = lap.lap_distance
+        delta = predicted = None
+        if self.reference is None and self.session_best is None:
+            # Tyre and assist data may arrive just after the lap starts; the lookup is
+            # cached per (circuit, assists, tyre family), so retrying here is cheap.
+            self.reference = self._past_reference()
+        ref = self.reference
+        if ref is not None and distance >= 0:
+            ref_time = ref.time_at(distance)
+            if ref_time is not None:
+                delta = round(lap.current_lap_time_ms - ref_time)
+                predicted = ref.lap_time_ms + delta
+        counting = self.flags is not None and self._counts(self.flags, 1)
+        return FastFrame(
+            session_active=True,
+            drs_open=bool(t.drs),
+            drs_available=bool(st.drs_allowed) if st else False,
+            pit_limiter=bool(st.pit_limiter_status) if st else False,
+            in_pit=lap.pit_status != 0,
+            lap_counts=counting,
+            delta_valid=delta is not None,
+            data_age_ms=round((now - self.last_packet_at) * 1000),
+            gear=t.gear, speed_kph=t.speed_kph, rpm=t.engine_rpm,
+            rev_pct=t.rev_lights_percent, rev_leds=t.rev_lights_bit_value,
+            position=lap.car_position, lap=lap.current_lap_num,
+            total_laps=self.session.total_laps if self.session else None,
+            lap_time_ms=lap.current_lap_time_ms,
+            delta_ms=delta, predicted_ms=predicted,
+            reference=ref.kind if ref else REF_NONE,
+            lap_distance_m=round(distance) if distance >= 0 else None,
+            sector=lap.sector,
+        )
+
+    def _wheel(self, w: str, family: str) -> WheelData:
+        t, d = self.telemetry, self.damage
+        core = getattr(t, f"tyre_inner_temp_{w}") if t else None
+        status = None
+        if core is not None:
+            low, high = self.tyre_windows.get(family, DEFAULT_TYRE_WINDOWS["dry"])
+            status = 0 if core < low else 2 if core > high else 1
+        return WheelData(
+            surface_c=getattr(t, f"tyre_surface_temp_{w}") if t else None,
+            core_c=core,
+            brake_c=getattr(t, f"brake_temp_{w}") if t else None,
+            wear_pct=round(getattr(d, f"tyre_wear_{w}")) if d else None,
+            status=status,
+            pressure_psi=getattr(t, f"tyre_pressure_{w}") if t else None,
+        )
+
+    def car_frame(self, now: float) -> CarFrame:
+        active = self.active(now)
+        st = self.status if active else None
+        code, family = COMPOUNDS.get(st.visual_tyre_compound, (None, "dry")) if st else (None, "dry")
+        race = bool(active and self.session and self.session.session_category == "race")
+        ahead = self._gap(self.lap) if active else None
+        behind = self._gap(self._car_behind()) if active else None
+        wheels = tuple(self._wheel(w, family) if active else WheelData(None, None, None, None, None, None)
+                       for w in WHEELS)
+        return CarFrame(
+            session_active=active, race=race, wheels=wheels,
+            fuel_laps=st.fuel_remaining_laps if st else None,
+            fuel_kg=st.fuel_in_tank if st else None,
+            battery_pct=round(100 * st.ers_store_energy / ERS_CAPACITY_J) if st else None,
+            ers_mode=st.ers_deploy_mode if st else None,
+            gap_ahead_ms=ahead, gap_ahead_trend=self.trend_ahead.add(now, ahead),
+            gap_behind_ms=behind, gap_behind_trend=self.trend_behind.add(now, behind),
+            tyre_compound=code, tyre_age_laps=st.tyres_age_laps if st else None,
+        )
+
+    def session_frame(self, now: float) -> SessionFrame:
+        active = self.active(now)
+        s = self.session if active else None
+        self.session_changed = False
+        return SessionFrame(
+            session_active=active,
+            track_id=s.track_id if s else None,
+            session_type=s.session_type if s else None,
+            track_name=s.track_name if s else "",
+        )

@@ -14,6 +14,7 @@ which is what keeps constitution principle II structurally true rather than argu
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 import time
@@ -27,10 +28,12 @@ from f1dc.capture.status import (
     read_status,
 )
 from f1dc.config import Paths, load_paths
+from f1dc.live.config import STATUS_FILE as LIVE_STATUS_FILE
 from f1dc.wire.f1_2023 import enums
 
 POLL_MS = 500
 RESTART_BACKOFF = 3.0
+LIVE_STALE_S = 3.0
 
 BG = "#15161a"
 FG = "#e8e8ea"
@@ -41,6 +44,67 @@ RED = "#e5484d"
 BLUE = "#5b9dd9"
 
 
+def read_live_status(path) -> dict | None:
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def wheel_status_text(
+    status: dict | None,
+    previous: dict | None,
+    dt: float,
+    now: float | None = None,
+) -> str:
+    """The launcher's "Wheel: ..." line, from live-status.json (None = unreadable)."""
+    now = time.time() if now is None else now
+    if status is None or now - float(status.get("updated_at") or 0.0) > LIVE_STALE_S:
+        return "Wheel: live service not running"
+    wheel = status.get("wheel") or {}
+    state = wheel.get("state")
+    port = wheel.get("port")
+    if state == "connected":
+        text = f"Wheel: connected on {port}" if port else "Wheel: connected"
+        if previous is not None and dt > 0:
+            try:
+                delta = status["frames"]["fast"] - previous["frames"]["fast"]
+            except (KeyError, TypeError):
+                delta = None
+            if delta is not None and delta >= 0:
+                text += f" · {round(delta / dt)} frames/s"
+        return text
+    if state == "unavailable":
+        detail = str(wheel.get("detail") or "")
+        if "denied" in detail.lower() or "access" in detail.lower():
+            return f"Wheel: {port or 'port'} busy — close the Arduino serial monitor"
+        return "Wheel: no wheel found"
+    if state == "no wheel":
+        return "Wheel: no wheel found"
+    if state == "reconnecting":
+        return "Wheel: reconnecting…"
+    if state == "stopped":
+        return "Wheel: live service not running"
+    return "Wheel: starting…"
+
+
+def _creationflags() -> int:
+    if sys.platform == "win32":
+        return getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    return 0
+
+
+def _stop_process(proc: subprocess.Popen | None) -> None:
+    if proc is not None and proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+
+
 class LauncherApp:
     def __init__(self, paths: Paths, port: int) -> None:
         self.paths = paths
@@ -48,6 +112,9 @@ class LauncherApp:
         self._proc: subprocess.Popen | None = None
         self._stopping = False
         self._last_restart = 0.0
+        self._live: subprocess.Popen | None = None
+        self._live_prev: dict | None = None
+        self._live_prev_t = 0.0
 
         self.root = tk.Tk()
         self.root.title("F1 Data Center")
@@ -76,14 +143,15 @@ class LauncherApp:
         self.stats_label = tk.Label(self.root, text="", font=small, bg=BG, fg=DIM)
         self.stats_label.pack(side="bottom", pady=(0, 10))
 
+        self.wheel_label = tk.Label(self.root, text="", font=small, bg=BG, fg=DIM)
+        self.wheel_label.pack(side="bottom", pady=(0, 2))
+
         self.root.protocol("WM_DELETE_WINDOW", self.on_close)
 
     # ------------------------------------------------------------------ process
 
     def start_recorder(self) -> None:
-        creationflags = 0
-        if sys.platform == "win32":
-            creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        creationflags = _creationflags()
         self._proc = subprocess.Popen(
             [
                 sys.executable,
@@ -100,15 +168,37 @@ class LauncherApp:
             creationflags=creationflags,
         )
         self._last_restart = time.monotonic()
+        self.start_live()
+
+    def start_live(self) -> None:
+        """Start the wheel feed. Best effort: recording never depends on it."""
+        if self._live is not None and self._live.poll() is None:
+            return
+        try:
+            self._live = subprocess.Popen(
+                [
+                    sys.executable,
+                    "-m",
+                    "f1dc.cli.main",
+                    "live",
+                    "--data-dir",
+                    str(self.paths.data_dir),
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=_creationflags(),
+            )
+        except OSError:
+            self._live = None
+
+    def stop_live(self) -> None:
+        _stop_process(self._live)
+        self._live = None
 
     def on_close(self) -> None:
         self._stopping = True
-        if self._proc is not None and self._proc.poll() is None:
-            self._proc.terminate()
-            try:
-                self._proc.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                self._proc.kill()
+        self.stop_live()
+        _stop_process(self._proc)
         self.root.destroy()
 
     # ------------------------------------------------------------------ polling
@@ -118,11 +208,21 @@ class LauncherApp:
             return
 
         if self._proc is not None and self._proc.poll() is not None:
+            self.stop_live()
             self._handle_exit()
         else:
             self._render(read_status(self.paths.status_path))
+        self._render_wheel()
 
         self.root.after(POLL_MS, self.poll)
+
+    def _render_wheel(self) -> None:
+        running = self._live is not None and self._live.poll() is None
+        status = read_live_status(self.paths.data_dir / LIVE_STATUS_FILE) if running else None
+        now = time.monotonic()
+        text = wheel_status_text(status, self._live_prev, now - self._live_prev_t)
+        self._live_prev, self._live_prev_t = status, now
+        self.wheel_label.configure(text=text)
 
     def _handle_exit(self) -> None:
         assert self._proc is not None

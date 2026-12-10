@@ -119,6 +119,42 @@ laps, charts *and its original recording*. It cannot be undone, and re-processin
 bring it back. You confirm by typing the circuit name. From a terminal:
 `f1dc delete <session_uid> --confirm <circuit name>`.
 
+## Steering wheel (live feed)
+
+While you drive, a second process (`f1dc live`) turns the game's telemetry into compact
+frames for an ESP32 + TFT steering wheel over USB serial. The wheel receives four groups:
+
+- **Driving data**: gear, speed, revs and shift LEDs, position, lap and sector, lap time,
+  live delta to the reference lap and the predicted lap time.
+- **Car state**: tyre surface and core temperatures, brake temperatures, wear and pressure
+  per wheel (FL FR RL RR), fuel in laps, battery, ERS mode, gaps to the cars ahead and behind.
+- **Session**: circuit and session type.
+- **Link health**: how fresh the data is; anything unknown is sent as "unavailable", never zero.
+
+The **Record shortcut starts the live service automatically** (and stops it with the
+recorder); the window shows a "Wheel: …" line. Recording never depends on it.
+
+Settings are optional, in `C:\F1Data\wheel.json`:
+
+```json
+{
+  "port": "COM5",
+  "baud": 115200,
+  "tyre_windows": {"dry": [85, 110], "inter": [60, 95], "wet": [45, 80]}
+}
+```
+
+`tyre_windows` are the core temperatures (°C) judged as in-window per tyre family. The
+defaults shown are **starting points**, not values published by the game; tune them.
+
+**Firmware workflow.** [docs/wheel-protocol.md](docs/wheel-protocol.md) is the contract.
+`f1dc wheel replay <session uid>` sends a past race to the wheel at real pace, so you can
+develop without the game running. `f1dc wheel inspect --replay <session uid>` shows what
+would be sent (no serial port involved), and `f1dc wheel ports` lists serial ports.
+
+> Opening the port does **not** reset the ESP32 (DTR/RTS are held low). Only one program
+> can hold a COM port, so close the Arduino serial monitor before running the live feed.
+
 ## Where your data lives
 
 ```
@@ -142,6 +178,8 @@ recorded today. `f1dc prune` deletes old ones, and is **never run automatically*
 | `f1dc launch` | The recorder window |
 | `f1dc ingest [--all] [--force]` | Interpret raw logs. Safe to re-run: identical input gives identical output |
 | `f1dc serve [--open]` | Local web app on 127.0.0.1:8420 |
+| `f1dc live [--port COMx]` | The wheel feed service (the shortcut starts it for you) |
+| `f1dc wheel ports\|replay\|inspect\|example` | Wheel tools: list ports, replay a session to the wheel, show the frames, print the protocol example |
 | `f1dc doctor` | "Why isn't it recording?" — checks disk, port, folder, and live packet rates |
 | `f1dc prune --older-than 90d` | Delete old raw logs. Never automatic |
 | `f1dc star <session_uid>` | Keep a session's raw log permanently |
@@ -166,6 +204,6 @@ lap content rather than loss figures.
 ## Status
 
 Implemented: feature 001 (capture, ingest, session library), feature 002 (lap telemetry
-analysis) and feature 003 (car and race data, session deletion). Next: feature 004, a live
-telemetry service feeding a steering-wheel display over USB serial. Later: a race engineer,
+analysis), feature 003 (car and race data, session deletion) and feature 004 (live
+steering-wheel feed; the wheel firmware is to follow). Later: a race engineer,
 progression across sessions, race and strategy analysis, and a setup notebook.

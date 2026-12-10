@@ -43,6 +43,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_record.add_argument("--port", type=int, default=20777)
     p_record.add_argument("--host", default="0.0.0.0")
     p_record.add_argument("--status-file", type=Path, default=None)
+    p_record.add_argument(
+        "--forward-port", type=int, default=20778,
+        help="forward packets to the live service on this loopback port (0 = off)",
+    )
 
     p_launch = sub.add_parser("launch", help="open the recorder window")
     _add_common(p_launch)
@@ -89,6 +93,35 @@ def build_parser() -> argparse.ArgumentParser:
     p_star.add_argument("session_uid")
     p_star.add_argument("--remove", action="store_true")
 
+    p_live = sub.add_parser("live", help="drive the steering wheel from live game data")
+    _add_common(p_live)
+    p_live.add_argument("--port", default=None, help="wheel serial port, e.g. COM5")
+
+    p_wheel = sub.add_parser("wheel", help="steering-wheel tools (ports, replay, inspect)")
+    wsub = p_wheel.add_subparsers(dest="wheel_command", required=True)
+    w_ports = wsub.add_parser("ports", help="list serial ports and which look like the wheel")
+    _add_common(w_ports)
+    w_example = wsub.add_parser("example", help="print the protocol's worked-example frame")
+    _add_common(w_example)
+    w_example.add_argument("--write-doc", action="store_true",
+                           help="regenerate docs/wheel-protocol.md")
+    w_replay = wsub.add_parser("replay", help="send a recording to the wheel at its original pace")
+    _add_common(w_replay)
+    w_replay.add_argument("recording", help="a raw log path or a session uid")
+    w_replay.add_argument("--port", default=None, help="serial port (default: wheel.json/detected)")
+    w_replay.add_argument("--speed", type=float, default=1.0, help="1 = real time, 2 = double")
+    w_replay.add_argument("--start", type=float, default=0.0, help="skip this many seconds")
+    w_inspect = wsub.add_parser("inspect", help="show the frames the wheel would receive")
+    _add_common(w_inspect)
+    w_inspect.add_argument("--replay", dest="recording", default=None,
+                           help="a raw log path or a session uid (never touches a serial port)")
+    w_inspect.add_argument("--port", default=None, help="decode what arrives on this port")
+    w_inspect.add_argument("--baud", type=int, default=115200)
+    w_inspect.add_argument("--speed", type=float, default=1.0, help="1 = real time, 0 = fastest")
+    w_inspect.add_argument("--start", type=float, default=0.0, help="skip this many seconds")
+    w_inspect.add_argument("--log", action="store_true",
+                           help="one line per frame instead of a refreshing screen")
+
     return parser
 
 
@@ -101,6 +134,7 @@ def cmd_record(args: argparse.Namespace) -> int:
         args.status_file or paths.status_path,
         port=args.port,
         host=args.host,
+        forward_port=args.forward_port,
     )
 
     def handle(_sig: int, _frame: object) -> None:
@@ -121,6 +155,121 @@ def cmd_record(args: argparse.Namespace) -> int:
             + ("  [started late]" if session.started_late else "")
         )
     return result.exit_code
+
+
+def _resolve_recording(paths, ref: str) -> Path:
+    candidate = Path(ref)
+    if candidate.exists():
+        return candidate
+    from f1dc.store import catalog
+
+    session = catalog.get_session(paths, ref)
+    if session is None:
+        raise ConfigError(f"no recording file or session uid {ref!r}")
+    for suffix in (".f1raw", ".f1raw.zst"):
+        path = paths.raw_dir / f"{session['recording_id']}{suffix}"
+        if path.exists():
+            return path
+    raise ConfigError(f"the recording of session {ref} is no longer on disk")
+
+
+def cmd_live(args: argparse.Namespace) -> int:
+    from dataclasses import replace
+
+    from f1dc.live import config as wheel_config
+    from f1dc.live.engine import LiveEngine
+    from f1dc.live.link import SerialLink
+    from f1dc.live.reference import make_provider
+    from f1dc.live.service import LiveService
+
+    paths = load_paths(args.data_dir, allow_sync_root=args.allow_sync_root)
+    cfg = wheel_config.load(paths.data_dir)
+    if args.port:
+        cfg = replace(cfg, port=args.port)
+    engine = LiveEngine(make_provider(paths), cfg.tyre_windows, lookup_in_background=True)
+    service = LiveService(paths.data_dir, cfg, engine, SerialLink(cfg.port, cfg.baud))
+
+    def handle(_sig: int, _frame: object) -> None:
+        service.stop()
+
+    signal.signal(signal.SIGINT, handle)
+    signal.signal(signal.SIGTERM, handle)
+    print(f"live wheel feed: listening on 127.0.0.1:{cfg.listen_port}", flush=True)
+    service.run()
+    return 0
+
+
+def cmd_wheel(args: argparse.Namespace) -> int:
+    if args.wheel_command == "ports":
+        from f1dc.live.link import detect_port, list_candidate_ports
+
+        ports = list_candidate_ports()
+        for p in ports:
+            print(f"  {p.device:8} {'wheel?' if p.likely_wheel else '      '}  {p.description}")
+        if not ports:
+            print("  no serial ports")
+        port, reason = detect_port(None)
+        print(f"auto-detect: {port or '-'} ({reason})")
+        return 0
+
+    if args.wheel_command == "example":
+        from f1dc.live import protocol_doc
+
+        print(protocol_doc.example_hex())
+        if args.write_doc:
+            target = Path(__file__).resolve().parents[3] / "docs" / "wheel-protocol.md"
+            protocol_doc.write(target)
+            print(f"wrote {target}")
+        return 0
+
+    if args.wheel_command == "replay":
+        import threading
+        import time
+
+        from f1dc.live import config as wheel_config
+        from f1dc.live.engine import LiveEngine
+        from f1dc.live.link import SerialLink
+        from f1dc.live.reference import make_provider
+        from f1dc.live.replay import replay
+
+        paths = load_paths(args.data_dir, allow_sync_root=args.allow_sync_root)
+        log_path = _resolve_recording(paths, args.recording)
+        cfg = wheel_config.load(paths.data_dir)
+        link = SerialLink(args.port or cfg.port, cfg.baud)
+        link.start()
+        deadline = time.monotonic() + 5
+        while not link.connected and time.monotonic() < deadline:
+            time.sleep(0.05)
+        if not link.connected:
+            link.stop()
+            print(f"error: wheel not connected: {link.detail}", file=sys.stderr)
+            return 3
+        stop = threading.Event()
+        signal.signal(signal.SIGINT, lambda *_: stop.set())
+        print(f"replaying {log_path.name} to {link.port} (Ctrl+C to stop)", flush=True)
+        engine = LiveEngine(make_provider(paths), cfg.tyre_windows, lookup_in_background=True)
+        try:
+            sched = replay(log_path, link.send, engine, speed=args.speed,
+                           start_s=args.start, stop=stop)
+        finally:
+            link.stop()
+        print(f"sent {link.frames_sent} frames, dropped {link.frames_dropped}; "
+              f"fast/car/session = {sched.sent}")
+        return 0
+
+    if args.wheel_command == "inspect":
+        from f1dc.live import inspect as wheel_inspect
+
+        if bool(args.recording) == bool(args.port):
+            print("error: give exactly one of --replay or --port", file=sys.stderr)
+            return 2
+        if args.recording:
+            paths = load_paths(args.data_dir, allow_sync_root=args.allow_sync_root)
+            log_path = _resolve_recording(paths, args.recording)
+            return wheel_inspect.run_replay(log_path, speed=args.speed, start_s=args.start,
+                                            log=args.log, paths=paths)
+        return wheel_inspect.run_port(args.port, args.baud, log=args.log)
+    return 2
 
 
 def cmd_launch(args: argparse.Namespace) -> int:
@@ -220,6 +369,8 @@ COMMANDS = {
     "prune": cmd_prune,
     "star": cmd_star,
     "delete": cmd_delete,
+    "live": cmd_live,
+    "wheel": cmd_wheel,
 }
 
 

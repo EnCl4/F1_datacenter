@@ -152,3 +152,57 @@ def test_no_empty_files_when_nothing_is_received(tmp_path: Path) -> None:
 
     assert list((tmp_path / "raw").glob("*.f1raw")) == []
     assert recorder.sessions == []
+
+
+# ---------------------------------------------------------------- forwarding (feature 004)
+
+
+def test_forwarding_with_nobody_listening_changes_nothing(
+    tmp_path: Path, replay_payloads: list[bytes]
+) -> None:
+    """SC-003 / constitution 1.2.0: the live service being absent must not affect capture."""
+    port, dead_port = free_port(), free_port()
+    recorder = Recorder(tmp_path / "raw", tmp_path / "status.json", port=port,
+                        host="127.0.0.1", forward_port=dead_port)
+    thread = run_recorder(recorder)
+    assert wait_until(lambda: recorder._sock is not None)
+
+    replay(port, replay_payloads)
+    assert wait_until(lambda: recorder.total_packets >= len(replay_payloads), timeout=20)
+    recorder.stop()
+    thread.join(timeout=15)
+
+    written = [r.payload for r in iter_records(next((tmp_path / "raw").glob("*.f1raw")))]
+    assert written == replay_payloads
+    assert recorder.dropped_by_backpressure == 0
+    assert recorder.forwarded + recorder.forward_errors == len(replay_payloads)
+
+
+def test_forwarding_delivers_every_datagram_unchanged(
+    tmp_path: Path, replay_payloads: list[bytes]
+) -> None:
+    payloads = replay_payloads[:2000]
+    listener = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    listener.bind(("127.0.0.1", 0))
+    listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 22)
+    listener.settimeout(2.0)
+
+    port = free_port()
+    recorder = Recorder(tmp_path / "raw", tmp_path / "status.json", port=port,
+                        host="127.0.0.1", forward_port=listener.getsockname()[1])
+    thread = run_recorder(recorder)
+    assert wait_until(lambda: recorder._sock is not None)
+
+    received: list[bytes] = []
+    reader = threading.Thread(
+        target=lambda: [received.append(listener.recv(4096)) for _ in range(len(payloads))],
+        daemon=True,
+    )
+    reader.start()
+    replay(port, payloads)
+    reader.join(timeout=20)
+    recorder.stop()
+    thread.join(timeout=15)
+    listener.close()
+
+    assert received == payloads
