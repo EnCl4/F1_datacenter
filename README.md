@@ -97,6 +97,28 @@ Monza isn't metre 2,300 at Interlagos.
 Gaps in a recording show as gaps; nothing is drawn across missing data. Sessions recorded
 before charts existed gain them by re-running `f1dc ingest`, with no re-driving.
 
+## Car and race data
+
+On a session's page, next to **Laps**:
+
+- **Car data**: tyre surface and core temperatures, brake temperatures, pressures and wear
+  for each wheel; battery charge, energy deployed and harvested, and fuel per lap; brake
+  bias, ERS mode and fuel mix (changes highlighted); damage per part; track-limit
+  excursions, warnings and penalties.
+- **Field**: every driver, named and ranked by best lap, with your own rank stated.
+- **Timeline**: weather and temperatures, overtakes, penalties, fastest laps and speed
+  traps, and your tyre sets with the game's own estimate of each set's lap time.
+
+**Compare laps** also shows a G-G diagram (cornering against braking/acceleration force),
+tyre temperature and gap-to-car-ahead traces, and where you left the track on the map.
+
+### Deleting a session
+
+**Delete session** on a session page (or on its card) removes it **permanently**: its
+laps, charts *and its original recording*. It cannot be undone, and re-processing will not
+bring it back. You confirm by typing the circuit name. From a terminal:
+`f1dc delete <session_uid> --confirm <circuit name>`.
+
 ## Where your data lives
 
 ```
@@ -123,6 +145,7 @@ recorded today. `f1dc prune` deletes old ones, and is **never run automatically*
 | `f1dc doctor` | "Why isn't it recording?" — checks disk, port, folder, and live packet rates |
 | `f1dc prune --older-than 90d` | Delete old raw logs. Never automatic |
 | `f1dc star <session_uid>` | Keep a session's raw log permanently |
+| `f1dc delete <session_uid> --confirm <circuit>` | **Permanently** delete a session and its recording |
 
 ## Development
 
@@ -142,6 +165,7 @@ lap content rather than loss figures.
 
 ## Status
 
-Implemented: feature 001 (capture, ingest, session library) and feature 002 (lap
-telemetry analysis). Planned: progression across sessions, race and strategy analysis, and
-a setup notebook.
+Implemented: feature 001 (capture, ingest, session library), feature 002 (lap telemetry
+analysis) and feature 003 (car and race data, session deletion). Next: feature 004, a live
+telemetry service feeding a steering-wheel display over USB serial. Later: a race engineer,
+progression across sessions, race and strategy analysis, and a setup notebook.
