@@ -1,5 +1,19 @@
 <!--
 SYNC IMPACT REPORT
+Version change: 1.1.0 -> 1.2.0 (MINOR: materially expanded guidance; no principle removed)
+Date: 2026-12-10
+Trigger: feature 004 (live wheel feed): the recorder forwards packets to the live service.
+Modified principles:
+  - II. The Capture Path Never Blocks (NON-NEGOTIABLE): one permitted addition -- a
+    non-blocking forward of each datagram to one loopback port, from the writer thread,
+    never the receive loop. Owner approval, required for NON-NEGOTIABLE principles: given
+    2026-12-10, choosing this over the game's UDP broadcast mode after the trade-off was
+    explained. Measured first: 9.2 us per forwarded datagram, zero errors with no
+    listener, and the capture socket unaffected.
+Added / removed sections: none
+Deferred TODOs: none
+
+Previous report (1.1.0, 2026-10-24):
 Version change: 1.0.0 -> 1.1.0 (MINOR: materially expanded guidance; no principle removed)
 Date: 2026-10-24
 Trigger: feature 003, User Story 7: the owner asked to delete sessions permanently.
@@ -54,9 +68,13 @@ contained all 13 packet types, including four the project cannot yet parse.
 
 ### II. The Capture Path Never Blocks (NON-NEGOTIABLE)
 
-The recorder MUST perform only socket reads and byte appends. Parsing, database access,
-compression, aggregation, and UI updates are FORBIDDEN inside the capture path. Every
-session MUST record and report its own measured packet loss.
+The recorder MUST perform only socket reads and byte appends -- plus, from the writer
+thread and never from the receive loop, one non-blocking forward of each datagram to a
+single loopback port for the live service. That forward MUST NOT wait, retry or raise into
+the capture path: if nothing is listening, or the send fails, the datagram is simply not
+forwarded. Parsing, database access, compression, aggregation, and UI updates are FORBIDDEN
+inside the capture path. Every session MUST record and report its own measured packet
+loss.
 
 Rationale: measured baseline on 2026-09-04 was 82 lost frames (0.205%) at ~108 Hz,
 including one 79-frame gap attributed to a filesystem stall. Any work added to the socket
@@ -167,4 +185,4 @@ Compliance is verified during `/speckit-analyze` before `/speckit-implement`. An
 task that violates a principle MUST either be revised or accompanied by a documented,
 approved exception recorded in the relevant plan file.
 
-**Version**: 1.1.0 | **Ratified**: 2026-09-04 | **Last Amended**: 2026-10-24
+**Version**: 1.2.0 | **Ratified**: 2026-09-04 | **Last Amended**: 2026-12-10

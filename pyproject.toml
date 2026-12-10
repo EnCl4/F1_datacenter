@@ -19,6 +19,7 @@ dependencies = [
     "zstandard>=0.23",
     "fastapi>=0.115",
     "uvicorn>=0.32",
+    "pyserial>=3.5",  # live wheel feed only; never imported by capture/
 ]
 
 [project.optional-dependencies]
