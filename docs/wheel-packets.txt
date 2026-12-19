@@ -1,0 +1,500 @@
+F1 DATA CENTER -> STEERING WHEEL: WHAT IS SENT ON THE COM PORT
+==============================================================
+Protocol version 1. Contract: docs/wheel-protocol.md (this file is the practical companion).
+Every example below is a real frame produced by the PC's encoder while replaying the
+Interlagos race of 2026-09-04; nothing in the examples is hand-written.
+
+
+1. THE LINK
+-----------
+  Port ........ the ESP32's USB serial (on this PC: CH340 on COM5)
+  Settings .... 115200 baud, 8 data bits, no parity, 1 stop bit (8N1)
+  DTR / RTS ... held LOW by the PC, so opening the port does NOT reset the ESP32
+  Byte order .. little-endian for every multi-byte number (low byte first)
+  Direction ... PC -> wheel only. Wheel -> PC frames (types 0x80-0xFF) are logged, not acted on.
+
+  The PC never waits for the wheel. If the wheel is slow, frames are DROPPED, never queued,
+  so the wheel always shows fresh data. If the wheel is unplugged, the PC retries once a
+  second.
+
+
+2. WHAT FLOWS, AND HOW OFTEN
+---------------------------
+  FAST     45 bytes   every game telemetry packet while driving
+                      (~60/s at the game's 60 Hz UDP setting, ~110/s at 120 Hz);
+                      5/s with "no session" when nothing is running
+  CAR      69 bytes   5 times a second while driving
+  SESSION  38 bytes   when the session/circuit changes, and every 2 seconds
+
+  Measured on the reference race (recorded at the game's 120 Hz setting):
+  Recording: Interlagos race, 2026-09-04, 5 laps, 6.9 minutes of capture.
+  Bytes sent: 1,942,404 (4,723 bytes/s average, link capacity ~11,520 bytes/s at 115200 baud)
+  Frames: FAST 40,172  CAR 1,836  SESSION 210
+  Every frame was split from the byte stream independently and its CRC re-checked: 0 errors.
+  FAST frames while driving: 109 per second (median).
+
+  The firmware should parse every frame but redraw the screen at its own pace (e.g. 30 fps);
+  always draw from the most recent frame of each type.
+
+
+3. FRAME LAYOUT (all three types)
+---------------------------------
+  byte 0      0xF1        sync 1
+  byte 1      0xDC        sync 2
+  byte 2      0x01        protocol version
+  byte 3      type        0x01 FAST, 0x02 CAR, 0x03 SESSION
+  bytes 4-5   length      payload length N (uint16): 35, 59 or 28
+  bytes 6-7   seq         sequence number, counted separately per type, wraps at 65535
+  bytes 8..   payload     N bytes, fields below
+  last 2      CRC         CRC-16/CCITT-FALSE of bytes 2 .. 7+N (version through payload),
+                          sent low byte first. Poly 0x1021, init 0xFFFF, no reflection,
+                          no final XOR. Check: "123456789" -> 0x29B1.
+
+  "Unavailable" values are sent as a sentinel, NEVER as 0:
+      uint8 0xFF   int8 0x7F   uint16 0xFFFF   int16 0x7FFF   uint32 0xFFFFFFFF   int32 0x7FFFFFFF
+  Show these as "--" on the screen (for example no delta before a lap has counted).
+
+  Fields are only ever APPENDED in future versions. If LENGTH is bigger than the struct you
+  know, use the first sizeof(struct) bytes and ignore the rest; if it is smaller, skip it.
+
+
+4. THE FIELDS
+-------------
+FAST (payload 35 bytes)
+  off type  field            meaning
+    0 u8    flags            bit0 session active   bit1 DRS open      bit2 DRS available
+                             bit3 pit limiter on   bit4 in pit lane   bit5 current lap counts
+                             bit6 delta valid
+    1 u16   data_age_ms      ms since the last game packet (>200 = data is stale)
+    3 i8    gear             -1 reverse, 0 neutral, 1-8
+    4 u16   speed_kph
+    6 u16   rpm
+    8 u8    rev_pct          shift-light level 0-100
+    9 u16   rev_leds         the game's 15-LED bitmask, bit 0 = leftmost LED
+   11 u8    position
+   12 u8    lap              current lap
+   13 u8    total_laps       0 for timed sessions
+   14 u32   lap_time_ms      current lap time
+   18 i32   delta_ms         vs the reference lap at the same track position; NEGATIVE = AHEAD
+   22 u32   predicted_ms     reference lap time + delta
+   26 u8    reference        0 none, 1 this session's best lap, 2 best comparable past lap
+   27 u16   lap_distance_m   metres into the lap
+   29 u8    sector           0, 1, 2  (= sectors 1, 2, 3)
+   30 u8    fia_flag         flag shown to YOUR car: 0 none, 1 green, 2 blue, 3 yellow
+                             (blue = being lapped; yellow = inside a yellow zone;
+                             green = briefly, when a yellow clears)
+   31 u8    safety_car       0 none, 1 SAFETY CAR, 2 VIRTUAL SAFETY CAR, 3 formation lap
+   32 u16   yellow_ahead_m   metres to the next yellow marshal zone ahead; 0 = you are in it;
+                             unavailable (0xFFFF) when no zone is yellow
+   34 u8    brake_bias_pct   front brake bias % (57 / 63 in your races); FAST rate, so
+                             turning the dial shows at once
+  Red flags are not sent yet: no recording so far contains one to verify against.
+
+CAR (payload 59 bytes). Wheels are always FL, FR, RL, RR (the PC reorders the game's order).
+    0 u8    flags            bit0 session active, bit1 race (gaps are meaningful)
+    1 8B    wheel FL         see wheel entry below
+    9 8B    wheel FR
+   17 8B    wheel RL
+   25 8B    wheel RR
+   33 i16   fuel_laps_x100   fuel left in laps x 100 (game's estimate, can be negative)
+   35 u16   fuel_kg_x10      kg x 10
+   37 u8    battery_pct      ERS store 0-100 %
+   38 u8    ers_mode         0 none, 1 medium, 2 hotlap, 3 overtake
+   39 u32   gap_ahead_ms     to the car ahead; unavailable when leading, in the pits, not a race
+   43 u8    gap_ahead_trend  0 unknown, 1 closing, 2 stable, 3 growing
+   44 u32   gap_behind_ms    to the car behind; unavailable when last, in the pits, not a race
+   48 u8    gap_behind_trend as above
+   49 u8    tyre_compound    0 soft, 1 medium, 2 hard, 3 intermediate, 4 wet
+   50 u8    tyre_age_laps
+   51 u8    reserved         0
+   52 u16   engine_temp_c    engine temperature °C
+   54 u8    warnings         all warnings this session
+   55 u8    corner_cutting_warnings   of which corner cutting
+   56 u8    penalties_s      time penalties to be added, seconds
+   57 u8    unserved_drive_through    drive-throughs still to serve
+   58 u8    unserved_stop_go          stop-gos still to serve
+  (counters only: the reason for a penalty is not sent)
+  Wheel entry (8 bytes):
+    +0 u8 inner_c     tyre INNER (carcass) temperature, °C -- the one that matters for grip
+    +1 u8 surface_c   tyre surface temperature, °C (reacts to sliding; 20-40 °C below inner)
+    +2 u16 brake_c    +4 u8 wear_pct
+    +5 u8 status      0 cold, 1 in range, 2 hot -- judged on the INNER temperature
+    +6 u16 pressure_x10 (psi x 10)
+
+SESSION (payload 28 bytes)
+    0 u8      flags          bit0 session active
+    1 i8      track_id       the game's circuit id (16 = Interlagos)
+    2 u8      session_type   the game's session type (10 = race)
+    3 u8      reserved       0
+    4 char24  track_name     ASCII, NUL-padded
+
+
+5. ESP32 / ARDUINO CODE (copy-paste starting point)
+---------------------------------------------------
+#include <Arduino.h>
+#include <string.h>
+
+#pragma pack(push, 1)
+typedef struct {
+  uint8_t  flags;
+  uint16_t data_age_ms;
+  int8_t   gear;
+  uint16_t speed_kph;
+  uint16_t rpm;
+  uint8_t  rev_pct;
+  uint16_t rev_leds;
+  uint8_t  position;
+  uint8_t  lap;
+  uint8_t  total_laps;
+  uint32_t lap_time_ms;
+  int32_t  delta_ms;
+  uint32_t predicted_ms;
+  uint8_t  reference;
+  uint16_t lap_distance_m;
+  uint8_t  sector;
+  uint8_t  fia_flag;                 // 0 none, 1 green, 2 blue, 3 yellow
+  uint8_t  safety_car;               // 0 none, 1 SC, 2 VSC, 3 formation lap
+  uint16_t yellow_ahead_m;           // 0 = inside a yellow zone, 0xFFFF = none
+  uint8_t  brake_bias_pct;           // front brake bias %
+} FastPayload;                       // 35 bytes
+
+typedef struct {
+  uint8_t  inner_c;                  // tyre inner (carcass) temperature
+  uint8_t  surface_c;
+  uint16_t brake_c;
+  uint8_t  wear_pct;
+  uint8_t  status;
+  uint16_t pressure_x10;
+} WheelEntry;                        // 8 bytes
+
+typedef struct {
+  uint8_t    flags;
+  WheelEntry wheel[4];               // FL, FR, RL, RR
+  int16_t    fuel_laps_x100;
+  uint16_t   fuel_kg_x10;
+  uint8_t    battery_pct;
+  uint8_t    ers_mode;
+  uint32_t   gap_ahead_ms;
+  uint8_t    gap_ahead_trend;
+  uint32_t   gap_behind_ms;
+  uint8_t    gap_behind_trend;
+  uint8_t    tyre_compound;
+  uint8_t    tyre_age_laps;
+  uint8_t    reserved;
+  uint16_t   engine_temp_c;
+  uint8_t    warnings;
+  uint8_t    corner_cutting_warnings;
+  uint8_t    penalties_s;            // time penalties to be added, seconds
+  uint8_t    unserved_drive_through;
+  uint8_t    unserved_stop_go;
+} CarPayload;                        // 59 bytes
+
+typedef struct {
+  uint8_t flags;
+  int8_t  track_id;
+  uint8_t session_type;
+  uint8_t reserved;
+  char    track_name[24];
+} SessionPayload;                    // 28 bytes
+#pragma pack(pop)
+
+static_assert(sizeof(FastPayload) == 35, "FAST size");
+static_assert(sizeof(CarPayload) == 59, "CAR size");
+static_assert(sizeof(SessionPayload) == 28, "SESSION size");
+
+#define NA_U8  0xFF
+#define NA_I8  0x7F
+#define NA_U16 0xFFFF
+#define NA_I16 0x7FFF
+#define NA_U32 0xFFFFFFFFUL
+#define NA_I32 0x7FFFFFFFL
+
+FastPayload    fast;      // latest of each type: draw from these
+CarPayload     car;
+SessionPayload session;
+
+uint16_t crc16_ccitt_false(const uint8_t *data, size_t n) {
+  uint16_t crc = 0xFFFF;
+  while (n--) {
+    crc ^= (uint16_t)(*data++) << 8;
+    for (int i = 0; i < 8; i++)
+      crc = (crc & 0x8000) ? (uint16_t)((crc << 1) ^ 0x1021) : (uint16_t)(crc << 1);
+  }
+  return crc;
+}
+
+void handleFrame(uint8_t type, const uint8_t *payload, uint16_t len) {
+  // ">=": a newer PC may append fields; copy what this firmware knows, ignore the rest.
+  if (type == 0x01 && len >= sizeof(FastPayload))         memcpy(&fast, payload, sizeof fast);
+  else if (type == 0x02 && len >= sizeof(CarPayload))     memcpy(&car, payload, sizeof car);
+  else if (type == 0x03 && len >= sizeof(SessionPayload)) memcpy(&session, payload, sizeof session);
+  // anything else: ignore (newer types may be added later)
+}
+
+// Feed every received byte. Simple resync: on any error, start looking for 0xF1 0xDC again.
+void onByte(uint8_t b) {
+  static uint8_t buf[8 + 512 + 2];
+  static size_t have = 0;
+  if (have == 0 && b != 0xF1) return;
+  if (have == 1 && b != 0xDC) { have = (b == 0xF1) ? 1 : 0; return; }
+  buf[have++] = b;
+  if (have < 8) return;
+  uint16_t len = buf[4] | (buf[5] << 8);
+  if (len > 512) { have = 0; return; }
+  if (have < 8u + len + 2u) return;
+  uint16_t crc = buf[8 + len] | (buf[9 + len] << 8);
+  if (buf[2] == 1 && crc == crc16_ccitt_false(buf + 2, 6 + len))
+    handleFrame(buf[3], buf + 8, len);
+  have = 0;
+}
+
+void setup() {
+  Serial.setRxBufferSize(4096);      // call before begin(); ~110 frames/s arrive at 120 Hz
+  Serial.begin(115200);
+}
+
+void loop() {
+  while (Serial.available()) onByte((uint8_t)Serial.read());
+  // draw at your own pace, e.g. every 33 ms, from `fast`, `car` and `session`:
+  //   if (!(fast.flags & 0x01))         -> show "NO SESSION"
+  //   if (fast.delta_ms == NA_I32)      -> show "--" instead of a delta
+  //   delta in seconds = fast.delta_ms / 1000.0  (negative = ahead = green)
+  //   gear: -1 -> "R", 0 -> "N"
+  //   if (fast.fia_flag == 2)           -> BLUE FLAG banner
+  //   if (fast.fia_flag == 3)           -> YELLOW FLAG banner
+  //   if (fast.yellow_ahead_m != NA_U16 && fast.yellow_ahead_m > 0) -> "YELLOW IN 300 m"
+  //   if (fast.safety_car == 1 / 2)     -> "SAFETY CAR" / "VSC"
+  //   tyre colour from car.wheel[i].status, number from car.wheel[i].inner_c
+  //   "BB 57%" from fast.brake_bias_pct; "WARN 3  +6s  DT 1" from car.warnings,
+  //   car.penalties_s, car.unserved_drive_through
+}
+
+Tip: test the firmware without the game. On the PC:
+    f1dc wheel replay 15975277775803518192            (sends this race at real speed)
+    f1dc wheel inspect --replay 15975277775803518192  (shows what is sent, no port used)
+
+
+6. REAL FRAMES, DECODED BYTE BY BYTE
+------------------------------------
+(Replayed from the recording, so data_age_ms is 0: in a replay "now" is the packet's own
+timestamp. Live it shows the real age.)
+
+--- A. FAST: the first frame of the session (lap 1, leaving the grid) ---
+Stream offset 280, 45 bytes on the wire:
+    F1 DC 01 01 23 00 03 00 01 00 00 07 19 01 4F 2C
+    28 E0 03 02 01 05 6A 4A 00 00 FF FF FF 7F FF FF
+    FF FF 00 55 03 00 FF 00 FF FF FF 1F B6
+
+  Header:
+    [0..1]  F1 DC          sync
+    [2]     01             version 1
+    [3]     01             type 0x01 (FAST)
+    [4..5]  23 00          payload length 35
+    [6..7]  03 00          seq 3
+  Payload (offsets relative to the payload start = wire byte 8):
+      0    B  flags                    01             0b00000001: session active
+      1    H  data_age_ms              00 00          0 ms since the last game packet
+      3    b  gear                     07             7
+      4    H  speed_kph                19 01          281
+      6    H  rpm                      4F 2C          11343
+      8    B  rev_pct                  28             40
+      9    H  rev_leds                 E0 03          0b000001111100000 (LEDs lit: 5)
+     11    B  position                 02             2
+     12    B  lap                      01             1
+     13    B  total_laps               05             5
+     14    I  lap_time_ms              6A 4A 00 00    19050 ms = 0:19.050
+     18    i  delta_ms                 FF FF FF 7F    UNAVAILABLE (sentinel)
+     22    I  predicted_ms             FF FF FF FF    UNAVAILABLE (sentinel)
+     26    B  reference                00             none
+     27    H  lap_distance_m           55 03          853
+     29    B  sector                   00             sector 1
+     30    B  fia_flag                 FF             UNAVAILABLE (sentinel)
+     31    B  safety_car               00             none
+     32    H  yellow_ahead_m           FF FF          UNAVAILABLE (sentinel)
+     34    B  brake_bias_pct           FF             UNAVAILABLE (sentinel)
+  CRC: 1F B6  -> 0xB61F (CRC-16/CCITT-FALSE over wire bytes 2..42, sent low byte first)
+
+--- B. FAST mid-lap: lap 3, sector 2, with a live delta ---
+Stream offset 817384, 45 bytes on the wire:
+    F1 DC 01 01 23 00 02 42 61 00 00 04 CD 00 DF 30
+    64 E0 7F 02 03 05 E4 76 00 00 E2 00 00 00 F1 17
+    01 00 01 D1 07 01 00 00 FF FF 3F D5 46
+
+  Header:
+    [0..1]  F1 DC          sync
+    [2]     01             version 1
+    [3]     01             type 0x01 (FAST)
+    [4..5]  23 00          payload length 35
+    [6..7]  02 42          seq 16898
+  Payload (offsets relative to the payload start = wire byte 8):
+      0    B  flags                    61             0b01100001: session active, lap counts, delta valid
+      1    H  data_age_ms              00 00          0 ms since the last game packet
+      3    b  gear                     04             4
+      4    H  speed_kph                CD 00          205
+      6    H  rpm                      DF 30          12511
+      8    B  rev_pct                  64             100
+      9    H  rev_leds                 E0 7F          0b111111111100000 (LEDs lit: 10)
+     11    B  position                 02             2
+     12    B  lap                      03             3
+     13    B  total_laps               05             5
+     14    I  lap_time_ms              E4 76 00 00    30436 ms = 0:30.436
+     18    i  delta_ms                 E2 00 00 00    +226 ms = +0.226 s (behind the reference)
+     22    I  predicted_ms             F1 17 01 00    71665 ms = 1:11.665
+     26    B  reference                01             this session's best lap
+     27    H  lap_distance_m           D1 07          2001
+     29    B  sector                   01             sector 2
+     30    B  fia_flag                 00             none
+     31    B  safety_car               00             none
+     32    H  yellow_ahead_m           FF FF          UNAVAILABLE (sentinel)
+     34    B  brake_bias_pct           3F             63 % front
+  CRC: D5 46  -> 0x46D5 (CRC-16/CCITT-FALSE over wire bytes 2..42, sent low byte first)
+
+--- C. CAR: tyres, fuel, battery, gaps, engine and race-control counters ---
+Stream offset 13635, 69 bytes on the wire:
+    F1 DC 01 02 3B 00 0E 00 03 5C 44 1F 01 00 01 E0
+    00 5D 44 20 01 00 01 E0 00 5B 44 60 01 01 01 C8
+    00 5B 43 61 01 01 01 C8 00 89 00 59 00 60 01 C6
+    03 00 00 03 1B 01 00 00 01 00 00 00 73 00 01 00
+    00 00 00 16 24
+
+  Header:
+    [0..1]  F1 DC          sync
+    [2]     01             version 1
+    [3]     02             type 0x02 (CAR)
+    [4..5]  3B 00          payload length 59
+    [6..7]  0E 00          seq 14
+  Payload (offsets relative to the payload start = wire byte 8):
+      0    B  flags                    03             0b00000011: session active, race
+      1    B  FL.inner_c               5C             92 °C
+      2    B  FL.surface_c             44             68 °C
+      3    H  FL.brake_c               1F 01          287 °C
+      5    B  FL.wear_pct              00             0
+      6    B  FL.status                01             in range
+      7    H  FL.pressure_x10          E0 00          22.4 psi
+      9    B  FR.inner_c               5D             93 °C
+     10    B  FR.surface_c             44             68 °C
+     11    H  FR.brake_c               20 01          288 °C
+     13    B  FR.wear_pct              00             0
+     14    B  FR.status                01             in range
+     15    H  FR.pressure_x10          E0 00          22.4 psi
+     17    B  RL.inner_c               5B             91 °C
+     18    B  RL.surface_c             44             68 °C
+     19    H  RL.brake_c               60 01          352 °C
+     21    B  RL.wear_pct              01             1
+     22    B  RL.status                01             in range
+     23    H  RL.pressure_x10          C8 00          20.0 psi
+     25    B  RR.inner_c               5B             91 °C
+     26    B  RR.surface_c             43             67 °C
+     27    H  RR.brake_c               61 01          353 °C
+     29    B  RR.wear_pct              01             1
+     30    B  RR.status                01             in range
+     31    H  RR.pressure_x10          C8 00          20.0 psi
+     33    h  fuel_laps_x100           89 00          1.37 laps of fuel left
+     35    H  fuel_kg_x10              59 00          8.9 kg
+     37    B  battery_pct              60             96
+     38    B  ers_mode                 01             medium
+     39    I  gap_ahead_ms             C6 03 00 00    0.966 s
+     43    B  gap_ahead_trend          03             growing
+     44    I  gap_behind_ms            1B 01 00 00    0.283 s
+     48    B  gap_behind_trend         01             closing
+     49    B  tyre_compound            00             soft
+     50    B  tyre_age_laps            00             0
+     51    B  reserved                 00             0
+     52    H  engine_temp_c            73 00          115 °C
+     54    B  warnings                 01             1
+     55    B  corner_cutting_warnings  00             0
+     56    B  penalties_s              00             +0 s to be added
+     57    B  unserved_drive_through   00             0
+     58    B  unserved_stop_go         00             0
+  CRC: 16 24  -> 0x2416 (CRC-16/CCITT-FALSE over wire bytes 2..66, sent low byte first)
+
+--- D. SESSION ---
+Stream offset 242, 38 bytes on the wire:
+    F1 DC 01 03 1C 00 01 00 01 10 0A 00 49 6E 74 65
+    72 6C 61 67 6F 73 00 00 00 00 00 00 00 00 00 00
+    00 00 00 00 BD F3
+
+  Header:
+    [0..1]  F1 DC          sync
+    [2]     01             version 1
+    [3]     03             type 0x03 (SESSION)
+    [4..5]  1C 00          payload length 28
+    [6..7]  01 00          seq 1
+  Payload (offsets relative to the payload start = wire byte 8):
+      0    B  flags                    01             0b00000001: session active
+      1    b  track_id                 10             16
+      2    B  session_type             0A             10
+      3    B  reserved                 00             0
+      4  24s  track_name               49 6E 74 65 72 6C 61 67 ... 'Interlagos'
+  CRC: BD F3  -> 0xF3BD (CRC-16/CCITT-FALSE over wire bytes 2..35, sent low byte first)
+
+--- E. FAST with no session running (sent 5 times a second) ---
+Stream offset 0, 45 bytes on the wire:
+    F1 DC 01 01 23 00 00 00 00 FF FF 7F FF FF FF FF
+    FF FF FF FF FF FF FF FF FF FF FF FF FF 7F FF FF
+    FF FF 00 FF FF FF FF FF FF FF FF F2 00
+
+  Header:
+    [0..1]  F1 DC          sync
+    [2]     01             version 1
+    [3]     01             type 0x01 (FAST)
+    [4..5]  23 00          payload length 35
+    [6..7]  00 00          seq 0
+  Payload (offsets relative to the payload start = wire byte 8):
+      0    B  flags                    00             0b00000000: nothing set
+      1    H  data_age_ms              FF FF          UNAVAILABLE (sentinel)
+      3    b  gear                     7F             UNAVAILABLE (sentinel)
+      4    H  speed_kph                FF FF          UNAVAILABLE (sentinel)
+      6    H  rpm                      FF FF          UNAVAILABLE (sentinel)
+      8    B  rev_pct                  FF             UNAVAILABLE (sentinel)
+      9    H  rev_leds                 FF FF          UNAVAILABLE (sentinel)
+     11    B  position                 FF             UNAVAILABLE (sentinel)
+     12    B  lap                      FF             UNAVAILABLE (sentinel)
+     13    B  total_laps               FF             UNAVAILABLE (sentinel)
+     14    I  lap_time_ms              FF FF FF FF    UNAVAILABLE (sentinel)
+     18    i  delta_ms                 FF FF FF 7F    UNAVAILABLE (sentinel)
+     22    I  predicted_ms             FF FF FF FF    UNAVAILABLE (sentinel)
+     26    B  reference                00             none
+     27    H  lap_distance_m           FF FF          UNAVAILABLE (sentinel)
+     29    B  sector                   FF             UNAVAILABLE (sentinel)
+     30    B  fia_flag                 FF             UNAVAILABLE (sentinel)
+     31    B  safety_car               FF             UNAVAILABLE (sentinel)
+     32    H  yellow_ahead_m           FF FF          UNAVAILABLE (sentinel)
+     34    B  brake_bias_pct           FF             UNAVAILABLE (sentinel)
+  CRC: F2 00  -> 0x00F2 (CRC-16/CCITT-FALSE over wire bytes 2..42, sent low byte first)
+
+--- F. FAST under the safety car with a yellow flag ---
+Stream offset 6413, 45 bytes on the wire:
+    F1 DC 01 01 23 00 3F 00 01 00 00 01 02 00 44 13
+    00 00 00 0C 03 34 FD 05 01 00 FF FF FF 7F FF FF
+    FF FF 00 F2 0E 01 03 01 00 00 3F 3B C6
+
+  Header:
+    [0..1]  F1 DC          sync
+    [2]     01             version 1
+    [3]     01             type 0x01 (FAST)
+    [4..5]  23 00          payload length 35
+    [6..7]  3F 00          seq 63
+  (from a different race: 2026-10-23, lap 3; your car is nearly stopped inside the yellow zone)
+  Payload (offsets relative to the payload start = wire byte 8):
+      0    B  flags                    01             0b00000001: session active
+      1    H  data_age_ms              00 00          0 ms since the last game packet
+      3    b  gear                     01             1
+      4    H  speed_kph                02 00          2
+      6    H  rpm                      44 13          4932
+      8    B  rev_pct                  00             0
+      9    H  rev_leds                 00 00          0b000000000000000 (LEDs lit: 0)
+     11    B  position                 0C             12
+     12    B  lap                      03             3
+     13    B  total_laps               34             52
+     14    I  lap_time_ms              FD 05 01 00    67069 ms = 1:07.069
+     18    i  delta_ms                 FF FF FF 7F    UNAVAILABLE (sentinel)
+     22    I  predicted_ms             FF FF FF FF    UNAVAILABLE (sentinel)
+     26    B  reference                00             none
+     27    H  lap_distance_m           F2 0E          3826
+     29    B  sector                   01             sector 2
+     30    B  fia_flag                 03             YELLOW
+     31    B  safety_car               01             SAFETY CAR
+     32    H  yellow_ahead_m           00 00          inside a yellow zone
+     34    B  brake_bias_pct           3F             63 % front
+  CRC: 3B C6  -> 0xC63B (CRC-16/CCITT-FALSE over wire bytes 2..42, sent low byte first)

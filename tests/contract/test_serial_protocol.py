@@ -34,9 +34,9 @@ from f1dc.live.frames import (
 )
 
 EXAMPLE_BYTES = bytes.fromhex(
-    "F1 DC 01 01 1F 00 07 00 61 0C 00 03 B6 00 76 2A "
+    "F1 DC 01 01 23 00 07 00 61 0C 00 03 B6 00 76 2A "
     "46 04 00 02 03 05 12 A1 00 00 38 01 00 00 47 18 "
-    "01 00 01 37 08 01 00 BF DD"
+    "01 00 01 37 08 01 03 00 00 00 39 1C 6A"
 )
 
 NO_SESSION_FAST = FastFrame(
@@ -65,10 +65,10 @@ NO_SESSION_FAST = FastFrame(
 )
 
 WHEEL_FULL = WheelData(
-    surface_c=95, core_c=102, brake_c=640, wear_pct=38, status=1, pressure_psi=27.5
+    inner_c=102, surface_c=95, brake_c=640, wear_pct=38, status=1, pressure_psi=27.5
 )
 WHEEL_NONE = WheelData(
-    surface_c=None, core_c=None, brake_c=None, wear_pct=None, status=None, pressure_psi=None
+    inner_c=None, surface_c=None, brake_c=None, wear_pct=None, status=None, pressure_psi=None
 )
 
 CAR_FULL = CarFrame(
@@ -85,6 +85,12 @@ CAR_FULL = CarFrame(
     gap_behind_trend=0,
     tyre_compound=2,
     tyre_age_laps=9,
+    engine_temp_c=124,
+    warnings=6,
+    corner_cutting_warnings=5,
+    penalties_s=3,
+    unserved_drive_through=1,
+    unserved_stop_go=0,
 )
 
 SESSION_FULL = SessionFrame(
@@ -116,14 +122,14 @@ def _decode_all(data: bytes) -> list[tuple[int, int, object]]:
 
 
 def test_payload_sizes() -> None:
-    assert FAST_SIZE == 31
-    assert CAR_SIZE == 52
+    assert FAST_SIZE == 35
+    assert CAR_SIZE == 59
     assert SESSION_SIZE == 28
 
 
 def test_full_frame_size_is_header_payload_crc() -> None:
-    assert len(encode(EXAMPLE_FAST, 0)) == 8 + 31 + 2
-    assert len(encode(CAR_FULL, 0)) == 8 + 52 + 2
+    assert len(encode(EXAMPLE_FAST, 0)) == 8 + 35 + 2
+    assert len(encode(CAR_FULL, 0)) == 8 + 59 + 2
     assert len(encode(SESSION_FULL, 0)) == 8 + 28 + 2
     assert len(encode(WheelMessage(type=TYPE_LOG, payload=b"hi"), 0)) == 8 + 2 + 2
 
@@ -157,8 +163,35 @@ def test_fast_flag_bits_match_contract(field: str, bit: int) -> None:
     assert _payload(encode(frame, 0))[0] == 1 << bit
 
 
-def test_fast_reserved_byte_is_zero() -> None:
-    assert _payload(encode(EXAMPLE_FAST, 0))[30] == 0
+def test_fast_flag_fields_sit_at_the_end() -> None:
+    payload = _payload(encode(EXAMPLE_FAST, 0))
+    assert payload[30] == 3 and payload[31] == 0 and payload[32:34] == b"\x00\x00"
+    payload = _payload(encode(NO_SESSION_FAST, 0))
+    assert payload[30] == 0xFF and payload[31] == 0xFF and payload[32:34] == b"\xff\xff"
+
+
+def test_appended_car_fields_sit_after_the_original_52_bytes() -> None:
+    """FR-023: fields appended 2026-12-18 must not move anything firmware already reads."""
+    payload = _payload(encode(CAR_FULL, 0))
+    assert payload[51] == 0  # the old reserved byte stays where it was
+    assert payload[52:54] == (124).to_bytes(2, "little")
+    assert list(payload[54:59]) == [6, 5, 3, 1, 0]
+    none = _payload(encode(replace(CAR_FULL, engine_temp_c=None, warnings=None), 0))
+    assert none[52:54] == b"\xff\xff" and none[54] == 0xFF
+
+
+def test_brake_bias_is_the_last_fast_byte() -> None:
+    assert _payload(encode(EXAMPLE_FAST, 0))[34] == 57
+    assert _payload(encode(NO_SESSION_FAST, 0))[34] == 0xFF
+
+
+def test_longer_payloads_from_a_newer_pc_are_still_decoded() -> None:
+    """Fields are only ever appended: an older receiver ignores the extra bytes."""
+    from f1dc.live.frames import decode_payload
+
+    payload = _payload(encode(EXAMPLE_FAST, 0)) + b"\x99\x98"
+    assert decode_payload(TYPE_FAST, payload) == EXAMPLE_FAST
+    assert decode_payload(TYPE_FAST, payload[:20]) is None
 
 
 def test_car_reserved_byte_is_zero() -> None:
@@ -206,6 +239,9 @@ def test_car_round_trip() -> None:
     assert decoded.fuel_laps == pytest.approx(12.37)
     assert decoded.fuel_kg == pytest.approx(41.2)
     assert decoded.wheels[0].pressure_psi == pytest.approx(27.5)
+    assert (decoded.engine_temp_c, decoded.warnings, decoded.corner_cutting_warnings,
+            decoded.penalties_s, decoded.unserved_drive_through, decoded.unserved_stop_go) == (
+        124, 6, 5, 3, 1, 0)
 
 
 def test_session_round_trip() -> None:
@@ -356,8 +392,8 @@ def test_wheel_status_and_wear_clamp() -> None:
 
 
 def test_wheel_order_is_fl_fr_rl_rr_on_the_wire() -> None:
-    cold = replace(WHEEL_FULL, surface_c=10)
-    hot = replace(WHEEL_FULL, surface_c=200)
+    cold = replace(WHEEL_FULL, inner_c=10)
+    hot = replace(WHEEL_FULL, inner_c=200)
     frame = replace(CAR_FULL, wheels=(cold, hot, cold, hot))
     payload = _payload(encode(frame, 0))
     assert payload[1] == 10 and payload[9] == 200 and payload[17] == 10 and payload[25] == 200

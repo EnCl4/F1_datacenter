@@ -122,11 +122,14 @@ bring it back. You confirm by typing the circuit name. From a terminal:
 ## Steering wheel (live feed)
 
 While you drive, a second process (`f1dc live`) turns the game's telemetry into compact
-frames for an ESP32 + TFT steering wheel over USB serial. The wheel receives four groups:
+frames for an ESP32 + TFT steering wheel over USB serial. The wheel receives:
 
 - **Driving data**: gear, speed, revs and shift LEDs, position, lap and sector, lap time,
   live delta to the reference lap and the predicted lap time.
-- **Car state**: tyre surface and core temperatures, brake temperatures, wear and pressure
+- **Race control**: the flag shown to your car (green, blue, yellow), safety car / virtual
+  safety car / formation lap, the distance to a yellow flag ahead, and your warnings,
+  time penalties and unserved drive-through / stop-go penalties.
+- **Car state**: brake bias, engine temperature, tyre inner and surface temperatures, brake temperatures, wear and pressure
   per wheel (FL FR RL RR), fuel in laps, battery, ERS mode, gaps to the cars ahead and behind.
 - **Session**: circuit and session type.
 - **Link health**: how fresh the data is; anything unknown is sent as "unavailable", never zero.
@@ -144,7 +147,7 @@ Settings are optional, in `C:\F1Data\wheel.json`:
 }
 ```
 
-`tyre_windows` are the core temperatures (°C) judged as in-window per tyre family. The
+`tyre_windows` are the tyre **inner** temperatures (°C) judged as in-window per tyre family. The
 defaults shown are **starting points**, not values published by the game; tune them.
 
 **Firmware workflow.** [docs/wheel-protocol.md](docs/wheel-protocol.md) is the contract.

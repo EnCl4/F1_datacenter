@@ -83,14 +83,15 @@ time, and the predicted lap time equals the actual lap time.
 
 ### User Story 3 - Tyres, Fuel and Battery (Priority: P3)
 
-The wheel shows tyre temperatures for each wheel (surface and core) with a simple status
+The wheel shows tyre temperatures for each wheel (inner first, the one that matters for
+grip, then surface) with a simple status
 (cold, in range or hot), tyre wear, fuel remaining in laps, battery charge, and the
 current ERS mode.
 
 **Why this priority**: These decide how the driver manages the race. They change slowly,
 so they need far less bandwidth than the basics.
 
-**Independent Test**: Replay the reference race and confirm the front core temperatures
+**Independent Test**: Replay the reference race and confirm the front inner temperatures
 reach 105–107 °C on lap 3 and the battery falls from about 3.9 MJ to under 0.2 MJ, as
 measured in feature 003.
 
@@ -216,11 +217,20 @@ stream and get the same values the PC tool reports.
   one exists, the best comparable counting lap at this circuit from past sessions; and
   otherwise none. Frames MUST say which.
 - **FR-014**: The predicted lap time MUST be the reference lap time plus the current delta.
-- **FR-015**: Car-state frames MUST carry, per wheel, tyre surface and core temperature,
+- **FR-015**: Car-state frames MUST carry, per wheel, tyre inner and surface temperature,
   wear and a temperature status; plus fuel laps remaining, battery charge and ERS mode.
 - **FR-016**: Tyre temperature ranges used for the status MUST be configurable.
 - **FR-017**: In races, frames MUST carry the gap to the car ahead and behind and the trend
   of each.
+- **FR-022** *(added 2026-12-11 at the owner's request)*: Basic frames MUST carry the race
+  flag the game shows the driver's car (green, blue, yellow), the safety-car state (safety
+  car, virtual safety car, formation lap) and, when a marshal zone ahead is yellow, the
+  distance to it. Red flags are out of scope until a recording contains one.
+- **FR-023** *(added 2026-12-18 at the owner's request)*: Frames MUST carry the front brake
+  bias (at the basics rate, so a change shows at once), the engine temperature, and the
+  driver's race-control counters: warnings, corner-cutting warnings, time penalties in
+  seconds, and unserved drive-through and stop-go penalties. Counters only: the reason
+  for a penalty is not sent.
 
 #### Firmware support
 
@@ -264,6 +274,11 @@ stream and get the same values the PC tool reports.
 
 - **Wheel hardware**: an ESP32 with a TFT on USB serial. Firmware is out of scope and will
   be written by the owner.
+  *Clarified 2026-12-18:* in the owner's F1 Steering Wheel the PC opens the **Wheelbase's**
+  USB CDC port (STM32F446, `WB-MCU`), and the Wheelbase relays every frame unchanged over
+  its ESP-NOW radio to the ESP32 + TFT in the Wheel (the Wheel has no USB to the PC: its
+  quick release carries 12 V only). Nothing changes on the PC side, but the Wheel receives
+  only the newest frame of each type at 30–60 per second, which still meets SC-002.
 - **One wheel, one PC.** The live service and recorder run on the gaming PC.
 - **The player's car only**, except for the gaps to the cars directly ahead and behind.
 - **"Comparable" past reference** means the same circuit, the same assists and the same

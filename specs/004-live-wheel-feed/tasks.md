@@ -44,6 +44,12 @@ description: "Task list for feature 004 — Live Wheel Feed"
 - [ ] T016 {opus} Replay to the real wheel port only with the owner's go-ahead; reconnect check (SC-005)
 - [x] T017 {sonnet · S1} README: wheel setup and the firmware workflow
 
+## Phase 7: Owner feedback (2026-12-11)
+
+- [x] T018 {opus} FR-022 race flags: `fia_flag`, `safety_car`, `yellow_ahead_m` appended to FAST (31 → 34 bytes); marshal zones decoded (`decode_marshal_zones`); verified on four real races; `tests/fixtures/flags_slice.f1raw` (safety car + yellow, 2026-10-23)
+- [x] T020 {opus} FR-023: `brake_bias_pct` appended to FAST (35 bytes); `engine_temp_c`, warnings, corner-cutting warnings, `penalties_s`, unserved drive-through / stop-go appended to CAR (59 bytes); checked against 35 real sessions (2026-12-18)
+- [x] T019 {opus} Tyre inner temperature first in the wheel entry, renamed `core_c` → `inner_c`; receivers accept longer payloads (fields only appended)
+
 ## Status (2026-12-10)
 
 All tasks done except **T016** (replay to the real wheel on COM5), which waits for the
@@ -51,7 +57,7 @@ owner's go-ahead and for firmware. 438 tests pass. Measured:
 
 - SC-001: p95 0.11 ms per packet, worst 19.5 ms (once, at a lap change). The library
   lookup for the past-best reference (0.2-1.3 s) runs on a background thread live.
-- SC-002: at least 30 FAST frames in every second of the reference race (60 typical).
+- SC-002: at least 30 FAST frames in every second of the reference race (109/s median: the race was recorded at the game's 120 Hz setting).
 - SC-003: the recorder and the live service run as separate processes; the recorder
   wrote the same packets with and without forwarding, in three trials of an 8540-packet
   burst at ~70x the game's rate. The live service itself received every packet at

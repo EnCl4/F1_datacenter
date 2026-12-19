@@ -7,8 +7,8 @@ It is written so the firmware can be implemented from this page alone (FR-018).
 
 | | |
 |---|---|
-| Physical | USB serial (CH340, CP210x, FTDI or native USB CDC) |
-| Default speed | **115200 baud**, 8N1 (configurable; the stream needs ~3 KB/s) |
+| Physical | USB serial (CH340, CP210x, FTDI or native USB CDC). On the F1 Steering Wheel this is the **Wheelbase's** native CDC port (STM32, vendor `0483`): the baud is ignored, and the Wheelbase relays each frame unchanged by radio to the ESP32 in the Wheel, keeping only the newest frame per type (30–60/s). Wheel → PC frames come back the same way |
+| Default speed | **115200 baud**, 8N1 (configurable; the stream needs ~3 KB/s at the game's 60 Hz setting, ~5 KB/s at 120 Hz) |
 | DTR / RTS | Held **low** by the PC, so opening the port does not reset boards wired for auto-reset |
 | Byte order | **Little-endian** for every multi-byte field |
 | Packing | No padding anywhere |
@@ -42,6 +42,10 @@ separately for each TYPE, so a gap in one type's SEQ means a frame of that type 
 3. Read `LENGTH + 2` more bytes and check the CRC. On mismatch, discard one byte and go to 1.
 4. If `VERSION` is not one you support, skip the frame (its length is known).
 5. If `TYPE` is unknown, skip the frame. New types may be added without a version bump.
+6. If `LENGTH` is **larger** than the payload you know for that type, decode the part you
+   know and ignore the rest. New fields are only ever **appended** to a payload, never
+   inserted or reordered, so firmware written today keeps working with a newer PC.
+   A payload **shorter** than you know is not this layout: skip it.
 
 Frames are never split by anything else, so a corrupted frame costs exactly one frame.
 
@@ -60,9 +64,13 @@ A value that is not known is sent as a sentinel, **never as zero** (FR-008):
 
 ## PC → wheel
 
-### `0x01` FAST: sent on every game telemetry frame (up to 60/s, at least 30/s)
+### `0x01` FAST: sent on every game telemetry frame
 
-Payload **31 bytes**:
+The rate follows the game's UDP send-rate setting: about 60/s at the recommended 60 Hz,
+about 110/s at 120 Hz (measured: 109/s median on the reference race). Firmware should
+parse every frame but redraw the screen at its own pace.
+
+Payload **35 bytes**:
 
 | Off | Type | Field | Notes |
 |---:|---|---|---|
@@ -82,7 +90,18 @@ Payload **31 bytes**:
 | 26 | u8 | reference | 0 none · 1 this session's best lap · 2 best comparable lap from a past session |
 | 27 | u16 | lap_distance_m | position around the lap; unavailable before the line (grid, lap 1) |
 | 29 | u8 | sector | 0, 1 or 2 |
-| 30 | u8 | reserved | 0 |
+| 30 | u8 | fia_flag | the flag the game shows **this car**: 0 none · 1 green · 2 blue · 3 yellow |
+| 31 | u8 | safety_car | 0 none · 1 safety car · 2 virtual safety car · 3 formation lap |
+| 32 | u16 | yellow_ahead_m | metres to the start of the next yellow marshal zone ahead; **0 = inside one**; unavailable when no zone is yellow |
+| 34 | u8 | brake_bias_pct | front brake bias, % (the game's `frontBrakeBias`; 57 and 63 seen in recordings). Sent at FAST rate so turning the dial shows at once |
+
+`fia_flag` is the game's own per-car flag (CarStatus, updated at the telemetry rate): blue
+when you are being lapped, yellow inside a yellow zone, green briefly when a yellow
+clears. `safety_car` comes from the Session packet (2 per second). `yellow_ahead_m` is
+computed from the marshal zones (also 2 per second) and can warn of a yellow before you
+reach it; for an incident right where you are, it turns 0 at the same moment `fia_flag`
+turns yellow. Red flags are not sent: F1 23 signals them only by an event, and no
+recording so far contains one to verify against.
 
 When no session is running, FAST frames keep coming **5 times per second** with
 `session active` = 0 and every value unavailable, so the wheel can show "no session"
@@ -90,7 +109,7 @@ instead of stale numbers.
 
 ### `0x02` CAR: 5 times per second during a session
 
-Payload **52 bytes**. Wheels are always in this order: **FL, FR, RL, RR**. (The game's own
+Payload **59 bytes**. Wheels are always in this order: **FL, FR, RL, RR**. (The game's own
 packets use RL, RR, FL, FR; the PC reorders them.)
 
 | Off | Type | Field | Notes |
@@ -108,16 +127,26 @@ packets use RL, RR, FL, FR; the PC reorders them.)
 | 49 | u8 | tyre_compound | 0 soft · 1 medium · 2 hard · 3 intermediate · 4 wet · 0xFF unknown |
 | 50 | u8 | tyre_age_laps | |
 | 51 | u8 | reserved | 0 |
+| 52 | u16 | engine_temp_c | engine temperature °C (107–131 seen in recordings) |
+| 54 | u8 | warnings | all warnings received this session (the game's `totalWarnings`) |
+| 55 | u8 | corner_cutting_warnings | of which for corner cutting |
+| 56 | u8 | penalties_s | time penalties to be added to your race time, seconds (comes in 3 s steps after repeated warnings in your recordings) |
+| 57 | u8 | unserved_drive_through | drive-through penalties still to serve |
+| 58 | u8 | unserved_stop_go | stop-go penalties still to serve |
+
+Bytes 52–58 were appended on 2026-12-18 (rule 6 above): firmware that reads only the first
+52 bytes keeps working. The counters are numbers only; the reason for each penalty is not
+sent.
 
 Each wheel entry (8 bytes):
 
 | Off | Type | Field | Notes |
 |---:|---|---|---|
-| 0 | u8 | surface_c | tyre surface °C |
-| 1 | u8 | core_c | tyre core (carcass) °C |
+| 0 | u8 | inner_c | tyre **inner** (carcass) °C: the game's `m_tyresInnerTemperature`, the one that matters for grip |
+| 1 | u8 | surface_c | tyre surface °C: reacts instantly to sliding, runs 20–40 °C below inner at speed |
 | 2 | u16 | brake_c | brake °C |
 | 4 | u8 | wear_pct | 0–100 |
-| 5 | u8 | status | 0 cold · 1 in range · 2 hot, judged on core temperature |
+| 5 | u8 | status | 0 cold · 1 in range · 2 hot, judged on the **inner** temperature |
 | 6 | u16 | pressure_x10 | psi × 10 |
 
 ### `0x03` SESSION: when the session changes, and every 2 seconds
@@ -146,7 +175,8 @@ PC **logs** them and acts on nothing (FR-021).
 
 A FAST frame in 3rd gear at 182 km/h, 10 870 rpm, lap 3 of 5, P2, 41.234 s into the lap,
 0.312 s behind the reference (predicted 1:11.751 against a 1:11.439 reference), 2 103 m
-around the lap in sector 1, current lap counting, delta valid, SEQ 7:
+around the lap in sector 1, current lap counting, delta valid, under a yellow flag (inside
+the yellow zone, so `yellow_ahead_m` is 0), no safety car, brake bias 57 %, SEQ 7:
 
 <!-- EXAMPLE-BYTES: generated from the real encoder by `f1dc wheel example`; never hand-written. -->
 

@@ -52,6 +52,9 @@ delta must equal the official lap-time difference within 50 ms.
 - **Detection**: the configured port, otherwise the single port whose USB vendor is a
   common ESP32 bridge: CH340 `1A86`, CP210x `10C4`, FTDI `0403`, Espressif native `303A`.
   This PC has a **CH340 on COM5**; COM2 is a legacy ACPI port and is ignored.
+  *Note (2026-12-18):* the F1 Steering Wheel connects through the Wheelbase's STM32 native
+  CDC, vendor `0483`, which this list does not include. The owner sets that port in the
+  configuration; auto-detect is unchanged.
 - **Never queue**: `write_timeout=0`; if the OS output buffer already holds more than two
   frames, the new frame is dropped and counted (FR-010).
 - **Reconnect**: any serial error closes the port; it is retried every second (SC-005).
@@ -59,9 +62,11 @@ delta must equal the official lap-time difference within 50 ms.
 
 ## R6. Rates
 
-FAST frames are emitted on each CarTelemetry packet (the game's send rate: 60/s at the
-owner's setting), CAR frames at 5/s, and SESSION frames on change and every 2 s. Data at
-115200 baud: 41 B × 60 + 62 B × 5 + 38 B × 0.5 ≈ 2.8 KB/s, about a quarter of the link.
+FAST frames are emitted on each CarTelemetry packet, so their rate is the game's send-rate
+setting: ~60/s at 60 Hz, ~110/s at 120 Hz (109/s median on the reference race, which was
+recorded at 120 Hz). CAR frames go at 5/s, SESSION frames on change and every 2 s. At
+120 Hz: 41 B x 109 + 62 B x 5 + 38 B x 0.5 = ~4.8 KB/s, about 42% of 115200 baud; at 60 Hz
+about 2.8 KB/s.
 
 ## R7. Gaps and trends
 

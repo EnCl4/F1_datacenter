@@ -5,8 +5,10 @@ circuit, session type, weather, temperatures, difficulty and -- critically -- th
 assist configuration. Assists change achievable lap times outright, so a progression
 chart that ignores them will show a "breakthrough" that was really a settings change.
 
-Marshal zones and weather forecast samples are skipped rather than decoded; they serve
-no requirement in this feature and their bytes remain in the raw log (principle I).
+Weather forecast samples are skipped rather than decoded; their bytes remain in the raw
+log (principle I). Marshal zones are decoded separately by ``decode_marshal_zones`` for
+the live wheel (feature 004), so ``SessionData`` -- and everything ingest stores from
+it -- is unchanged.
 """
 
 from __future__ import annotations
@@ -135,3 +137,22 @@ class SessionCodec(ScalarCodec):
     @classmethod
     def decode(cls, buf: bytes | memoryview) -> SessionData:
         return SessionData(*cls.unpack_body(buf))
+
+
+#: Marshal zones follow the 19 scalar bytes after the header: up to 21 x (float zoneStart,
+#: int8 zoneFlag). zoneStart is a fraction of the lap (0..1); a zone runs to the next
+#: zone's start. Flags: -1 invalid/unknown, 0 none, 1 green, 2 blue, 3 yellow.
+#: Checked against real recordings (2026-12-11): when the game shows the player a yellow
+#: flag, the zone at the player's position is yellow 62-99% of the time; the rest is the
+#: Session packet's 2 Hz update rate lagging the 60-120 Hz car flag.
+MARSHAL_ZONES_OFFSET = 29 + 19
+MAX_MARSHAL_ZONES = 21
+_ZONE = struct.Struct("<fb")
+
+
+def decode_marshal_zones(buf: bytes | memoryview) -> tuple[tuple[float, int], ...]:
+    """(zone start as a fraction of the lap, flag) for each zone, in lap order."""
+    count = min(buf[MARSHAL_ZONES_OFFSET - 1], MAX_MARSHAL_ZONES)
+    return tuple(
+        _ZONE.unpack_from(buf, MARSHAL_ZONES_OFFSET + _ZONE.size * i) for i in range(count)
+    )

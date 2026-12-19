@@ -106,18 +106,19 @@ def crc16_ccitt_false(data: bytes) -> int:
 _HEADER = struct.Struct("<2sBBHH")  # SYNC, VERSION, TYPE, LENGTH, SEQ
 _CRC = struct.Struct("<H")
 
-_FAST = struct.Struct("<BHbHHBHBBBIiIBHBB")  # 31 bytes
-_WHEEL = struct.Struct("<BBHBBH")  # 8 bytes: surface, core, brake, wear, status, pressure
+_FAST = struct.Struct("<BHbHHBHBBBIiIBHBBBHB")  # 35 bytes
+_WHEEL = struct.Struct("<BBHBBH")  # 8 bytes: inner, surface, brake, wear, status, pressure
 _CAR_HEAD = struct.Struct("<B")  # flags
 _CAR_TAIL = struct.Struct("<hHBBIBIBBBB")  # fuel, battery .. tyre age, reserved
+_CAR_EXTRA = struct.Struct("<HBBBBB")  # engine temp, warnings .. unserved stop-go (appended)
 _SESSION = struct.Struct("<BbBB24s")  # 28 bytes
 
 FAST_SIZE = _FAST.size
-CAR_SIZE = _CAR_HEAD.size + _WHEEL.size * 4 + _CAR_TAIL.size
+CAR_SIZE = _CAR_HEAD.size + _WHEEL.size * 4 + _CAR_TAIL.size + _CAR_EXTRA.size
 SESSION_SIZE = _SESSION.size
 
-assert FAST_SIZE == 31
-assert CAR_SIZE == 52
+assert FAST_SIZE == 35
+assert CAR_SIZE == 59
 assert SESSION_SIZE == 28
 
 # --- payload dataclasses -------------------------------------------------------
@@ -125,7 +126,7 @@ assert SESSION_SIZE == 28
 
 @dataclass(frozen=True, slots=True)
 class FastFrame:
-    """PC -> wheel, every game telemetry tick. Payload 31 bytes."""
+    """PC -> wheel, every game telemetry tick. Payload 35 bytes."""
 
     session_active: bool
     drs_open: bool
@@ -149,14 +150,22 @@ class FastFrame:
     reference: int
     lap_distance_m: int | None
     sector: int | None
+    #: The flag the game shows this car: 0 none, 1 green, 2 blue, 3 yellow.
+    fia_flag: int | None = None
+    #: 0 none, 1 safety car, 2 virtual safety car, 3 formation lap.
+    safety_car: int | None = None
+    #: Metres to the next yellow marshal zone ahead; 0 inside one; None if there is none.
+    yellow_ahead_m: int | None = None
+    #: Front brake bias, % (the game's frontBrakeBias). In FAST so the dial feels instant.
+    brake_bias_pct: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class WheelData:
     """One tyre/brake corner, 8 bytes inside a CAR frame."""
 
+    inner_c: int | None  # the game's tyre inner (carcass) temperature: the one that matters
     surface_c: int | None
-    core_c: int | None
     brake_c: int | None
     wear_pct: int | None
     status: int | None
@@ -165,7 +174,7 @@ class WheelData:
 
 @dataclass(frozen=True, slots=True)
 class CarFrame:
-    """PC -> wheel, 5 times per second during a session. Payload 52 bytes."""
+    """PC -> wheel, 5 times per second during a session. Payload 59 bytes."""
 
     session_active: bool
     race: bool
@@ -180,6 +189,13 @@ class CarFrame:
     gap_behind_trend: int
     tyre_compound: int | None
     tyre_age_laps: int | None
+    # Appended 2026-12-18 (FR-023): engine temperature and race-control counters.
+    engine_temp_c: int | None = None
+    warnings: int | None = None  # all warnings this session
+    corner_cutting_warnings: int | None = None
+    penalties_s: int | None = None  # time penalties to be added, seconds
+    unserved_drive_through: int | None = None
+    unserved_stop_go: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -225,6 +241,10 @@ EXAMPLE_FAST = FastFrame(
     reference=1,
     lap_distance_m=2103,
     sector=1,
+    fia_flag=3,
+    safety_car=0,
+    yellow_ahead_m=0,
+    brake_bias_pct=57,
 )
 EXAMPLE_SEQ = 7
 
@@ -258,14 +278,17 @@ def _encode_fast(f: FastFrame) -> bytes:
         _enc_req(f.reference, _U8),
         _enc(f.lap_distance_m, _U16),
         _enc(f.sector, _U8),
-        0,
+        _enc(f.fia_flag, _U8),
+        _enc(f.safety_car, _U8),
+        _enc(f.yellow_ahead_m, _U16),
+        _enc(f.brake_bias_pct, _U8),
     )
 
 
 def _encode_wheel(w: WheelData) -> bytes:
     return _WHEEL.pack(
+        _enc(w.inner_c, _U8),
         _enc(w.surface_c, _U8),
-        _enc(w.core_c, _U8),
         _enc(w.brake_c, _U16),
         _enc(w.wear_pct, _U8),
         _enc(w.status, _U8),
@@ -293,6 +316,14 @@ def _encode_car(f: CarFrame) -> bytes:
                 _enc(f.tyre_compound, _U8),
                 _enc(f.tyre_age_laps, _U8),
                 0,
+            ),
+            _CAR_EXTRA.pack(
+                _enc(f.engine_temp_c, _U16),
+                _enc(f.warnings, _U8),
+                _enc(f.corner_cutting_warnings, _U8),
+                _enc(f.penalties_s, _U8),
+                _enc(f.unserved_drive_through, _U8),
+                _enc(f.unserved_stop_go, _U8),
             ),
         )
     )
@@ -354,8 +385,11 @@ def _decode_fast(payload: bytes) -> FastFrame:
         reference,
         lap_distance,
         sector,
-        _reserved,
-    ) = _FAST.unpack(payload)
+        fia_flag,
+        safety_car,
+        yellow_ahead,
+        brake_bias,
+    ) = _FAST.unpack(payload[:FAST_SIZE])
     return FastFrame(
         session_active=bool(flags & 0x01),
         drs_open=bool(flags & 0x02),
@@ -379,14 +413,18 @@ def _decode_fast(payload: bytes) -> FastFrame:
         reference=reference,
         lap_distance_m=_dec(lap_distance, _U16),
         sector=_dec(sector, _U8),
+        fia_flag=_dec(fia_flag, _U8),
+        safety_car=_dec(safety_car, _U8),
+        yellow_ahead_m=_dec(yellow_ahead, _U16),
+        brake_bias_pct=_dec(brake_bias, _U8),
     )
 
 
 def _decode_wheel(raw: bytes) -> WheelData:
-    surface, core, brake, wear, status, pressure = _WHEEL.unpack(raw)
+    inner, surface, brake, wear, status, pressure = _WHEEL.unpack(raw)
     return WheelData(
+        inner_c=_dec(inner, _U8),
         surface_c=_dec(surface, _U8),
-        core_c=_dec(core, _U8),
         brake_c=_dec(brake, _U16),
         wear_pct=_dec(wear, _U8),
         status=_dec(status, _U8),
@@ -411,7 +449,10 @@ def _decode_car(payload: bytes) -> CarFrame:
         compound,
         tyre_age,
         _reserved,
-    ) = _CAR_TAIL.unpack(payload[1 + _WHEEL.size * 4 :])
+    ) = _CAR_TAIL.unpack_from(payload, 1 + _WHEEL.size * 4)
+    engine, warnings, cc_warnings, penalties, drive_through, stop_go = _CAR_EXTRA.unpack_from(
+        payload, 1 + _WHEEL.size * 4 + _CAR_TAIL.size
+    )
     return CarFrame(
         session_active=bool(flags & 0x01),
         race=bool(flags & 0x02),
@@ -426,6 +467,12 @@ def _decode_car(payload: bytes) -> CarFrame:
         gap_behind_trend=gap_behind_trend,
         tyre_compound=_dec(compound, _U8),
         tyre_age_laps=_dec(tyre_age, _U8),
+        engine_temp_c=_dec(engine, _U16),
+        warnings=_dec(warnings, _U8),
+        corner_cutting_warnings=_dec(cc_warnings, _U8),
+        penalties_s=_dec(penalties, _U8),
+        unserved_drive_through=_dec(drive_through, _U8),
+        unserved_stop_go=_dec(stop_go, _U8),
     )
 
 
@@ -444,15 +491,15 @@ def decode_payload(
 ) -> FastFrame | CarFrame | SessionFrame | WheelMessage | None:
     """Decode one payload by type. None means the frame is skipped, not an error.
 
-    A known type with the wrong payload length is also None: the CRC proved the bytes
-    arrived intact, so a size mismatch means the sender speaks a different layout.
+    New fields are only ever appended, so a payload LONGER than this version knows is
+    decoded and its extra bytes ignored. A shorter one is None: it is not this layout.
     """
     if msg_type == TYPE_FAST:
-        return _decode_fast(payload) if len(payload) == FAST_SIZE else None
+        return _decode_fast(payload) if len(payload) >= FAST_SIZE else None
     if msg_type == TYPE_CAR:
-        return _decode_car(payload) if len(payload) == CAR_SIZE else None
+        return _decode_car(payload[:CAR_SIZE]) if len(payload) >= CAR_SIZE else None
     if msg_type == TYPE_SESSION:
-        return _decode_session(payload) if len(payload) == SESSION_SIZE else None
+        return _decode_session(payload[:SESSION_SIZE]) if len(payload) >= SESSION_SIZE else None
     if 0x80 <= msg_type <= 0xFF:
         return WheelMessage(type=msg_type, payload=bytes(payload))
     return None

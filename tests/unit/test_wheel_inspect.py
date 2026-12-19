@@ -61,7 +61,7 @@ def test_fast_fields():
 
 def test_car_wheel_order_and_gaps():
     lines = ins.format_car(car())
-    wheels = [ln for ln in lines if " core " in ln]
+    wheels = [ln for ln in lines if " inner " in ln]
     assert [w.split()[1 if w.startswith("CAR") else 0] for w in wheels] == [
         "FL", "FR", "RL", "RR"]
     text = "\n".join(lines)

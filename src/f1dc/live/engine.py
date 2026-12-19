@@ -31,7 +31,7 @@ from f1dc.wire.f1_2023.car_damage import CarDamageCodec
 from f1dc.wire.f1_2023.car_status import CarStatusCodec
 from f1dc.wire.f1_2023.car_telemetry import CarTelemetryCodec
 from f1dc.wire.f1_2023.lap_data import LapDataCodec
-from f1dc.wire.f1_2023.session import SessionCodec
+from f1dc.wire.f1_2023.session import SessionCodec, decode_marshal_zones
 from f1dc.wire.header import HEADER_SIZE, decode_header
 
 REF_NONE, REF_SESSION, REF_PAST = 0, 1, 2
@@ -46,6 +46,26 @@ ERS_CAPACITY_J = 4_000_000.0
 #: Visual compound id -> (frame code, tyre family used for windows and references).
 COMPOUNDS = {16: (0, "dry"), 17: (1, "dry"), 18: (2, "dry"), 7: (3, "inter"), 8: (4, "wet")}
 WHEELS = ("fl", "fr", "rl", "rr")
+
+YELLOW = 3
+
+
+def yellow_ahead_m(
+    zones: tuple[tuple[float, int], ...], distance: float, track_length: int
+) -> int | None:
+    """Metres to the start of the next yellow marshal zone ahead, 0 inside one, None if no
+    zone is yellow (or position is unknown). Blue zone flags concern other cars and are
+    ignored here; the player's own blue flag comes from CarStatus."""
+    if not zones or track_length <= 0 or distance < 0:
+        return None
+    here = (distance % track_length) / track_length
+    current = max((i for i, (start, _) in enumerate(zones) if start <= here),
+                  default=len(zones) - 1)  # before the first zone start = the last zone
+    if zones[current][1] == YELLOW:
+        return 0
+    ahead = [((start - here) % 1.0) * track_length for start, flag in zones if flag == YELLOW]
+    return round(min(ahead)) if ahead else None
+
 
 #: Default core-temperature windows, °C (research R8). Starting points, not published by
 #: the game -- override them in wheel.json.
@@ -135,6 +155,7 @@ class LiveEngine:
         self.status = None           # CarStatusData
         self.damage = None           # CarDamageData
         self.safety_car = 0
+        self.zones: tuple[tuple[float, int], ...] = ()
         self.traces = TraceBuilder()
         self.flags: _LapFlags | None = None
         self.reference: ReferenceLap | None = None
@@ -171,6 +192,7 @@ class LiveEngine:
                 self.session_changed = True
             self.session = data
             self.safety_car = data.safety_car_status
+            self.zones = decode_marshal_zones(payload)
         elif pid == 2 and len(payload) == LapDataCodec.wire_size:
             self._on_lap_data(payload, frame, live_frame)
         elif pid == 6 and len(payload) == CarTelemetryCodec.wire_size:
@@ -319,18 +341,23 @@ class LiveEngine:
             reference=ref.kind if ref else REF_NONE,
             lap_distance_m=round(distance) if distance >= 0 else None,
             sector=lap.sector,
+            fia_flag=st.vehicle_fia_flags if st and st.vehicle_fia_flags >= 0 else None,
+            safety_car=self.safety_car if self.session else None,
+            yellow_ahead_m=yellow_ahead_m(self.zones, distance,
+                                          self.session.track_length if self.session else 0),
+            brake_bias_pct=st.front_brake_bias if st else None,
         )
 
     def _wheel(self, w: str, family: str) -> WheelData:
         t, d = self.telemetry, self.damage
-        core = getattr(t, f"tyre_inner_temp_{w}") if t else None
+        inner = getattr(t, f"tyre_inner_temp_{w}") if t else None
         status = None
-        if core is not None:
+        if inner is not None:
             low, high = self.tyre_windows.get(family, DEFAULT_TYRE_WINDOWS["dry"])
-            status = 0 if core < low else 2 if core > high else 1
+            status = 0 if inner < low else 2 if inner > high else 1
         return WheelData(
+            inner_c=inner,
             surface_c=getattr(t, f"tyre_surface_temp_{w}") if t else None,
-            core_c=core,
             brake_c=getattr(t, f"brake_temp_{w}") if t else None,
             wear_pct=round(getattr(d, f"tyre_wear_{w}")) if d else None,
             status=status,
@@ -344,6 +371,7 @@ class LiveEngine:
         race = bool(active and self.session and self.session.session_category == "race")
         ahead = self._gap(self.lap) if active else None
         behind = self._gap(self._car_behind()) if active else None
+        lap = self.lap if active else None
         wheels = tuple(self._wheel(w, family) if active else WheelData(None, None, None, None, None, None)
                        for w in WHEELS)
         return CarFrame(
@@ -355,6 +383,12 @@ class LiveEngine:
             gap_ahead_ms=ahead, gap_ahead_trend=self.trend_ahead.add(now, ahead),
             gap_behind_ms=behind, gap_behind_trend=self.trend_behind.add(now, behind),
             tyre_compound=code, tyre_age_laps=st.tyres_age_laps if st else None,
+            engine_temp_c=self.telemetry.engine_temperature if active and self.telemetry else None,
+            warnings=lap.total_warnings if lap else None,
+            corner_cutting_warnings=lap.corner_cutting_warnings if lap else None,
+            penalties_s=lap.penalties if lap else None,
+            unserved_drive_through=lap.num_unserved_drive_through_pens if lap else None,
+            unserved_stop_go=lap.num_unserved_stop_go_pens if lap else None,
         )
 
     def session_frame(self, now: float) -> SessionFrame:

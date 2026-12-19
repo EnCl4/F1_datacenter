@@ -78,12 +78,26 @@ def format_fast(f: FastFrame | None) -> list[str]:
         f"         lap {fmt_lap_time(f.lap_time_ms)}   delta {fmt_delta(f.delta_ms)}   "
         f"predicted {fmt_lap_time(f.predicted_ms)}   ref {f.reference}",
         f"         flags: {_flags(f)}",
+        f"         race flag {fmt_flag(f.fia_flag)}   {fmt_safety_car(f.safety_car)}   "
+        f"yellow ahead {_v(f.yellow_ahead_m, '{} m')}   brake bias {_v(f.brake_bias_pct, '{}%')}",
     ]
+
+
+FIA_FLAGS = {0: "none", 1: "GREEN", 2: "BLUE", 3: "YELLOW"}
+SAFETY_CAR = {0: "no safety car", 1: "SAFETY CAR", 2: "VIRTUAL SAFETY CAR", 3: "formation lap"}
+
+
+def fmt_flag(v: int | None) -> str:
+    return NA if v is None else FIA_FLAGS.get(v, str(v))
+
+
+def fmt_safety_car(v: int | None) -> str:
+    return f"safety car {NA}" if v is None else SAFETY_CAR.get(v, f"safety car {v}")
 
 
 def format_wheel(label: str, w: WheelData) -> str:
     return (
-        f"{label}  surf {_v(w.surface_c, '{}°'):>5}  core {_v(w.core_c, '{}°'):>5}  "
+        f"{label}  inner {_v(w.inner_c, '{}°'):>5}  surf {_v(w.surface_c, '{}°'):>5}  "
         f"brake {_v(w.brake_c, '{}°'):>6}  wear {_v(w.wear_pct, '{}%'):>4}  "
         f"status {_v(w.status)}  press {_v(w.pressure_psi, '{:.1f} psi')}"
     )
@@ -100,7 +114,11 @@ def format_car(f: CarFrame | None) -> list[str]:
         f"{'race' if f.race else 'non-race'}",
         f"         gap ahead {fmt_gap(f.gap_ahead_ms, f.gap_ahead_trend)}   "
         f"gap behind {fmt_gap(f.gap_behind_ms, f.gap_behind_trend)}   "
-        f"tyre {_v(f.tyre_compound)} age {_v(f.tyre_age_laps, '{} laps')}",
+        f"tyre {_v(f.tyre_compound)} age {_v(f.tyre_age_laps, '{} laps')}   "
+        f"engine {_v(f.engine_temp_c, '{}°')}",
+        f"         warnings {_v(f.warnings)} (corner cutting {_v(f.corner_cutting_warnings)})   "
+        f"penalties {_v(f.penalties_s, '+{} s')}   unserved drive-through "
+        f"{_v(f.unserved_drive_through)} stop-go {_v(f.unserved_stop_go)}",
     ]
     return lines
 
@@ -118,7 +136,7 @@ def compact(frame: object) -> str:
     """One-line field dump for --log."""
     if isinstance(frame, CarFrame):
         w = " ".join(
-            f"{lab}:{_v(x.core_c)}/{_v(x.brake_c)}/{_v(x.wear_pct)}"
+            f"{lab}:{_v(x.inner_c)}/{_v(x.brake_c)}/{_v(x.wear_pct)}"
             for lab, x in zip(WHEEL_LABELS, frame.wheels, strict=True)
         )
         return (f"{w} fuel={_v(frame.fuel_laps)} bat={_v(frame.battery_pct)} "

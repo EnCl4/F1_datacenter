@@ -170,7 +170,7 @@ def test_car_frames_carry_plausible_tyres_fuel_and_gaps(full_frames) -> None:
     cars = [(f, s) for _, t, f, s in full_frames if t == TYPE_CAR and f.session_active]
     lap3 = [f for f, s in cars if s["lap"] == 3]
     assert lap3
-    cores = [w.core_c for f in lap3 for w in f.wheels]
+    cores = [w.inner_c for f in lap3 for w in f.wheels]
     assert all(60 <= c <= 130 for c in cores)
     assert all(0 <= f.battery_pct <= 100 for f in lap3)
     assert all(f.tyre_compound == 0 for f in lap3)  # softs
@@ -212,3 +212,22 @@ def test_a_slow_library_lookup_never_stalls_the_feed(fixture_path: Path) -> None
                 release.set()
     assert worst < 0.1
     assert engine.reference is not None and engine.reference.kind in (REF_PAST, REF_SESSION)
+
+
+def test_race_control_counters_brake_bias_and_engine_temp(fixture_frames) -> None:
+    """FR-023 on real bytes. The reference race's two corner-cutting warnings (laps 1 and
+    4, found in feature 001) reach the wheel as counters. The recording starts mid-lap-1
+    after one earlier warning, so the game's total runs 1 -> 2 -> 3 while the
+    corner-cutting count runs 0 -> 1 -> 2, each step at the moment of its PENA event."""
+    cars = [f for _, t, f, _ in fixture_frames if t == TYPE_CAR and f.session_active]
+    warnings = [c.warnings for c in cars if c.warnings is not None]
+    corner = [c.corner_cutting_warnings for c in cars if c.corner_cutting_warnings is not None]
+    assert warnings == sorted(warnings) and warnings[0] == 1 and warnings[-1] == 3
+    assert corner == sorted(corner) and corner[0] == 0 and corner[-1] == 2
+    assert {c.penalties_s for c in cars} <= {None, 0}
+    assert {c.unserved_drive_through for c in cars} <= {None, 0}
+    temps = [c.engine_temp_c for c in cars if c.engine_temp_c is not None]
+    assert temps and 90 <= min(temps) and max(temps) <= 140
+    fast = [f for _, t, f, _ in fixture_frames if t == TYPE_FAST and f.session_active]
+    assert all(f.brake_bias_pct is None or 50 <= f.brake_bias_pct <= 70 for f in fast)
+    assert any(f.brake_bias_pct is not None for f in fast)
