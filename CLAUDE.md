@@ -30,4 +30,4 @@ The [constitution](.specify/memory/constitution.md) is authoritative; read it be
 
 ## System map (SysDev vault)
 
-**System map:** `C:\Projects\SysDev\Projects\F1 Data Center\F1 Data Center.md` — read the project note to understand the problem; open lower nodes only when the discussion touches them. The vault is the current state, not a constraint. Specs and code win; flag any conflict. To propose changes, follow `C:\Projects\SysDev\AGENTS.md` → *Change review*.
+Map: `C:\Projects\SysDev\Projects\F1 Data Center\F1 Data Center.md`. Follow `C:\Projects\SysDev\AGENTS.md` §5 *Change review*: read the map to understand the problem, and get Enzo's approval of a vault proposal **before writing code** that changes structure or interfaces.
