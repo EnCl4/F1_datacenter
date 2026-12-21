@@ -1,49 +1,9 @@
 # STUDY_REQUESTS
 
 <!--
-╔══════════════════════════════════════════════════════════════════════════════╗
-║  FOR THE AI WORKING ON THIS PROJECT: READ BEFORE WRITING HERE                ║
-╚══════════════════════════════════════════════════════════════════════════════╝
-This file is how this project tells Enzo's study vault what knowledge it needs.
-A separate intake agent in C:\Studies reads it. You only WRITE here.
-
-<project-slug> = F1DC
-
-RULES
-1. Design first. Always choose the solution a strong expert would choose,
-   regardless of what Enzo currently knows. NEVER simplify a design because
-   it needs knowledge he may not have. Log that knowledge here instead.
-2. Do NOT read or use C:\Studies (his knowledge base). Do NOT guess his level.
-   Just describe what the PROJECT needs.
-3. One request = one piece of knowledge (a concept or technique, not a task).
-   Good: "Extended Kalman filter". Bad: "Finish the navigation module".
-4. Log three kinds of needs:
-   - needed      → the current design uses it
-   - alternative → a better option you considered but did not choose
-                   (say why it's better and what it would unlock)
-   - stretch     → state of the art / where this project could go next
-5. Add new requests at the END. Never delete one. Never edit `status`
-   (the intake agent sets it). You may add context to an open request.
-6. Use the exact format below: one `### REQ-...` heading + the same bullet keys,
-   in the same order. Keep each value on one line.
-
-FIELDS (all required unless marked optional)
-- id:        REQ-<project-slug>-<3-digit number>, increasing (REQ-gnc-001, REQ-gnc-002…)
-- date:      YYYY-MM-DD
-- status:    open   (always write "open"; the intake agent changes it)
-- topic:     the knowledge, as a short noun phrase in English
-- kind:      needed | alternative | stretch
-- urgency:   blocking  (work can't continue properly without it)
-             growth    (would make the project clearly better)
-             curiosity (interesting, no pressure)
-- depth:     core    = understand what it is and when to use it
-             working = apply it to a standard problem without help
-             deep    = derive it, adapt it, handle edge cases
-- context:   where it shows up: file / module / decision (path or short reference)
-- why:       1–2 sentences: what this knowledge enables in THIS project
-- trigger:   what made it come up (a bug, a design review, a datasheet, a paper…)
-- goal:      (optional) "At the end I can …": a concrete, checkable capability
-- resources: (optional) links or references that would help
+This project: <project-slug> = F1DC
+BEFORE WRITING HERE, read the rules and format: C:\Projects\SysDev\Standards\Study Requests.md
+Append only. Never delete a request or edit its status.
 -->
 
 ## Requests

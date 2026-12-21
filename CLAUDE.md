@@ -15,18 +15,14 @@ The [constitution](.specify/memory/constitution.md) is authoritative; read it be
 - Frontend (in `frontend/`): `npm run dev`, `npm run build`
 
 ## Workflow
+- How to work with me: read `C:\Projects\SysDev\Standards\Interaction.md` (shared by all projects). This repo's spec-kit flow replaces its `/Specs` folder.
 - Features go through spec-kit (`/speckit-specify` → plan → tasks → implement), in `specs/00N-name/` on a branch of the same name.
 - In `tasks.md`, tag each task with the model that should do it: Haiku (mechanical work against a verified spec), Sonnet (large well-specified code), Opus (algorithmic core, checking against real captures).
+- Git: follow `C:\Projects\SysDev\Standards\Version Control.md` (shared by all projects). Commit only after I approve that step, with my configured git identity and no attribution lines (`Co-Authored-By`, "Generated with"). Exception here: branches are spec-kit's `00N-name` off `main`, with no `dev`.
 - Reply in the language I write in (English or Portuguese).
 
 ## Study requests (knowledge this project needs)
-- Don't read or use `C:\Studies` (my study vault and knowledge base), and don't guess my level. Describe only what the **project** needs.
-- Whenever a decision, bug, review or datasheet shows that the project needs a piece of knowledge, append a request to `STUDY_REQUESTS.md` at the repo root, following the format in that file's header exactly:
-  - `needed`: the current design uses it
-  - `alternative`: a better option you considered but didn't choose (say what it would unlock)
-  - `stretch`: state of the art, where the project could go next
-- One request = one concept or technique, not a task. Append only; never delete a request or edit its `status`.
-- When you finish a session where you logged requests, tell me in one line: "Logged N study requests (REQ-…)".
+Follow `C:\Projects\SysDev\Standards\Study Requests.md` (when to log, rules, format). Requests go at the end of this repo's `STUDY_REQUESTS.md`. Don't read or use `C:\Studies`, and don't guess my level.
 
 ## System map (SysDev vault)
 
