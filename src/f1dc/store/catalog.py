@@ -18,6 +18,8 @@ from pathlib import Path
 from typing import Any
 
 import duckdb
+import pyarrow as pa
+import pyarrow.parquet as pq
 
 from f1dc.config import Paths
 from f1dc.store import layout
@@ -203,7 +205,7 @@ def session_count(paths: Paths) -> int:
 
 
 def stored_ingest_versions(paths: Paths) -> dict[str, str]:
-    """Session uid -> the ingest version that produced it, for `--all` to skip current ones."""
+    """Session uid -> the ingest version that produced it, for ingest to skip current ones."""
     versions: dict[str, str] = {}
     for directory in layout.iter_session_dirs(paths):
         parquet = directory / layout.SESSION_FILE
@@ -219,6 +221,18 @@ def stored_ingest_versions(paths: Paths) -> dict[str, str]:
         except duckdb.Error:
             continue
     return versions
+
+
+def stored_recording_ids(paths: Paths) -> dict[str, set[str]]:
+    """Session uid -> the recordings its library entry was built from."""
+    ids: dict[str, set[str]] = {}
+    for directory in layout.iter_session_dirs(paths):
+        try:
+            table = pq.read_table(directory / layout.RECORDINGS_FILE, columns=["recording_id"])
+        except (OSError, pa.ArrowException):
+            continue
+        ids[directory.name] = set(table.column("recording_id").to_pylist())
+    return ids
 
 
 def find_path(paths: Paths, session_uid: str) -> Path:
