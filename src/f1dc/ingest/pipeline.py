@@ -2,6 +2,8 @@
 
 The unit of work is a session, not a file: stopping and restarting the recorder leaves
 several raw logs of one session, and they are read together, in capture order (feature 006).
+A session is never replaced by one built from fewer recordings, because its entry may be all
+that is left of a recording that was pruned.
 
 Idempotent by construction (FR-015, constitution principle VII): each session is written
 to a temporary directory and renamed into place. A failed run leaves nothing half-written,
@@ -23,6 +25,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from f1dc.capture.rawlog import iter_records
+from f1dc.capture.status import read_status
 from f1dc.config import Paths
 from f1dc.ingest import INGEST_VERSION
 from f1dc.ingest.compress import ZST_SUFFIX, compress_log, is_compressed, open_raw
@@ -65,6 +68,9 @@ class IngestReport:
     unknown_packets: int = 0
     unknown_detail: list[str] = field(default_factory=list)
     compressed_bytes_saved: int = 0
+    left_alone: list[str] = field(default_factory=list)
+    """Sessions deliberately not touched, each with the reason."""
+
     errors: list[str] = field(default_factory=list)
 
     @property
@@ -110,10 +116,31 @@ def group_recordings(logs: list[Path]) -> list[list[Path]]:
     return list(groups.values())
 
 
+def _would_shrink(
+    uid: str, ids: set[str], stored: dict[str, set[str]], report: IngestReport
+) -> bool:
+    """True, and reported, if the entry was built from a recording that is not in ``ids``."""
+    missing = stored.get(uid, set()) - ids
+    if missing:
+        report.left_alone.append(
+            f"session {uid} kept as it is: it was built from {', '.join(sorted(missing))}, "
+            f"which cannot be read again"
+        )
+    return bool(missing)
+
+
 def ingest_recordings(
-    paths: Paths, logs: list[Path], *, report: IngestReport, lock: WriteLock
+    paths: Paths,
+    logs: list[Path],
+    *,
+    stored: dict[str, set[str]],
+    report: IngestReport,
+    lock: WriteLock,
 ) -> list[str]:
-    """Interpret all the raw logs of one session. Returns the session uids written."""
+    """Interpret all the raw logs of one session. Returns the session uids written.
+
+    ``stored``: session uid -> the recordings its library entry was built from.
+    """
     sessionizer = Sessionizer(captured_at_from(logs[0]))
     unknown_per_log: list[int] = []
     for index, log_path in enumerate(logs):
@@ -143,6 +170,10 @@ def ingest_recordings(
             continue
 
         recordings = _recordings_of(raw, logs, unknown_per_log)
+        if _would_shrink(
+            str(raw.session_uid), {r.recording_id for r in recordings}, stored, report
+        ):
+            continue
         result = build(raw, recordings[0].recording_id)
         result.traces = build_traces(raw, result)
         result.tables = car_tables(raw, result.session.session_uid, result.stints)
@@ -312,18 +343,28 @@ def run_ingest(
 
 def _ingest_all(paths, logs, report, *, lock, force, compress_logs) -> None:
     versions = catalog.stored_ingest_versions(paths)
-    recordings = catalog.stored_recording_ids(paths)
+    stored = catalog.stored_recording_ids(paths)
+    status = read_status(paths.status_path)
+    live_uid = str((status.get("session") or {}).get("uid")) if status["recording"] else None
 
     for group in group_recordings(logs):
         uid = session_uid_for(group[0])
         ids = {recording_id_for(path) for path in group}
-        current = versions.get(uid) == INGEST_VERSION and ids <= recordings.get(uid, set())
+        current = versions.get(uid) == INGEST_VERSION and ids <= stored.get(uid, set())
         if current and not force:
             report.sessions_skipped += 1
             continue
+        if uid == live_uid:
+            # Stored now, it would look complete to every later run.
+            report.left_alone.append(
+                f"session {uid} is being recorded; run ingest again when it ends"
+            )
+            continue
+        if _would_shrink(uid, ids, stored, report):
+            continue
 
         try:
-            ingest_recordings(paths, group, report=report, lock=lock)
+            ingest_recordings(paths, group, stored=stored, report=report, lock=lock)
             report.logs_processed += len(group)
         except Exception as exc:  # one bad session must not stop the rest
             names = ", ".join(path.name for path in group)
@@ -357,6 +398,8 @@ def _print_report(report: IngestReport) -> None:
     )
     if report.sessions_skipped:
         print(f"  skipped {report.sessions_skipped} already current or uninterpretable")
+    for line in report.left_alone:
+        print(f"  {line}")
     if report.menu_records_discarded:
         print(f"  discarded {report.menu_records_discarded} menu-state record(s)")
     if report.compressed_bytes_saved > 0:

@@ -17,8 +17,8 @@ description: "Task list for feature 006 — Split Session Recordings"
 
 ## Phase 2: Safety (US2)
 
-- [ ] T004 [US2] {opus} Tests and code: never shrink a session, also forced (FR-006); skip a session being recorded (FR-007)
-- [ ] T005 [US2] {sonnet} Tests and `cli/prune.py`: a session's recordings are kept or deleted together, never one that is not ingested (FR-008)
+- [x] T004 [US2] {opus} Tests and code: never shrink a session, also forced (FR-006); skip a session being recorded (FR-007)
+- [x] T005 [US2] {sonnet} Tests and `cli/prune.py`: a session's recordings are kept or deleted together, never one that is not ingested (FR-008)
 
 ## Phase 3: Tag (US3)
 

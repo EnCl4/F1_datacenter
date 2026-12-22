@@ -2,8 +2,8 @@
 
 The safety properties matter more than the deletion itself: pruning must never remove a
 starred recording, never remove one that was never interpreted, and never touch derived
-data. And it is never triggered automatically -- per-frame channels are not stored yet, so
-a raw log pruned today could never gain them.
+data. The recordings of one session are kept or removed together (feature 006). And pruning
+is never triggered automatically.
 """
 
 from __future__ import annotations
@@ -11,6 +11,8 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 from f1dc.capture.rawlog import RawLogWriter
@@ -27,10 +29,15 @@ def make_log(paths: Paths, uid: str, age_days: int) -> Path:
     return path
 
 
-def mark_ingested(paths: Paths, uid: str) -> None:
+def mark_ingested(paths: Paths, uid: str, logs: list[Path] | None = None) -> None:
+    """A library entry built from these logs; by default, every log the session has."""
+    if logs is None:
+        logs = [p for p in layout.raw_logs(paths) if session_uid_from(p) == uid]
     directory = layout.session_dir(paths, uid)
     directory.mkdir(parents=True, exist_ok=True)
     (directory / layout.SESSION_FILE).write_bytes(b"parquet-stand-in")
+    ids = [p.name.split(".f1raw")[0] for p in logs]
+    pq.write_table(pa.table({"recording_id": ids}), directory / layout.RECORDINGS_FILE)
 
 
 @pytest.fixture
@@ -93,6 +100,38 @@ def test_a_never_ingested_log_is_kept(store: Paths) -> None:
     """Deleting it would destroy the only copy of something nothing else represents."""
     log = make_log(store, "444", age_days=999)
     run_prune(store, "1d", assume_yes=True)
+    assert log.exists()
+
+
+def test_one_recording_not_ingested_protects_the_whole_session(store: Paths) -> None:
+    """Checking only the session would delete the second log: laps nothing else holds."""
+    first = make_log(store, "888", age_days=300)
+    second = make_log(store, "888", age_days=299)
+    mark_ingested(store, "888", [first])
+    run_prune(store, "90d", assume_yes=True)
+    assert first.exists() and second.exists()
+
+
+def test_one_recent_recording_protects_the_whole_session(store: Paths) -> None:
+    old = make_log(store, "999", age_days=300)
+    recent = make_log(store, "999", age_days=10)
+    mark_ingested(store, "999")
+    run_prune(store, "90d", assume_yes=True)
+    assert old.exists() and recent.exists()
+
+
+def test_all_recordings_of_an_old_session_go_together(store: Paths) -> None:
+    logs = [make_log(store, "1010", age_days=300), make_log(store, "1010", age_days=299)]
+    mark_ingested(store, "1010")
+    run_prune(store, "90d", assume_yes=True)
+    assert not any(log.exists() for log in logs)
+
+
+def test_an_entry_without_its_recordings_list_protects_its_logs(store: Paths) -> None:
+    log = make_log(store, "1111", age_days=300)
+    mark_ingested(store, "1111")
+    (layout.session_dir(store, "1111") / layout.RECORDINGS_FILE).unlink()
+    run_prune(store, "90d", assume_yes=True)
     assert log.exists()
 
 

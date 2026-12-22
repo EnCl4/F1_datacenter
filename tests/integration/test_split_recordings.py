@@ -15,6 +15,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from f1dc.capture.rawlog import RawLogWriter, Record
+from f1dc.capture.status import STATE_RECORDING, RecorderStatus, SessionStatus, write_status
 from f1dc.config import Paths
 from f1dc.ingest.compress import compress_log
 from f1dc.ingest.pipeline import run_ingest
@@ -201,3 +202,68 @@ def test_one_unreadable_recording_leaves_the_session_as_it_was(
     (split.raw_dir / f"2026-09-04T12-00-00_{REFERENCE_UID}.f1raw").write_bytes(b"not a raw log....")
     run_ingest(split, compress_logs=False)
     assert content(split) == before
+
+
+# ---------------------------------------------------------------- never losing laps
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_a_missing_recording_never_shrinks_the_session(
+    split: Paths, force: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_ingest(split, compress_logs=False)
+    before = content(split)
+    (split.raw_dir / FIXTURE_LOG_NAME).unlink()
+
+    run_ingest(split, force=force, compress_logs=False)
+
+    assert content(split) == before
+    assert ("kept" in capsys.readouterr().out) is force
+
+
+def test_a_new_recording_does_not_replace_missing_ones(
+    split: Paths, pieces: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    later = split.raw_dir / pieces[1].name
+    later.unlink()
+    run_ingest(split, compress_logs=False)
+    before = content(split)
+
+    (split.raw_dir / FIXTURE_LOG_NAME).unlink()
+    shutil.copy(pieces[1], later)
+    capsys.readouterr()
+    run_ingest(split)
+
+    assert content(split) == before
+    assert FIXTURE_LOG_NAME.removesuffix(".f1raw") in capsys.readouterr().out
+    assert later.exists(), "a recording that was not ingested is left alone"
+
+
+def test_a_recording_named_after_another_session_never_shrinks_this_one(
+    split: Paths, pieces: tuple[Path, Path]
+) -> None:
+    run_ingest(split, compress_logs=False)
+    before = content(split)
+    stray = split.raw_dir / "2026-09-04T13-00-00_42.f1raw"
+    shutil.copy(pieces[1], stray)
+    run_ingest(split, explicit=[stray], compress_logs=False)
+    assert content(split) == before
+
+
+@pytest.mark.parametrize("named", [False, True])
+def test_a_session_being_recorded_is_skipped_until_it_ends(
+    split: Paths, ingested: Paths, named: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    explicit = [split.raw_dir / FIXTURE_LOG_NAME] if named else None
+    session = SessionStatus(
+        REFERENCE_UID, track_id=16, session_type=10, current_lap=3, started_late=False
+    )
+    write_status(split.status_path, RecorderStatus(state=STATE_RECORDING, session=session))
+    run_ingest(split, explicit=explicit)
+    assert catalog.session_count(split) == 0
+    assert all(p.suffix == ".f1raw" for p in layout.raw_logs(split)), "it was compressed"
+    assert "being recorded" in capsys.readouterr().out
+
+    write_status(split.status_path, RecorderStatus())
+    run_ingest(split, explicit=explicit)
+    assert content(split) == content(ingested)
