@@ -163,6 +163,14 @@ export function SessionDetail({
         <span className="tag race">{session.session_type_name}</span>
         {session.started_late ? <span className="tag warn">started late</span> : null}
         {session.incomplete ? <span className="tag warn">incomplete recording</span> : null}
+        {session.recording_parts > 1 ? (
+          <span
+            className="tag"
+            title="The recorder was restarted during this session. Laps driven while it was off have gaps in their charts."
+          >
+            recorded in {session.recording_parts} parts
+          </span>
+        ) : null}
         <div className="head-actions">
           <button className="primary-btn" onClick={onCompare}>
             Compare laps

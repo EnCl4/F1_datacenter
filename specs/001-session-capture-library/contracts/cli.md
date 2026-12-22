@@ -57,6 +57,10 @@ ingested by the current ingest version.
 with identical content and creates no duplicate catalog entries. `--force` re-ingests even if
 already current, which is how a parser improvement is rolled out across history (FR-016).
 
+**Several recordings of one session** (feature 006) are read together, in capture order, and
+give one session. Naming one of them uses all of them. A session is left as it is, and that is
+reported, when it is still being recorded or when a recording it was built from is missing.
+
 | Exit | Meaning |
 |---:|---|
 | 0 | Success |
@@ -91,7 +95,8 @@ f1dc prune [--older-than 90d] [--dry-run] [--yes]
 ```
 
 Deletes raw logs past the retention window. Never deletes starred recordings and never
-deletes derived data.
+deletes derived data. A session's raw logs are kept or deleted together: they go only when all
+are past the window and all are in its library entry (feature 006).
 
 **Ships disabled from automatic execution in this feature** — it must be run deliberately.
 Rationale in [plan.md](../plan.md#deferred-by-design): per-frame channels are not yet

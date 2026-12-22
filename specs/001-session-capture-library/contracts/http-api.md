@@ -108,12 +108,15 @@ every assist individually, not just the summary string.
     "traction_control": 2, "anti_lock_brakes": 1
   },
   "ai_difficulty": 90,
+  "recording_parts": 1,
   "recording": {
     "loss_pct": 0.205, "packets_received": 182451,
     "unknown_packets": 0, "captured_at": "2026-09-04T11:04:12Z"
   }
 }
 ```
+
+`recording_parts` is the number of raw logs the session was built from (feature 006).
 
 `404` if the session does not exist.
 

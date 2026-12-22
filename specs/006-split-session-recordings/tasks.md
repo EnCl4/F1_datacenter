@@ -22,12 +22,27 @@ description: "Task list for feature 006 — Split Session Recordings"
 
 ## Phase 3: Tag (US3)
 
-- [ ] T006 [US3] {sonnet} `recording_parts` in the API and the session page tag (FR-010)
+- [x] T006 [US3] {sonnet} `recording_parts` in the API and the session page tag (FR-010)
 
 ## Phase 4: Verification
 
-- [ ] T007 {opus} In a scratch data directory with copies of the real recordings: SC-001 to SC-005, including the 45 current sessions unchanged
-- [ ] T008 {haiku} README and feature 001 contracts
+- [x] T007 {opus} In a scratch data directory with copies of the real recordings: SC-001 to SC-005, including the 45 current sessions unchanged
+- [x] T008 {haiku} README and feature 001 contracts
 - [ ] T009 {opus} Real library, only with the owner's go-ahead: `f1dc ingest`, then check the Bahrain session in the app
 
 **Order**: T001 → T002 → T003 → T004. T005 and T006 need T003. T007 needs all code tasks.
+
+## Status (2026-12-22)
+
+All tasks done except **T009**, which waits for the owner's go-ahead. Measured in scratch
+stores on every real recording (hard links, only read):
+
+- SC-001: the Bahrain session has laps 1–22, best counting lap 1:29.982 (lap 19), 0 frames lost.
+- SC-002: the laps recorded inside a single file have the same charts as when read alone
+  (compared on five channels: distance, time, speed, throttle, lateral g).
+- SC-003: a second ingest rewrites nothing.
+- SC-004: the other 44 library sessions are byte-identical.
+- SC-005: no raw file changed in size or date.
+
+Two sessions not yet in the library ingest without errors: `5750818571602727779` and
+`16783285665736609589`. The page was checked in the browser with the Bahrain session.

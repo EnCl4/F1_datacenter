@@ -151,6 +151,8 @@ def get_session(paths: Paths, session_uid: str) -> dict[str, Any] | None:
         return None
     session = rows[0]
     session["starred"] = session_uid in get_starred(paths)
+    # More than one when the recorder was restarted during the session (feature 006).
+    session["recording_parts"] = max(1, len(_recording_ids(find_path(paths, session_uid))))
     return session
 
 
@@ -225,14 +227,19 @@ def stored_ingest_versions(paths: Paths) -> dict[str, str]:
 
 def stored_recording_ids(paths: Paths) -> dict[str, set[str]]:
     """Session uid -> the recordings its library entry was built from."""
-    ids: dict[str, set[str]] = {}
-    for directory in layout.iter_session_dirs(paths):
-        try:
-            table = pq.read_table(directory / layout.RECORDINGS_FILE, columns=["recording_id"])
-        except (OSError, pa.ArrowException):
-            continue
-        ids[directory.name] = set(table.column("recording_id").to_pylist())
-    return ids
+    return {
+        directory.name: ids
+        for directory in layout.iter_session_dirs(paths)
+        if (ids := _recording_ids(directory))
+    }
+
+
+def _recording_ids(directory: Path) -> set[str]:
+    try:
+        table = pq.read_table(directory / layout.RECORDINGS_FILE, columns=["recording_id"])
+    except (OSError, pa.ArrowException):
+        return set()
+    return set(table.column("recording_id").to_pylist())
 
 
 def find_path(paths: Paths, session_uid: str) -> Path:

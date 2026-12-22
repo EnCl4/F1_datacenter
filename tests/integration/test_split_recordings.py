@@ -204,6 +204,17 @@ def test_one_unreadable_recording_leaves_the_session_as_it_was(
     assert content(split) == before
 
 
+def test_the_session_says_how_many_recordings_it_has(split: Paths, ingested: Paths) -> None:
+    from fastapi.testclient import TestClient
+
+    from f1dc.api.main import create_app
+
+    run_ingest(split, compress_logs=False)
+    for store, parts in ((split, 2), (ingested, 1)):
+        body = TestClient(create_app(store)).get(f"/api/sessions/{REFERENCE_UID}").json()
+        assert body["recording_parts"] == parts
+
+
 # ---------------------------------------------------------------- never losing laps
 
 
