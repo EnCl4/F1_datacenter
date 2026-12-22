@@ -356,7 +356,7 @@ Append only. Never delete a request or edit its status.
 ### REQ-F1DC-029 · Forward-compatible binary message evolution
 - id: REQ-F1DC-029
 - date: 2026-12-18
-- status: open
+- status: received 2026-12-22
 - topic: Evolving binary message formats without breaking old receivers (append-only fields, length-tolerant decoding, version bumps)
 - kind: needed
 - urgency: growth
