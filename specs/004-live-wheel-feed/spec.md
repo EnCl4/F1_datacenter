@@ -193,7 +193,7 @@ stream and get the same values the PC tool reports.
 - **FR-003**: The launcher MUST show whether the wheel is connected and receiving.
 - **FR-004**: The live service MUST find the wheel's port by configuration or
   automatically, reconnect after the wheel is unplugged and replugged, and report a port
-  held by another program.
+  held by another program. *(Detection: replaced by feature 005, 2026-12-22.)*
 
 #### Frames
 

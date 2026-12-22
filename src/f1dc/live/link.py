@@ -1,4 +1,4 @@
-"""Serial link to the steering wheel (feature 004, research R5).
+"""Serial link to the steering wheel (feature 004, research R5; port detection: feature 005).
 
 Three rules shape this module:
 
@@ -33,10 +33,9 @@ from f1dc.live.frames import StreamDecoder
 
 log = logging.getLogger("f1dc.live.link")
 
-#: USB vendor ids of the usual ESP32 USB-serial bridges: CH340/CH9102, CP210x, FTDI,
-#: and Espressif's native USB (ESP32-S2/S3/C3).
-ESP32_VENDORS = {0x1A86: "WCH CH340", 0x10C4: "Silicon Labs CP210x", 0x0403: "FTDI",
-                 0x303A: "Espressif"}
+#: USB (vendor, product) of the Wheelbase's STM32, set by its firmware (WB-FW). Both must
+#: match: vendor 0x0483 alone is every ST device, ST-Link programmers included.
+WHEELBASE_USB_ID = (0x0483, 0xF1DC)
 RETRY_S = 1.0
 MAX_PENDING_BYTES = 192  # about three frames
 WRITE_TIMEOUT_S = 0.5
@@ -46,28 +45,31 @@ WRITE_TIMEOUT_S = 0.5
 class PortInfo:
     device: str
     description: str
-    vid: int | None
-    likely_wheel: bool
+    is_wheelbase: bool
 
 
 def list_candidate_ports() -> list[PortInfo]:
     return [
-        PortInfo(p.device, p.description or "", p.vid, p.vid in ESP32_VENDORS)
+        PortInfo(p.device, p.description or "", (p.vid, p.pid) == WHEELBASE_USB_ID)
         for p in sorted(list_ports.comports(), key=lambda p: p.device)
     ]
 
 
 def detect_port(configured: str | None) -> tuple[str | None, str]:
-    """(port, reason). The configured port wins; otherwise the one likely wheel port."""
+    """(port, reason). The configured port wins; otherwise the only Wheelbase.
+
+    Nothing else is ever picked: the link searches again only after a disconnect, so a
+    fallback opened while the Wheelbase resets would keep the wrong board.
+    """
     if configured:
         return configured, "configured"
-    likely = [p for p in list_candidate_ports() if p.likely_wheel]
-    if len(likely) == 1:
-        return likely[0].device, f"detected {likely[0].description}"
-    if not likely:
-        return None, "no ESP32-style USB serial port found"
-    names = ", ".join(p.device for p in likely)
-    return None, f"several possible wheel ports ({names}); set one in wheel.json"
+    found = [p for p in list_candidate_ports() if p.is_wheelbase]
+    if len(found) == 1:
+        return found[0].device, "detected Wheelbase"
+    if not found:
+        return None, "no Wheelbase found"
+    names = ", ".join(p.device for p in found)
+    return None, f"several Wheelbases ({names}): set the port in wheel.json"
 
 
 class SerialLink:

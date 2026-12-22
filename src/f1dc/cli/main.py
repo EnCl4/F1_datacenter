@@ -99,7 +99,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_wheel = sub.add_parser("wheel", help="steering-wheel tools (ports, replay, inspect)")
     wsub = p_wheel.add_subparsers(dest="wheel_command", required=True)
-    w_ports = wsub.add_parser("ports", help="list serial ports and which look like the wheel")
+    w_ports = wsub.add_parser("ports", help="list serial ports and which is the Wheelbase")
     _add_common(w_ports)
     w_example = wsub.add_parser("example", help="print the protocol's worked-example frame")
     _add_common(w_example)
@@ -205,7 +205,7 @@ def cmd_wheel(args: argparse.Namespace) -> int:
 
         ports = list_candidate_ports()
         for p in ports:
-            print(f"  {p.device:8} {'wheel?' if p.likely_wheel else '      '}  {p.description}")
+            print(f"  {p.device:8} {'Wheelbase' if p.is_wheelbase else '':9}  {p.description}")
         if not ports:
             print("  no serial ports")
         port, reason = detect_port(None)

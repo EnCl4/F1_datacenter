@@ -82,6 +82,9 @@ def wheel_status_text(
             return f"Wheel: {port or 'port'} busy — close the Arduino serial monitor"
         return "Wheel: no wheel found"
     if state == "no wheel":
+        detail = str(wheel.get("detail") or "")
+        if detail.startswith("several"):  # the driver must choose (feature 005, FR-004)
+            return f"Wheel: {detail}"
         return "Wheel: no wheel found"
     if state == "reconnecting":
         return "Wheel: reconnecting…"

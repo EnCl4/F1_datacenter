@@ -55,6 +55,8 @@ delta must equal the official lap-time difference within 50 ms.
   *Note (2026-12-18):* the F1 Steering Wheel connects through the Wheelbase's STM32 native
   CDC, vendor `0483`, which this list does not include. The owner sets that port in the
   configuration; auto-detect is unchanged.
+  *Replaced (2026-12-22):* [feature 005](../005-wheelbase-port-detection/spec.md) detects
+  only the Wheelbase, by USB ID `0483:F1DC`.
 - **Never queue**: `write_timeout=0`; if the OS output buffer already holds more than two
   frames, the new frame is dropped and counted (FR-010).
 - **Reconnect**: any serial error closes the port; it is retried every second (SC-005).

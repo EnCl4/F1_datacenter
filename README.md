@@ -122,7 +122,8 @@ bring it back. You confirm by typing the circuit name. From a terminal:
 ## Steering wheel (live feed)
 
 While you drive, a second process (`f1dc live`) turns the game's telemetry into compact
-frames for an ESP32 + TFT steering wheel over USB serial. The wheel receives:
+frames and sends them over USB to the Wheelbase (STM32), which relays them by radio to the
+wheel's ESP32 + TFT. The wheel receives:
 
 - **Driving data**: gear, speed, revs and shift LEDs, position, lap and sector, lap time,
   live delta to the reference lap and the predicted lap time.
@@ -137,11 +138,13 @@ frames for an ESP32 + TFT steering wheel over USB serial. The wheel receives:
 The **Record shortcut starts the live service automatically** (and stops it with the
 recorder); the window shows a "Wheel: …" line. Recording never depends on it.
 
+The Wheelbase is found by itself, by its USB ID (`0483:F1DC`). Nothing else is picked: to use
+an ESP32 on the bench, or to choose between two Wheelbases, add for example `"port": "COM5"`.
+
 Settings are optional, in `C:\F1Data\wheel.json`:
 
 ```json
 {
-  "port": "COM5",
   "baud": 115200,
   "tyre_windows": {"dry": [85, 110], "inter": [60, 95], "wet": [45, 80]}
 }

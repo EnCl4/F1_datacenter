@@ -1,15 +1,20 @@
-"""The wheel's serial link: no reset on open, never queues, reconnects (feature 004, R5)."""
+"""The wheel's serial link: no reset on open, never queues, reconnects (feature 004, R5).
+
+Port detection: feature 005.
+"""
 
 from __future__ import annotations
 
 import threading
 import time
+from types import SimpleNamespace
 
+import pytest
 import serial
 
 from f1dc.live import link as link_mod
 from f1dc.live.frames import TYPE_LOG, WheelMessage, encode
-from f1dc.live.link import MAX_PENDING_BYTES, SerialLink
+from f1dc.live.link import MAX_PENDING_BYTES, SerialLink, detect_port
 
 
 def wait_until(cond, timeout=3.0) -> bool:
@@ -121,7 +126,7 @@ def test_reconnects_after_the_wheel_is_unplugged() -> None:
 
 
 def test_no_port_means_frames_are_dropped_silently() -> None:
-    link = SerialLink(None, detector=lambda cfg: (None, "no ESP32-style USB serial port found"))
+    link = SerialLink(None, detector=lambda cfg: (None, "no Wheelbase found"))
     link.start()
     assert wait_until(lambda: link.state == "no wheel")
     assert link.send(b"abc") is False
@@ -137,3 +142,76 @@ def test_messages_from_the_wheel_are_handed_over() -> None:
     assert wait_until(lambda: got)
     link.stop()
     assert got[0][0] == TYPE_LOG and got[0][1] == 3 and got[0][2].payload == b"hello"
+
+
+# ---------------------------------------------------------------- detection (feature 005)
+
+WHEELBASE = (0x0483, 0xF1DC)
+ST_LINK = (0x0483, 0x374B)
+CH340 = (0x1A86, 0x7523)
+ESPRESSIF = (0x303A, 0x1001)
+LEGACY = (None, None)  # e.g. the motherboard's COM port
+
+
+@pytest.fixture
+def plug(monkeypatch):
+    def _plug(**ports: tuple[int | None, int | None]) -> None:
+        found = [
+            SimpleNamespace(device=d, description="USB serial", vid=v, pid=p)
+            for d, (v, p) in ports.items()
+        ]
+        monkeypatch.setattr(link_mod.list_ports, "comports", lambda: found)
+
+    return _plug
+
+
+def test_the_wheelbase_is_found_among_other_boards(plug) -> None:
+    plug(COM2=LEGACY, COM3=CH340, COM4=ST_LINK, COM5=ESPRESSIF, COM6=WHEELBASE)
+    assert detect_port(None) == ("COM6", "detected Wheelbase")
+
+
+@pytest.mark.parametrize("other", [LEGACY, CH340, ESPRESSIF, ST_LINK, (0x1A86, 0xF1DC)])
+def test_nothing_but_the_wheelbase_is_picked(plug, other) -> None:
+    plug(COM5=other)
+    assert detect_port(None) == (None, "no Wheelbase found")
+
+
+def test_no_ports_at_all(plug) -> None:
+    plug()
+    assert detect_port(None) == (None, "no Wheelbase found")
+
+
+def test_two_wheelbases_ask_for_the_port(plug) -> None:
+    plug(COM7=WHEELBASE, COM6=WHEELBASE)
+    port, reason = detect_port(None)
+    assert port is None
+    assert reason == "several Wheelbases (COM6, COM7): set the port in wheel.json"
+
+
+def test_the_configured_port_wins(plug) -> None:
+    plug(COM5=CH340, COM6=WHEELBASE)
+    assert detect_port("COM5") == ("COM5", "configured")
+
+
+def test_a_reset_wheelbase_is_awaited_and_found_on_its_new_port(plug, monkeypatch) -> None:
+    monkeypatch.setattr(link_mod, "RETRY_S", 0.02)
+    first, second = FakeSerial(), FakeSerial()
+    ports = {"COM6": first, "COM8": second}
+    opened = []
+
+    def opener(port: str, baud: int) -> FakeSerial:
+        opened.append(port)
+        return ports[port]
+
+    plug(COM5=CH340, COM6=WHEELBASE)
+    link = SerialLink(None, opener=opener)
+    link.start()
+    assert wait_until(lambda: link.connected)
+    plug(COM5=CH340)  # the Wheelbase resets; the ESP32 stays plugged in
+    first.closed = True
+    assert wait_until(lambda: link.state == "no wheel")
+    time.sleep(0.1)  # several retries
+    plug(COM5=CH340, COM8=WHEELBASE)
+    assert wait_until(lambda: link.connects == 2)
+    link.stop()
+    assert opened == ["COM6", "COM8"]

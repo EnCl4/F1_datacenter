@@ -37,6 +37,16 @@ def test_no_wheel():
     assert text(status("no wheel", port=None)) == "Wheel: no wheel found"
 
 
+def test_several_wheelbases_asks_for_the_port():
+    detail = "several Wheelbases (COM6, COM7): set the port in wheel.json"
+    assert text(status("no wheel", port=None, detail=detail)) == f"Wheel: {detail}"
+
+
+def test_no_wheelbase_found():
+    st = status("no wheel", port=None, detail="no Wheelbase found")
+    assert text(st) == "Wheel: no wheel found"
+
+
 def test_busy_port():
     t = text(status("unavailable", detail="PermissionError: Access is denied"))
     assert t == "Wheel: COM5 busy — close the Arduino serial monitor"

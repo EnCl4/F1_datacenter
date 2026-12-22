@@ -7,7 +7,8 @@ Interlagos race of 2026-09-04; nothing in the examples is hand-written.
 
 1. THE LINK
 -----------
-  Port ........ the ESP32's USB serial (on this PC: CH340 on COM5)
+  Port ........ the Wheelbase's USB serial (STM32, USB ID 0483:F1DC), found automatically;
+                it relays each frame by radio to the ESP32 in the wheel
   Settings .... 115200 baud, 8 data bits, no parity, 1 stop bit (8N1)
   DTR / RTS ... held LOW by the PC, so opening the port does NOT reset the ESP32
   Byte order .. little-endian for every multi-byte number (low byte first)
