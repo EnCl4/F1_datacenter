@@ -28,13 +28,13 @@ description: "Task list for feature 006 — Split Session Recordings"
 
 - [x] T007 {opus} In a scratch data directory with copies of the real recordings: SC-001 to SC-005, including the 45 current sessions unchanged
 - [x] T008 {haiku} README and feature 001 contracts
-- [ ] T009 {opus} Real library, only with the owner's go-ahead: `f1dc ingest`, then check the Bahrain session in the app
+- [x] T009 {opus} Real library, only with the owner's go-ahead: `f1dc ingest`, then check the Bahrain session in the app
 
 **Order**: T001 → T002 → T003 → T004. T005 and T006 need T003. T007 needs all code tasks.
 
 ## Status (2026-12-22)
 
-All tasks done except **T009**, which waits for the owner's go-ahead. Measured in scratch
+All tasks done. The real library was ingested on 2026-12-22 (T009). Measured in scratch
 stores on every real recording (hard links, only read):
 
 - SC-001: the Bahrain session has laps 1–22, best counting lap 1:29.982 (lap 19), 0 frames lost.
