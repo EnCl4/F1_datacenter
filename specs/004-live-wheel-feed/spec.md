@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-10
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: The owner is building a sim-racing steering wheel, an ESP32 driving a TFT screen
 and connected to the PC by USB cable, and wants live data on its screen while driving. The

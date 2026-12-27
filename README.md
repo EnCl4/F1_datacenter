@@ -209,8 +209,11 @@ lap content rather than loss figures.
 
 ## Status
 
-Implemented: feature 001 (capture, ingest, session library), feature 002 (lap telemetry
-analysis), feature 003 (car and race data, session deletion), feature 004 (live
-steering-wheel feed; the wheel firmware is to follow), feature 005 (the Wheelbase is found
-by its USB ID) and feature 006 (sessions recorded in several files are joined). Later: a race
-engineer, progression across sessions, race and strategy analysis, and a setup notebook.
+v0.1.0: features 001 to 006 are implemented.
+
+| Question | File |
+|---|---|
+| What comes next? | [Implementation.md](Implementation.md) |
+| What changed? | [CHANGELOG.md](CHANGELOG.md) |
+| What does each feature do? | [specs/README.md](specs/README.md) |
+| Which rules apply? | [CLAUDE.md](CLAUDE.md), [VersionControl.md](VersionControl.md) and the [constitution](.specify/memory/constitution.md) |

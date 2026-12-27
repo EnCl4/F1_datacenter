@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Draft (awaiting owner review)
+**Status**: Implemented
 
 **Input**: Vault proposal `split-session-recordings`. Found on 2026-12-22: stopping and
 restarting the recorder during a session leaves several recordings of it, and the library

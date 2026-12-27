@@ -4,7 +4,7 @@
 
 **Created**: 2026-09-04
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Record a session and see it in the library. Capture the telemetry the game broadcasts, store it durably, turn it into per-lap information, and let the driver browse everything they have driven — with the context needed to know whether two lap times are actually comparable."
 
