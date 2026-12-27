@@ -64,12 +64,11 @@ powershell -ExecutionPolicy Bypass -File tools\install_shortcut.ps1
    showing **Listening**, then **Recording — Interlagos, Race** once you are on track.
    It captures every session until you close it.
 2. Play.
-3. When you want to look at the data:
+3. **Double-click "F1 Data Center - Library"** to look at the data. The page opens at once.
+   New recordings are processed in the background, and their sessions appear by themselves.
 
-```bash
-f1dc ingest      # interpret new recordings
-f1dc serve --open
-```
+You can leave the library open: once you close the recorder, it processes what you drove.
+Opening it twice shows the one that is already running, and closing it halfway loses nothing.
 
 > ⚠️ Recording is **started by hand**, by design. Nothing runs in the background. The
 > trade-off is real: a session driven before you start the recorder cannot be recovered.

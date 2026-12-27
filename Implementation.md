@@ -4,7 +4,9 @@ The only place in this repo that says what comes next. Finished work is in [`CHA
 
 ## Next version (v0.2)
 
-**Not decided yet.** Proposed: *Progression across sessions* (#2). It is the next feature in the constitution's fixed order: library and progression, then race and strategy analysis, then the setup notebook.
+1. **007 Fast start**: built; two checks by the owner left.
+2. **008 New pages**: requirements approved on 2026-12-27; the design comes next. It includes *Progression across sessions* (#2) and needs an amendment of the constitution.
+3. **Live page**: its own spec, right after 008.
 
 ## Pending checks (v0.1)
 
@@ -56,6 +58,9 @@ Everything below is out of the scope of v0.1:
 | 13 | More wheel data (damage, fuel mix, lap/sector times, pit window, rain) | live | owner, 2026-12-18 |
 | 14 | Acting on wheel → PC messages | live | spec 004 FR-021 |
 | 15 | Chip temperatures of the wheel | live + data | F1 Steering Wheel, 2026-12-26 |
+| 16 | Rename the project to Racing Data Center | all | owner, 2026-12-27 |
+| 17 | Record button in the recorder window | capture | owner, 2026-12-27 |
+| 18 | Safer check before an original recording is removed | data | spec 007 |
 
 ---
 
@@ -160,3 +165,9 @@ Everything below is out of the scope of v0.1:
 - **What**: a button that stops and starts saving while the wheel keeps getting its live data. Today opening the window starts the recording and closing it stops both.
 - **Why deferred**: it changes the recorder, so it needs its own spec. The owner decided on 2026-12-27 that saving is on when the window opens, because a session that isn't recorded can't be recovered, and the button turns it off.
 - **How it integrates**: the recorder already forwards every datagram to the live service (`Recorder._forward_datagram` in `capture/recorder.py`), apart from writing it. Not saving on purpose needs a constitution amendment (principle I, non-negotiable). The summary after a drive (spec 008, R4.6) would then open when the button is pressed.
+
+## 18. Safer check before an original recording is removed
+
+- **What**: before the original of a compressed recording is removed, compare the full content instead of only its size, and make sure the copy is really on the disk.
+- **Why deferred**: found while building 007, but it is older. It only matters if the power fails at that moment, or if a copy has the right size and wrong content.
+- **How it integrates**: `compress_log` and `_verify` in `ingest/compress.py`: hash both while reading, and `os.fsync` the copy before `os.replace`.

@@ -31,12 +31,12 @@ On copies of the real library, 2026-12-27.
 | Browser told to open | 3.0 s | 0.1 s | 0.5 s (R1.2) |
 | List ready, nothing to process (median of 6) | 3.57 s | 2.07 s | 2.3 s (R1.1) |
 | List ready, a 219 MB recording processed meanwhile | not measured | 2.07 s | 2.3 s (R1.1) |
-| "Compare laps", inside the app (median of 5) | 0.96 s | 0.17 s, same bytes | 0.35 s (R3.1) |
+| "Compare laps", over HTTP (median of 5) | 0.78 s | 0.27 s, same data | 0.35 s (R3.1) |
 | Details / laps / stints of the longest session | laps: 0.046 s | 0.003 / 0.005 / 0.002 s | 0.03 s (R3.2) |
 | Child process ends after the app is killed | n/a | 0.13 s | nothing left (Q2) |
 | Reads while a session was replaced 462 times | n/a | 3,564 reads, none failed or incomplete | R2.1 |
 
-The "Compare laps" and "Details" rows don't include HTTP; `verification.md` measures them over HTTP. The requirements say 0.6 s for "Compare laps" today. That was another run, over HTTP, so compare the two columns here only with each other.
+The "Compare laps" row was measured again with the check tool while building. The "Details" row doesn't include HTTP; `verification.md` measures it over HTTP.
 
 ## 2. Key decisions
 | # | Decision | Alternatives | Why | Req |
@@ -50,10 +50,13 @@ The "Compare laps" and "Details" rows don't include HTTP; `verification.md` meas
 | D7 | A session is replaced by renaming the old folder, renaming the new one into place, then deleting the old | Delete, then rename, as today | One complete copy exists at every moment | R2.1, R4.3 |
 | D8 | Compress into `<name>.zst.part` and rename it once verified | Write `<name>.zst` directly, as today | An interrupted copy can't be mistaken for a complete one | R4.3 |
 | D9 | One session's data is read from its own files with pyarrow | DuckDB views over all sessions, as today | 5 to 10 times faster, and the same data in all 47 sessions. DuckDB stays for the questions that cover several sessions | R3.1, R3.2, R4.1 |
-| D10 | `compare` and `trace` return a `JSONResponse` directly | Let FastAPI convert the data first | The conversion takes 0.25 s and changes nothing: the bytes are identical | R3.1, R4.1 |
+| D10 | **Dropped while building.** The routes return the plain data, as today | Return a `JSONResponse` directly, to skip a conversion | The installed FastAPI doesn't do that conversion. The shortcut was slower (0.35 s against 0.27 s) and wrote small numbers differently | R3.1, R4.1 |
 | D11 | The page learns about the processing from the status it already asks for | A new address; a permanent connection | One field is the smallest change, and 2 s between questions is well inside the 5 s limit | R2.2, R2.3 |
 | D12 | Use only what is already installed: pyarrow, numpy, uvicorn and Python's own library | A library for file locks or for starting processes | None is needed | Q1 |
-| D13 | Recordings that are too small to hold a session are read first, without a message, and an empty one is skipped | Treat them like the others | Found in the real library: 21 recordings hold no session, so they are read again at every start. One of them is empty and would show an error every time | R2.3, R2.4 |
+| D13 | Recordings that are too small to hold a session are read first, without a message, and an empty one is skipped | Treat them like the others | Found in the real library: 22 recordings hold no session, so they are read again at every start. One of them is empty and would show an error every time | R2.3, R2.4 |
+| D14 | A recording in a data format the app doesn't know gives no message on the page. It is counted with `skipped`, and `stderr` names the format | Show it as a problem | Enzo's choice, 2026-12-27 | R2.4 |
+| D15 | The server's process acts as if pandas weren't installed (`_WithoutPandas` in `api/main.py`) | Rewrite every query without parameters | Found while building: DuckDB and pyarrow load pandas on the first query if it happens to be on the PC. That took 0.8 s, and nothing here uses it | R1.1 |
+| D16 | On Windows, ask for the default browser directly (`os.startfile`), unless the `BROWSER` variable is set | Always use Python's `webbrowser` | Found while building: `webbrowser` first searches for all browsers it knows, which takes 0.16 s | R1.2 |
 
 ## 3. Structure
 | File | Change |
@@ -63,7 +66,6 @@ The "Compare laps" and "Details" rows don't include HTTP; `verification.md` meas
 | `src/f1dc/api/main.py` | `serve()` receives the open socket and starts and stops the processing |
 | `src/f1dc/api/processing.py` | **New.** Starts the child, reads its progress, looks for new recordings |
 | `src/f1dc/api/routes/sessions.py` | `/api/status` gets `processing` |
-| `src/f1dc/api/routes/analysis.py` | D10 |
 | `src/f1dc/ingest/pipeline.py` | Progress events, safe replacement, unfinished compression |
 | `src/f1dc/ingest/compress.py` | D8 |
 | `src/f1dc/store/lock.py` | D6 |
@@ -79,8 +81,6 @@ The "Compare laps" and "Details" rows don't include HTTP; `verification.md` meas
 
 ### 4.1 Taking the port: `cli/port.py`
 ```python
-class PortBusy(Exception): ...          # the port belongs to another program
-
 def take_port(host: str, port: int) -> socket.socket | None:
     """A listening socket, or None if the port is taken."""
 
@@ -93,7 +93,8 @@ def is_our_library(host: str, port: int, data_dir: Path, timeout_s: float = 5.0)
 
 ### 4.2 `serve()`: `api/main.py`
 ```python
-def serve(paths: Paths, sock: socket.socket, *, process_new: bool = False) -> int
+def serve(paths: Paths, sock: socket.socket, *, process_new: bool = False,
+          allow_sync_root: bool = False) -> int
 ```
 - Runs `uvicorn.Server(uvicorn.Config(create_app(paths), log_level="warning")).run(sockets=[sock])`.
 - With `process_new`, it creates a `Processing`, stores it in `app.state.processing`, and starts it. It calls `stop()` in a `finally`.
@@ -118,7 +119,8 @@ With `--child`, `ingest`:
 |---|---|---|
 | `start` | `total` | Once, after the small recordings (5.5): the number of sessions that need processing |
 | `session` | `uid`, `done` | A session is in place, before its recordings are compressed |
-| `problem` | `name`, `message` | A session's recordings couldn't be read, or couldn't be compressed. `name` is the file name, or the names joined with `, ` |
+| `skipped` | `done` | A session that counts in `total` turned out to hold nothing to show (D14) |
+| `problem` | `name`, `message` (without a full stop at the end; the page adds it) | A session's recordings couldn't be read, or couldn't be compressed. `name` is the file name, or the names joined with `, ` |
 | `end` | `exit_code` | Last line |
 
 `done` counts finished sessions, including the ones that failed, so it always reaches `total`. If a session fails, its `problem` event also carries `done`.
@@ -146,6 +148,7 @@ class Processing:
 - One daemon thread owns the child. The state is replaced as a whole under a `threading.Lock`, so a reader never sees half a change.
 - `library_revision` starts at 0 and grows by 1 with each `session` event. It never goes back while the app runs.
 - `problems` is emptied when a new run starts.
+- `running` is true from `start()` on, also in the 0.3 s before the first run. So the page asks every 2 s from the beginning, and an empty library never says "No sessions recorded yet" too early.
 
 ### 4.5 `GET /api/status`
 One new field. The others don't change.
@@ -188,7 +191,7 @@ def readable_session_dirs(paths: Paths) -> dict[str, Path]     # uid -> folder, 
 def readable_session_dir(paths: Paths, session_uid: str) -> Path | None
 def recover(paths: Paths) -> None                              # only while holding the write lock
 ```
-- `readable_session_dirs` scans the folder until two scans in a row are equal. One scan alone can miss a session that is renamed during it.
+- `readable_session_dirs` scans the folder until two scans in a row are equal. One scan alone can miss a session that is renamed during it. It uses `os.scandir`, because one comparison scans about 12 times.
 - `recover`, for each session:
 
 | Found | Action |
@@ -205,7 +208,7 @@ def recover(paths: Paths) -> None                              # only while hold
 ```python
 def read_retrying(read: Callable[[], T]) -> T
 ```
-- It repeats `read` after 20 ms when a file disappeared (`FileNotFoundError`, or `duckdb.IOException`), up to 20 times, then raises the last error. In the test, 2 repeats were the most needed.
+- It repeats `read` after 20 ms when a file disappeared or is in use (`FileNotFoundError`, `PermissionError`, or `duckdb.IOException`), up to 20 times, then raises the last error. In the test, 2 repeats were the most needed.
 - `read` must ask for the folders again each time; repeating with the same paths would fail again.
 
 | Function | New way of reading |
@@ -234,6 +237,7 @@ def read_retrying(read: Callable[[], T]) -> T
 ### 4.10 Frontend
 - `RecorderState` in `api.ts` gets `processing: Processing`, with the fields of 4.5.
 - `App.tsx` already asks for the status every 5 s. It changes to 2 s while `processing.running`, and stays at 5 s otherwise.
+- The first load of the list waits for the first status answer, or its failure. So a session that is finished in between is never missed.
 - `App.tsx` passes `processing` to `SessionLibrary`. The session list and the circuits load again when `library_revision` changes. Filters, scroll position and an open delete window stay as they are, and the "loading" state isn't shown for this reload.
 - Above the list, `SessionLibrary` shows one line:
 
@@ -265,7 +269,7 @@ stateDiagram-v2
   Waiting --> [*]: stop()
 ```
 - The first run always starts, as opening the library does today.
-- After that, every 5 s: if the recorder's `state` is `stopped` **and** the set of recording ids in `raw/` isn't the set seen when the last run started, start a run. The recorder status comes from `read_status`.
+- After that, every 5 s: if the recorder's `state` is `stopped` **and** `raw/` holds a recording id that wasn't there when the last run started, start a run. A deleted recording starts none. The recorder status comes from `read_status`.
 - If the first run started while the recorder was open, forget the set it saw. The session being recorded was left out, so one more run is needed when the recorder stops.
 - If the child ends with exit code 8 (another writer is busy), also forget the set, so it tries again after 5 s.
 - Any other end keeps the set, so a broken recording isn't tried every 5 s. It is tried again at the next start.
@@ -290,7 +294,7 @@ A session that is already current but still has uncompressed recordings is compr
 If the process ends between steps 2 and 3, both files stay. Both are complete, and the existing rule applies: neither is removed.
 
 ### 5.5 Recordings without a session
-A recording made in the game's menus holds no session. In the real library, 20 of them take at most 4 KB each and one has 0 bytes. The smallest recording with a session takes 459 KB.
+A recording made in the game's menus holds no session. In the real library, 21 of them take at most 4 KB each and one has 0 bytes. The smallest recording with a session takes 459 KB.
 
 1. A recording of 0 bytes is skipped: no event and no `problem`. The file stays.
 2. Sessions whose recordings together take less than 100 KB on disk are processed first, before the `start` event. They don't count in `total` and send no `done`.
@@ -303,13 +307,14 @@ So with nothing really new, `total` is 0 and the page shows nothing.
 |---|---|---|---|
 | The library is already open | Port taken, `/api/health` answers with the same folder | Open it in the browser, exit code 0 | R1.3 |
 | Another program uses the port | Port taken, no valid answer in 5 s | Message with what to do, exit code 1 | R1.3 |
-| A recording can't be read | Exception while processing its session | `problem` event; the others continue; the raw file isn't touched | R2.4 |
-| The child ends without `end` | `stdout` closed and no `end` seen | Problem: "Processing stopped unexpectedly (code N)"; the library keeps working | R2.1, R2.4 |
+| A recording can't be read | Exception while processing its session | `problem` event, for a damaged file "the file is damaged or isn't a recording"; the others continue; the raw file isn't touched | R2.4 |
+| The child ends without `end` | `stdout` closed and no `end` seen | Problem with the name "new recordings": "Processing stopped unexpectedly (code N)"; the library keeps working | R2.1, R2.4 |
+| The child can't be started | `Popen` fails | Problem with the name "new recordings": "Processing couldn't be started (<reason>)"; it isn't tried again until something new is recorded | R2.4 |
 | A line from the child isn't valid JSON | `json.loads` fails | Ignore the line and log it | R2.1 |
 | The app is closed or killed while processing | The child's `stdin` closes | The child ends; the next start runs `recover` and finishes the work | R4.3, Q2 |
 | Two programs want to write | The lock is taken | Processing tries again after 5 s; deleting answers "busy", as today | R4.3 |
 | Deleting while recordings are processed | The lock is taken | "Busy" message, as today. It can now be seen in the first moments after opening | R4.1 |
-| A session is replaced while it is read | The file disappeared | `read_retrying` | R2.1 |
+| A session is replaced while it is read | The file disappeared or is in use | `read_retrying` | R2.1 |
 
 Nothing in this design changes how the content of the processed files is made, so only `ingested_at` in `recordings.parquet` may differ (R4.2).
 

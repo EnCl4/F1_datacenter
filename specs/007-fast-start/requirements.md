@@ -32,6 +32,7 @@ On Enzo's PC, 2026-12-27, on a copy of the real library (47 sessions). Files wer
 | 1 | Performance is improved through a spec, before any code | 2026-12-27 |
 | 2 | Where a time can't be improved, the reason is proven with a measurement | 2026-12-27 |
 | 3 | Only the library is in this spec; it is the part that feels slow | 2026-12-27 |
+| 4 | A recording in a data format the app doesn't know gives no message on the page. R2.4 is about recordings that fail while they are read | 2026-12-27 |
 
 ## 4. Glossary
 | Term | Meaning |
