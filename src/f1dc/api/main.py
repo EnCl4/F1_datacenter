@@ -10,7 +10,8 @@ Bound to loopback. No authentication, because the service is local and single-us
 from __future__ import annotations
 
 import mimetypes
-import webbrowser
+import socket
+import sys
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -18,6 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from f1dc.analysis.compare import CompareError
+from f1dc.api.processing import Processing
 from f1dc.api.routes import analysis as analysis_routes
 from f1dc.api.routes import car as car_routes
 from f1dc.api.routes import sessions as sessions_routes
@@ -60,6 +62,7 @@ def create_app(paths: Paths) -> FastAPI:
         openapi_url="/api/openapi.json",
     )
     app.state.paths = paths
+    app.state.processing = None  # nothing is processed unless `serve` is asked to
 
     @app.exception_handler(ApiError)
     async def _api_error(_request: Request, exc: ApiError) -> JSONResponse:
@@ -105,18 +108,47 @@ def create_app(paths: Paths) -> FastAPI:
     return app
 
 
-def serve(paths: Paths, *, host: str = "127.0.0.1", port: int = 8420, open_browser: bool = False) -> int:
+class _WithoutPandas:
+    """Makes ``import pandas`` fail as if it weren't installed.
+
+    DuckDB and pyarrow load it on the first query if they find it, which takes about 0.8 s.
+    Nothing here uses it, and it isn't a dependency.
+    """
+
+    @staticmethod
+    def find_spec(name: str, _path: object = None, _target: object = None) -> None:
+        if name == "pandas":
+            raise ModuleNotFoundError("pandas isn't used here", name=name)
+
+
+def serve(
+    paths: Paths, sock: socket.socket, *, process_new: bool = False, allow_sync_root: bool = False
+) -> int:
+    """Serve the library on *sock*, which `f1dc.cli.port.take_port` already has listening.
+
+    With ``process_new``, new recordings are processed while it serves (feature 007).
+    """
+    sys.meta_path.insert(0, _WithoutPandas())
+
     import uvicorn
 
+    host, port = sock.getsockname()[:2]
     if not FRONTEND_DIR.is_dir():
         print(
             f"note: no built frontend at {FRONTEND_DIR}; the API is still available at "
             f"http://{host}:{port}/api/docs"
         )
-    url = f"http://{host}:{port}/"
-    print(f"serving {url}  (data: {paths.data_dir})")
-    if open_browser:
-        webbrowser.open(url)
+    print(f"serving http://{host}:{port}/  (data: {paths.data_dir})")
 
-    uvicorn.run(create_app(paths), host=host, port=port, log_level="warning")
+    app = create_app(paths)
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+    processing = None
+    if process_new:
+        processing = app.state.processing = Processing(paths, allow_sync_root=allow_sync_root)
+        processing.start(lambda: server.started)
+    try:
+        server.run(sockets=[sock])
+    finally:
+        if processing is not None:
+            processing.stop()
     return 0

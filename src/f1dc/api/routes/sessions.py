@@ -7,10 +7,12 @@ place: no client can re-derive it and disagree (constitution principle VI).
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Any
 
 from fastapi import APIRouter, Query, Request
 
+from f1dc.api.processing import ProcessingState
 from f1dc.capture.status import read_status
 from f1dc.config import Paths
 from f1dc.ingest import INGEST_VERSION
@@ -46,8 +48,12 @@ async def status(request: Request) -> dict[str, Any]:
 
     A status file stale by more than ten seconds reports as stopped, so a recorder that
     died without cleaning up never appears to still be running.
+
+    ``processing`` is what the library is doing with new recordings (feature 007).
     """
     raw = read_status(_paths(request).status_path)
+    processing = request.app.state.processing
+    state = processing.state() if processing is not None else ProcessingState()
     return {
         "recording": raw.get("recording", False),
         "state": raw.get("state", "stopped"),
@@ -57,6 +63,7 @@ async def status(request: Request) -> dict[str, Any]:
         "loss_pct": raw.get("loss_pct", 0.0),
         "free_disk_gb": raw.get("free_disk_gb"),
         "message": raw.get("message"),
+        "processing": asdict(state),
     }
 
 

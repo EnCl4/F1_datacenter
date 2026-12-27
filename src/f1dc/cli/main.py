@@ -11,14 +11,19 @@ matters when data is on the line -- does not pull in pyarrow, duckdb or fastapi.
 from __future__ import annotations
 
 import argparse
+import json
 import logging
+import os
 import signal
 import sys
+import threading
+import traceback
 from pathlib import Path
 
-from f1dc.config import ConfigError, load_paths
+from f1dc.config import ConfigError, Paths, load_paths
 
 EXIT_USAGE = 2
+EXIT_APP_GONE = 9
 
 
 def _add_common(parser: argparse.ArgumentParser) -> None:
@@ -58,6 +63,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_ingest.add_argument("--all", action="store_true", help="every raw log found")
     p_ingest.add_argument("--force", action="store_true", help="re-ingest even if current")
     p_ingest.add_argument("--no-compress", action="store_true", help="skip zstd compression")
+    # How the library app runs it (feature 007): progress as JSON lines on stdout.
+    p_ingest.add_argument("--child", action="store_true", help=argparse.SUPPRESS)
 
     p_serve = sub.add_parser("serve", help="run the local read-only web app")
     _add_common(p_serve)
@@ -278,7 +285,60 @@ def cmd_launch(args: argparse.Namespace) -> int:
     return launcher_main(args.data_dir, args.port)
 
 
-def cmd_ingest(args: argparse.Namespace) -> int:
+def _end_when_closed(pipe: int) -> None:
+    """End the process once the app's end of ``pipe`` is closed, however the app ended."""
+    try:
+        while os.read(pipe, 1024):
+            pass
+    except OSError:
+        pass
+    os._exit(EXIT_APP_GONE)
+
+
+def _ingest_as_child(args: argparse.Namespace) -> int:
+    """``ingest --child`` (feature 007, design 4.3).
+
+    stdout carries the events alone, one JSON object per line, and everything meant for
+    people goes to stderr. The app holds stdin open for as long as it lives.
+    """
+    events = os.fdopen(os.dup(1), "wb")
+    os.dup2(2, 1)
+    sys.stdout = sys.stderr
+    # The pipe is read from a copy, and fd 0 left empty: on Windows, a library that looks at
+    # stdin while another thread waits on it can hang.
+    app = os.dup(0)
+    with open(os.devnull, "rb") as nothing:
+        os.dup2(nothing.fileno(), 0)
+    threading.Thread(target=_end_when_closed, args=(app,), daemon=True).start()
+
+    started = False
+
+    def send(event: dict) -> None:
+        nonlocal started
+        started = started or event["event"] == "start"
+        try:
+            events.write((json.dumps(event) + "\n").encode("utf-8"))
+            events.flush()
+        except OSError:
+            os._exit(EXIT_APP_GONE)  # nobody is reading any more
+
+    code = 1
+    try:
+        code = _run_ingest(args, send)
+    except ConfigError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        code = 4
+    except KeyboardInterrupt:
+        code = 0
+    except Exception:
+        traceback.print_exc()
+    if not started:
+        send({"event": "start", "total": 0})
+    send({"event": "end", "exit_code": code})
+    return code
+
+
+def _run_ingest(args: argparse.Namespace, on_event=None) -> int:
     from f1dc.ingest.pipeline import run_ingest
 
     paths = load_paths(args.data_dir, allow_sync_root=args.allow_sync_root)
@@ -287,31 +347,82 @@ def cmd_ingest(args: argparse.Namespace) -> int:
         explicit=args.paths or None,
         force=args.force,
         compress_logs=not args.no_compress,
+        on_event=on_event,
     )
 
 
-def cmd_serve(args: argparse.Namespace) -> int:
+def cmd_ingest(args: argparse.Namespace) -> int:
+    return _ingest_as_child(args) if args.child else _run_ingest(args)
+
+
+def _open_browser(url: str) -> None:
+    """Open the page in the driver's browser.
+
+    ``webbrowser`` first searches for every browser it knows, which takes about 0.16 s, and
+    on Windows then uses the default one anyway. So that one is asked directly, unless the
+    BROWSER variable names another.
+    """
+    if sys.platform == "win32" and "BROWSER" not in os.environ:
+        try:
+            os.startfile(url)
+            return
+        except OSError:
+            pass  # no default browser: let webbrowser look for one
+    import webbrowser
+
+    webbrowser.open(url)
+
+
+def _serve_library(
+    args: argparse.Namespace, paths: Paths, *, open_browser: bool, process_new: bool = False
+) -> int:
+    """Take the port, open the browser, and only then load the server.
+
+    The server and its libraries take seconds to load. The port is already listening, so the
+    browser waits for its answer instead of showing an error. Nothing here may import them.
+    """
+    from f1dc.cli.port import is_our_library, take_port
+
+    url = f"http://{args.host}:{args.port}/"
+    sock = take_port(args.host, args.port)
+    if sock is None:
+        # Opening the library twice is normal: show the one that is running.
+        if not is_our_library(args.host, args.port, paths.data_dir):
+            print(
+                f"Port {args.port} is used by another program. Close it, or use --port.",
+                file=sys.stderr,
+            )
+            return 1
+        if open_browser:
+            _open_browser(url)
+        return 0
+
+    if open_browser:
+        _open_browser(url)
+
     from f1dc.api.main import serve
 
+    return serve(paths, sock, process_new=process_new, allow_sync_root=args.allow_sync_root)
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
     paths = load_paths(args.data_dir, allow_sync_root=args.allow_sync_root)
-    return serve(paths, host=args.host, port=args.port, open_browser=args.open)
+    return _serve_library(args, paths, open_browser=args.open)
 
 
 def cmd_open(args: argparse.Namespace) -> int:
-    """One action for "let me look at my data": ingest anything new, then serve.
+    """One action for "let me look at my data": serve, and ingest anything new meanwhile.
 
     This is what the Library desktop shortcut runs, so the driver never has to remember
     that interpreting and viewing are two separate steps.
     """
-    from f1dc.api.main import serve
-    from f1dc.ingest.pipeline import EXIT_NO_LOGS, run_ingest
+    from f1dc.store import layout
 
     paths = load_paths(args.data_dir, allow_sync_root=args.allow_sync_root)
 
-    code = run_ingest(paths)
-    if code == EXIT_NO_LOGS:
-        print("no recordings yet -- start the recorder and drive a session first")
-    return serve(paths, host=args.host, port=args.port, open_browser=True)
+    if not layout.raw_logs(paths):
+        print("no recordings yet -- start the recorder and drive a session first", flush=True)
+    return _serve_library(args, paths, open_browser=True, process_new=True)
 
 
 def cmd_doctor(args: argparse.Namespace) -> int:

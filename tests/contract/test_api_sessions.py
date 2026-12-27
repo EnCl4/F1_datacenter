@@ -10,10 +10,13 @@ Two properties beyond the response shapes:
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 from fastapi.testclient import TestClient
 
 from f1dc.api.main import create_app
+from f1dc.api.processing import Problem, ProcessingState
 from f1dc.capture.status import STATE_RECORDING, RecorderStatus, SessionStatus, write_status
 from f1dc.ingest import INGEST_VERSION
 from tests.conftest import REFERENCE_LAPS, REFERENCE_UID
@@ -56,6 +59,41 @@ def test_status_reflects_a_live_recorder(client, ingested) -> None:
     assert body["recording"] is True
     assert body["session"]["track_id"] == 16
     ingested.status_path.unlink(missing_ok=True)
+
+
+def test_status_without_processing(client) -> None:
+    """Feature 007, design 4.5: `f1dc serve` processes nothing, and says so."""
+    body = client.get("/api/status").json()
+    assert body["processing"] == {
+        "running": False, "done": 0, "total": 0, "library_revision": 0, "problems": []
+    }
+    assert set(body) == {
+        "recording", "state", "since", "session", "stale", "loss_pct", "free_disk_gb",
+        "message", "processing",
+    }
+
+
+def test_status_reports_the_processing(client) -> None:
+    state = ProcessingState(
+        running=True,
+        done=1,
+        total=4,
+        library_revision=1,
+        problems=(Problem("2026-12-26T21-04-10_123.f1raw", "bad magic"),),
+    )
+    client.app.state.processing = SimpleNamespace(state=lambda: state)
+    try:
+        body = client.get("/api/status").json()
+    finally:
+        client.app.state.processing = None
+    assert body["processing"] == {
+        "running": True,
+        "done": 1,
+        "total": 4,
+        "library_revision": 1,
+        "problems": [{"name": "2026-12-26T21-04-10_123.f1raw", "message": "bad magic"}],
+    }
+    assert body["state"] == "stopped" and body["recording"] is False
 
 
 # ---------------------------------------------------------------- session list
