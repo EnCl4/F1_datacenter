@@ -148,3 +148,15 @@ Everything below is out of the scope of v0.1:
 - **What**: the recorder window shows the temperatures of the wheel's four processors as a live graph, saves them with the race, and the library shows them on the session page. Planned there as `007-chip-temperatures`; the number is not reserved.
 - **Why deferred**: the firmware part was put aside by the owner on 2026-12-26 (F1 Steering Wheel, `Specs/chip-temps-v1/`), and nothing arrives without it.
 - **How it integrates**: the Wheelbase sends a text line such as `temp wb=41.2 rf=36.4 whl=58.9 io=--` every 5 s in a LOG frame (0x82), which already reaches `SerialLink.on_message` (`live/link.py`).
+
+## 16. Rename the project to Racing Data Center
+
+- **What**: use the new name everywhere: the repository and its folder, the `f1dc` package and command, the documents and the SysDev vault.
+- **Why deferred**: the owner decided on 2026-12-27 that only what the app shows changes for now (spec 008), and asked to be reminded of the rest.
+- **How it integrates**: best done before Assetto Corsa support, because the current name says F1. The vault part needs an approved proposal, and F1 Steering Wheel and Strategists refer to this project by its current name. The library in `C:\F1Data` can stay where it is.
+
+## 17. Record button in the recorder window
+
+- **What**: a button that stops and starts saving while the wheel keeps getting its live data. Today opening the window starts the recording and closing it stops both.
+- **Why deferred**: it changes the recorder, so it needs its own spec. The owner decided on 2026-12-27 that saving is on when the window opens, because a session that isn't recorded can't be recovered, and the button turns it off.
+- **How it integrates**: the recorder already forwards every datagram to the live service (`Recorder._forward_datagram` in `capture/recorder.py`), apart from writing it. Not saving on purpose needs a constitution amendment (principle I, non-negotiable). The summary after a drive (spec 008, R4.6) would then open when the button is pressed.
