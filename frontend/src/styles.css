@@ -59,6 +59,14 @@ header.top .count { color: var(--dim); font-size: 13px; }
 .filters .clear { background: none; border: 1px solid var(--line); border-radius: 7px; padding: 7px 12px; color: var(--dim); }
 .filters .clear:hover { color: var(--fg); }
 
+/* --- processing new recordings ---------------------------------------------- */
+.notice-progress {
+  padding: 10px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel);
+  color: var(--dim); margin-bottom: 14px; font-size: 13px;
+}
+/* A problem differs from progress by its wording and heavier edge, not only by colour. */
+.notice-warn.problem { border-left-width: 4px; overflow-wrap: anywhere; }
+
 /* --- session list ----------------------------------------------------------- */
 .sessions { display: flex; flex-direction: column; gap: 10px; }
 

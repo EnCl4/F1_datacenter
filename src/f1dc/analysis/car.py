@@ -8,7 +8,6 @@ session had no tyre data" (contracts/http-api.md).
 from __future__ import annotations
 
 import math
-from pathlib import Path
 from typing import Any
 
 import duckdb
@@ -27,21 +26,27 @@ def _require_session(paths: Paths, uid: str) -> dict[str, Any]:
 
 def _read(paths: Paths, uid: str, filename: str, order: str | None = None) -> list[dict[str, Any]]:
     _require_session(paths, uid)
-    path: Path = layout.session_dir(paths, uid) / filename
-    if not path.exists():
+
+    def read() -> list[dict[str, Any]] | None:
+        file = catalog.session_file(paths, uid, filename)
+        if file is None:
+            return None
+        sql = f"SELECT * FROM read_parquet({catalog.sql_files([file])})"
+        if order:
+            sql += f" ORDER BY {order}"
+        with duckdb.connect(":memory:") as con:
+            cursor = con.execute(sql)
+            columns = [d[0] for d in cursor.description]
+            return [dict(zip(columns, r, strict=True)) for r in cursor.fetchall()]
+
+    rows = catalog.read_retrying(read)
+    if rows is None:
         raise CompareError(
             "data_unavailable",
             "This session was processed before car and race data existed. "
             "Run ingest (or reopen the Library) to add it -- no re-driving needed.",
             409,
         )
-    sql = f"SELECT * FROM read_parquet('{path.as_posix()}')"
-    if order:
-        sql += f" ORDER BY {order}"
-    with duckdb.connect(":memory:") as con:
-        cursor = con.execute(sql)
-        columns = [d[0] for d in cursor.description]
-        rows = [dict(zip(columns, r, strict=True)) for r in cursor.fetchall()]
     for row in rows:
         row.pop("session_uid", None)
         for key, value in row.items():

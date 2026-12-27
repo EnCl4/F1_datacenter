@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   api,
   formatDate,
   formatDuration,
   formatLapTime,
+  type Processing,
   type SessionRow,
   type TrackRow,
 } from "./api";
@@ -81,12 +82,37 @@ function SessionCard({
   );
 }
 
+/** What the library is doing with new recordings, and which ones it couldn't process. */
+function ProcessingLines({ processing }: { processing: Processing | undefined }) {
+  if (!processing) return null;
+  const { running, done, total, problems } = processing;
+  return (
+    <>
+      {running && total > 0 ? (
+        <div className="notice-progress" role="status">
+          Processing new recordings: {done} of {total} done. They appear here when ready.
+        </div>
+      ) : null}
+      {problems.map((p) => (
+        <div key={`${p.name}: ${p.message}`} className="notice-warn problem">
+          Couldn't process {p.name}: {p.message}. The recording is kept.
+        </div>
+      ))}
+    </>
+  );
+}
+
 export function SessionLibrary({
   onOpen,
   onTotal,
+  processing,
+  revision,
 }: {
   onOpen: (uid: string) => void;
   onTotal: (total: number) => void;
+  processing: Processing | undefined;
+  /** The library's revision; null until the first status answer, and nothing loads before it. */
+  revision: number | null;
 }) {
   const [sessions, setSessions] = useState<SessionRow[]>([]);
   const [tracks, setTracks] = useState<TrackRow[]>([]);
@@ -109,22 +135,47 @@ export function SessionLibrary({
     return p;
   }, [track, category, from, to]);
 
+  // Each effect below ignores the answer of a request that a newer one has replaced.
   useEffect(() => {
-    api.tracks().then((r) => setTracks(r.items)).catch(() => setTracks([]));
-  }, [reload]);
+    if (revision === null) return;
+    let replaced = false;
+    api
+      .tracks()
+      .then((r) => !replaced && setTracks(r.items))
+      .catch(() => {}); // Keep the circuits already listed.
+    return () => {
+      replaced = true;
+    };
+  }, [reload, revision]);
+
+  // The request whose answer is on screen.
+  const shown = useRef<{ params: Record<string, string>; reload: number } | null>(null);
 
   useEffect(() => {
-    setLoading(true);
+    if (revision === null) return;
+    let replaced = false;
+    // Only the revision changed: reload without "loading", and keep the list if it fails.
+    const quiet = shown.current?.params === params && shown.current.reload === reload;
+    if (!quiet) setLoading(true);
     api
       .sessions(params)
       .then((r) => {
+        if (replaced) return;
+        shown.current = { params, reload };
         setSessions(r.items);
         onTotal(r.total);
         setError(null);
+        setLoading(false);
       })
-      .catch((e: Error) => setError(e.message))
-      .finally(() => setLoading(false));
-  }, [params, onTotal, reload]);
+      .catch((e: Error) => {
+        if (replaced || quiet) return;
+        setError(e.message);
+        setLoading(false);
+      });
+    return () => {
+      replaced = true;
+    };
+  }, [params, onTotal, reload, revision]);
 
   const filtered = track || category || from || to;
 
@@ -166,9 +217,11 @@ export function SessionLibrary({
         ) : null}
       </div>
 
+      <ProcessingLines processing={processing} />
+
       {error ? <div className="error">{error}</div> : null}
 
-      {!error && !loading && sessions.length === 0 ? (
+      {!error && !loading && sessions.length === 0 && (filtered || !processing?.running) ? (
         <div className="empty">
           {filtered
             ? "No sessions match these filters."

@@ -6,7 +6,9 @@ the system cannot regenerate, so it is built to fail safe:
 1. **Every check before anything moves.** The typed confirmation must equal the circuit
    name -- checked HERE, never trusted from a page (FR-028). The session being recorded
    cannot be deleted, and nor can a recording that also holds another session (FR-030).
-2. **The write lock**, shared with ingest, so the two never interleave (FR-031).
+2. **The write lock**, shared with ingest, so the two never interleave (FR-031). What an
+   interrupted ingest left is cleaned up first: a leftover old version of the session would
+   otherwise bring it back (feature 007).
 3. **Tombstone first, with rollback.** The raw log is renamed to ``*.deleted`` (ingest
    ignores it) and the session directory to ``.deleting-<uid>`` (the library ignores it).
    If any rename fails, every rename is undone and NOTHING is deleted. Order matters:
@@ -66,12 +68,16 @@ def raw_logs_for(paths: Paths, session_uid: str) -> list[Path]:
 
 def _other_sessions_sharing(paths: Paths, session: dict) -> list[str]:
     """Sessions interpreted from the same recording as this one."""
-    with catalog.connect(paths) as con:
-        rows = con.execute(
-            f"SELECT session_uid FROM {catalog.SESSION_VIEW} "
-            f"WHERE recording_id = ? AND session_uid <> ?",
-            [session["recording_id"], session["session_uid"]],
-        ).fetchall()
+
+    def read() -> list[tuple]:
+        with catalog.connect(paths) as con:
+            return con.execute(
+                f"SELECT session_uid FROM {catalog.SESSION_VIEW} "
+                f"WHERE recording_id = ? AND session_uid <> ?",
+                [session["recording_id"], session["session_uid"]],
+            ).fetchall()
+
+    rows = catalog.read_retrying(read)
     return [r[0] for r in rows]
 
 
@@ -120,12 +126,24 @@ def delete_session(paths: Paths, session_uid: str, confirm: str | None) -> Delet
 
     try:
         with write_lock(paths, f"delete {session_uid}"):
+            try:
+                layout.recover(paths)
+            except OSError as exc:
+                raise DeleteError(
+                    "delete_failed",
+                    f"Could not clean up after an interrupted run ({exc}); nothing was deleted",
+                    500,
+                ) from exc
+
             moved: list[tuple[Path, Path]] = []
             targets = [(raw, raw.with_name(raw.name + TOMBSTONE_SUFFIX))
                        for raw in raw_logs_for(paths, session_uid)]
             directory = layout.session_dir(paths, session_uid)
             if directory.exists():
                 targets.append((directory, paths.sessions_dir / f"{DELETING_PREFIX}{session_uid}"))
+            old = layout.old_session_dir(paths, session_uid)
+            if old.exists():  # recover couldn't remove it, and it would become the session again
+                targets.append((old, paths.sessions_dir / f"{DELETING_PREFIX}old-{session_uid}"))
 
             # 3. Tombstone everything, or nothing.
             try:

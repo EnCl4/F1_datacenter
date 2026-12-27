@@ -4,17 +4,15 @@ The only place in this repo that says what comes next. Finished work is in [`CHA
 
 ## Next version (v0.2)
 
-**Not decided yet.** Proposed: *Progression across sessions* (#2). It is the next feature in the constitution's fixed order: library and progression, then race and strategy analysis, then the setup notebook.
+1. **008 New pages**: requirements approved on 2026-12-27; the design comes next. It includes *Progression across sessions* (#2) and needs an amendment of the constitution.
+2. **Live page**: its own spec, right after 008.
 
 ## Pending checks (v0.1)
 
 | Check | Needs | From |
 |---|---|---|
-| Unplug and replug the Wheelbase while `f1dc live` runs: frames resume within 2 s | Wheelbase | 004 T016, SC-005 |
 | Quickstart scenarios 1–4, then all 9 | the game running | 001 T043, T087 |
 | Frame loss below 0.1 % (the vault map lists 0.205 % as the baseline) | a new recording | 001 SC-002 |
-
-The other half of 004 T016, a replay to the real Wheel, passed in the F1 Steering Wheel project on 2026-12-22 (`Specs/telemetry-relay-v1/verification.md`, R1.1).
 
 ## Moved to other projects
 
@@ -59,6 +57,9 @@ Everything below is out of the scope of v0.1:
 | 13 | More wheel data (damage, fuel mix, lap/sector times, pit window, rain) | live | owner, 2026-12-18 |
 | 14 | Acting on wheel → PC messages | live | spec 004 FR-021 |
 | 15 | Chip temperatures of the wheel | live + data | F1 Steering Wheel, 2026-12-26 |
+| 16 | Rename the project to Racing Data Center | all | owner, 2026-12-27 |
+| 17 | Record button in the recorder window | capture | owner, 2026-12-27 |
+| 18 | Safer check before an original recording is removed | data | spec 007 |
 
 ---
 
@@ -151,3 +152,21 @@ Everything below is out of the scope of v0.1:
 - **What**: the recorder window shows the temperatures of the wheel's four processors as a live graph, saves them with the race, and the library shows them on the session page. Planned there as `007-chip-temperatures`; the number is not reserved.
 - **Why deferred**: the firmware part was put aside by the owner on 2026-12-26 (F1 Steering Wheel, `Specs/chip-temps-v1/`), and nothing arrives without it.
 - **How it integrates**: the Wheelbase sends a text line such as `temp wb=41.2 rf=36.4 whl=58.9 io=--` every 5 s in a LOG frame (0x82), which already reaches `SerialLink.on_message` (`live/link.py`).
+
+## 16. Rename the project to Racing Data Center
+
+- **What**: use the new name everywhere: the repository and its folder, the `f1dc` package and command, the documents and the SysDev vault.
+- **Why deferred**: the owner decided on 2026-12-27 that only what the app shows changes for now (spec 008), and asked to be reminded of the rest.
+- **How it integrates**: best done before Assetto Corsa support, because the current name says F1. The vault part needs an approved proposal, and F1 Steering Wheel and Strategists refer to this project by its current name. The library in `C:\F1Data` can stay where it is.
+
+## 17. Record button in the recorder window
+
+- **What**: a button that stops and starts saving while the wheel keeps getting its live data. Today opening the window starts the recording and closing it stops both.
+- **Why deferred**: it changes the recorder, so it needs its own spec. The owner decided on 2026-12-27 that saving is on when the window opens, because a session that isn't recorded can't be recovered, and the button turns it off.
+- **How it integrates**: the recorder already forwards every datagram to the live service (`Recorder._forward_datagram` in `capture/recorder.py`), apart from writing it. Not saving on purpose needs a constitution amendment (principle I, non-negotiable). The summary after a drive (spec 008, R4.6) would then open when the button is pressed.
+
+## 18. Safer check before an original recording is removed
+
+- **What**: before the original of a compressed recording is removed, compare the full content instead of only its size, and make sure the copy is really on the disk.
+- **Why deferred**: found while building 007, but it is older. It only matters if the power fails at that moment, or if a copy has the right size and wrong content.
+- **How it integrates**: `compress_log` and `_verify` in `ingest/compress.py`: hash both while reading, and `os.fsync` the copy before `os.replace`.

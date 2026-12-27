@@ -4,12 +4,9 @@ Constitution 1.1.0 added a second writer to the derived store: deleting a sessio
 must never interleave. A deletion during an ingest could otherwise remove a directory
 ingest is about to rename into place, or the reverse.
 
-The lock is a file created exclusively, which is atomic on every filesystem this runs on.
-A lock older than an hour is treated as stale (a crashed ingest), and long runs refresh it.
-
-Liveness is deliberately never checked with ``os.kill(pid, 0)``. On POSIX that is a
-harmless probe; **on Windows, ``os.kill`` with any signal other than CTRL_C/CTRL_BREAK
-calls TerminateProcess** -- it would kill the very ingest it was asking about.
+The operating system holds the lock, on one byte of an open file, and frees it the moment
+its holder ends, however it ends (feature 007). The file itself stays and means nothing by
+existing; its content only tells who holds the lock, or who held it last.
 """
 
 from __future__ import annotations
@@ -19,13 +16,19 @@ import os
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
 from pathlib import Path
 
 from f1dc.config import Paths
 
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
+
 LOCK_NAME = ".write.lock"
-STALE_AFTER_SECONDS = 3600
+
+#: Far beyond the content: Windows blocks reading a locked byte, and the owner must stay readable.
+LOCK_OFFSET = 2**30
 
 
 class WriteLockBusy(Exception):
@@ -34,18 +37,6 @@ class WriteLockBusy(Exception):
     def __init__(self, holder: str) -> None:
         super().__init__(holder)
         self.holder = holder
-
-
-@dataclass
-class WriteLock:
-    path: Path
-
-    def refresh(self) -> None:
-        """Keep a long-running holder from looking stale."""
-        try:
-            os.utime(self.path)
-        except OSError:
-            pass
 
 
 def lock_path(paths: Paths) -> Path:
@@ -60,41 +51,46 @@ def _describe(path: Path) -> str:
         return "another process"
 
 
-def _create(path: Path) -> int:
-    return os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+def _lock(fd: int) -> None:
+    """Raises OSError if another open file has the lock."""
+    if os.name == "nt":
+        os.lseek(fd, LOCK_OFFSET, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+    else:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def _unlock(fd: int) -> None:
+    if os.name == "nt":
+        os.lseek(fd, LOCK_OFFSET, os.SEEK_SET)
+        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    else:
+        fcntl.flock(fd, fcntl.LOCK_UN)
 
 
 @contextmanager
-def write_lock(paths: Paths, owner: str) -> Iterator[WriteLock]:
+def write_lock(paths: Paths, owner: str) -> Iterator[None]:
     """Hold the derived store's write lock for the duration of the block.
 
     Raises:
-        WriteLockBusy: another writer holds a fresh lock.
+        WriteLockBusy: another writer holds the lock.
     """
     path = lock_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
 
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0))
     try:
-        fd = _create(path)
-    except FileExistsError:
         try:
-            age = time.time() - path.stat().st_mtime
-        except FileNotFoundError:
-            age = STALE_AFTER_SECONDS + 1  # released between our two calls
-        if age < STALE_AFTER_SECONDS:
+            _lock(fd)
+        except OSError:
             raise WriteLockBusy(_describe(path)) from None
-        path.unlink(missing_ok=True)  # stale: its holder is gone
         try:
-            fd = _create(path)
-        except FileExistsError:
-            raise WriteLockBusy(_describe(path)) from None
-
-    try:
-        os.write(fd, json.dumps({"owner": owner, "pid": os.getpid(), "since": time.time()}).encode())
+            os.ftruncate(fd, 0)
+            os.lseek(fd, 0, os.SEEK_SET)
+            info = {"owner": owner, "pid": os.getpid(), "since": time.time()}
+            os.write(fd, json.dumps(info).encode())
+            yield
+        finally:
+            _unlock(fd)
     finally:
         os.close(fd)
-
-    try:
-        yield WriteLock(path)
-    finally:
-        path.unlink(missing_ok=True)
