@@ -46,22 +46,43 @@ export function App() {
   const [comparing, setComparing] = useState(false);
   const [status, setStatus] = useState<RecorderState | null>(null);
   const [total, setTotal] = useState<number | null>(null);
+  // Null until the first status answer (or failure). The library waits for it before
+  // loading, so a session finished after that load always shows up as a new revision.
+  const [revision, setRevision] = useState<number | null>(null);
+  const pollEvery = status?.processing?.running ? 2000 : 5000;
 
   useEffect(() => {
     let cancelled = false;
+    let sent = 0;
+    let answered = 0;
     const poll = () => {
+      const n = ++sent;
+      // An answer that arrives after a newer one is dropped.
+      const late = () => {
+        if (cancelled || n < answered) return true;
+        answered = n;
+        return false;
+      };
       api
         .status()
-        .then((s) => !cancelled && setStatus(s))
-        .catch(() => !cancelled && setStatus(null));
+        .then((s) => {
+          if (late()) return;
+          setStatus(s);
+          setRevision((r) => s.processing?.library_revision ?? r ?? 0);
+        })
+        .catch(() => {
+          if (late()) return;
+          setStatus(null);
+          setRevision((r) => r ?? 0);
+        });
     };
     poll();
-    const timer = setInterval(poll, 5000);
+    const timer = setInterval(poll, pollEvery);
     return () => {
       cancelled = true;
       clearInterval(timer);
     };
-  }, []);
+  }, [pollEvery]);
 
   return (
     <div className="app">
@@ -86,7 +107,12 @@ export function App() {
           onDeleted={() => setSelected(null)}
         />
       ) : (
-        <SessionLibrary onOpen={setSelected} onTotal={setTotal} />
+        <SessionLibrary
+          onOpen={setSelected}
+          onTotal={setTotal}
+          processing={status?.processing}
+          revision={revision}
+        />
       )}
     </div>
   );

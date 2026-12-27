@@ -1,5 +1,15 @@
 /** Typed client for the read-only API. Mirrors contracts/http-api.md. */
 
+/** The library processing new recordings while it is open. */
+export interface Processing {
+  running: boolean;
+  done: number;
+  total: number;
+  /** Grows each time a session is put in place; a change means the list is out of date. */
+  library_revision: number;
+  problems: { name: string; message: string }[];
+}
+
 export interface RecorderState {
   recording: boolean;
   state: string;
@@ -14,6 +24,8 @@ export interface RecorderState {
     current_lap: number;
     started_late: boolean;
   } | null;
+  /** Missing from a server that doesn't report processing. */
+  processing?: Processing;
 }
 
 export interface SessionRow {
