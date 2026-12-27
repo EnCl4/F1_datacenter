@@ -202,7 +202,8 @@ class IngestResult:
     session: Session
     stints: list[Stint] = field(default_factory=list)
     laps: list[Lap] = field(default_factory=list)
-    recording: Recording | None = None
+    recordings: list[Recording] = field(default_factory=list)
+    """One per raw log of the session, in capture order."""
     traces: dict[str, list] | None = None
     """Columnar per-metre lap traces (feature 002), or None if no lap had channel data."""
     tables: dict[str, tuple[list[dict], Any]] = field(default_factory=dict)

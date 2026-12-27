@@ -1,4 +1,4 @@
-"""T049 -- one pass over a raw log, producing per-session accumulations.
+"""T049 -- one pass over raw logs, producing per-session accumulations.
 
 Two rules from the spec are enforced here:
 
@@ -7,6 +7,11 @@ Two rules from the spec are enforced here:
   block, 14 Event packets belonging to no session.
 * A session that reached its natural end is distinguished from one abandoned or
   interrupted (FR-014), using the CHQF/SEND events and the FinalClassification packet.
+
+A session whose recorder was restarted lies in several raw logs (feature 006). They are fed
+in capture order, with ``start_recording`` called before each one after the first. The game
+keeps its own session clock and lap numbers across them; only what belongs to a file -- its
+wall clock and its loss -- is kept per file, in :class:`RecordingPart`.
 
 Accumulation is incremental rather than buffering every packet: an hour of driving at
 60 Hz is ~216 000 LapData samples, and only per-lap aggregates are actually needed.
@@ -89,6 +94,20 @@ class LapContext:
 
 
 @dataclass
+class RecordingPart:
+    """What one raw log contributed to a session."""
+
+    index: int
+    """Position of the log in the order it was fed."""
+
+    captured_at: datetime
+    packets: int = 0
+    last_offset: float = 0.0
+    loss: LossMeter = field(default_factory=LossMeter)
+    """One meter per log: a single one would read the time between logs as a burst of loss."""
+
+
+@dataclass
 class RawSession:
     """One session's worth of accumulated observations, ready to be turned into rows."""
 
@@ -107,13 +126,12 @@ class RawSession:
     last_time: float | None = None
     captured_at: datetime | None = None
     first_offset: float = 0.0
-    last_offset: float = 0.0
 
-    loss: LossMeter = field(default_factory=LossMeter)
+    parts: list[RecordingPart] = field(default_factory=list)
+    """One per raw log this session appears in, in capture order."""
 
     started_late: bool = False
     menu_records: int = 0
-    packets: int = 0
 
     traction_control: int = 0
     anti_lock_brakes: int = 0
@@ -128,12 +146,14 @@ class RawSession:
     """Per-lap car data, excursions, field, timeline and events (feature 003)."""
 
     @property
-    def frames_lost(self) -> int:
-        return round(self.loss.frames_lost)
-
-    @property
     def loss_pct(self) -> float:
-        return self.loss.loss_pct
+        """Loss over all recordings. The time between them is not loss: nothing recorded it."""
+        lost = sum(part.loss.frames_lost for part in self.parts)
+        expected = sum(
+            part.loss.frames_seen + part.loss.burst_frames * part.loss.send_ratio
+            for part in self.parts
+        )
+        return 100.0 * lost / expected if expected > 0 else 0.0
 
     @property
     def duration_s(self) -> float:
@@ -161,9 +181,10 @@ class RawSession:
         return self.captured_at + timedelta(seconds=self.first_offset)
 
     def ended_at(self) -> datetime | None:
-        if self.captured_at is None:
+        if not self.parts:
             return None
-        return self.captured_at + timedelta(seconds=self.last_offset)
+        last = self.parts[-1]
+        return last.captured_at + timedelta(seconds=last.last_offset)
 
 
 class Sessionizer:
@@ -178,6 +199,12 @@ class Sessionizer:
         self.declared_undecoded: Counter = Counter()
         self.menu_records = 0
         self._safety_car = 0
+        self._recording = 0
+
+    def start_recording(self, captured_at: datetime) -> None:
+        """The records that follow come from the next raw log, captured from this moment."""
+        self.captured_at = captured_at
+        self._recording += 1
 
     # ------------------------------------------------------------------ scanning
 
@@ -227,8 +254,11 @@ class Sessionizer:
             self.order.append(header.session_uid)
             self._safety_car = 0
 
-        session.packets += 1
-        session.last_offset = record.timestamp
+        if not session.parts or session.parts[-1].index != self._recording:
+            session.parts.append(RecordingPart(self._recording, self.captured_at))
+        part = session.parts[-1]
+        part.packets += 1
+        part.last_offset = record.timestamp
         # The session clock is read only from packets that carry a frame counter. The packets
         # the game sends as a session closes have zeroed counters, and in One-Shot Qualifying
         # they also report sessionTime as FLT_MAX (3.4e38) -- the owner's three OSQ sessions
@@ -240,7 +270,7 @@ class Sessionizer:
 
         pid = header.packet_id
         if header.has_frame_counter:
-            session.loss.observe(pid, header.frame_identifier)
+            part.loss.observe(pid, header.frame_identifier)
         if pid == 2:
             self._on_lap_data(session, payload, header)
         elif pid == 0:

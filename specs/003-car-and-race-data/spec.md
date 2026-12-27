@@ -4,7 +4,7 @@
 
 **Created**: 2026-10-24
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: The owner (in Portuguese): show tyre and brake temperatures, battery and fuel,
 track-limit excursions, the fight with other cars and tyre wear. *"se tiver mais dados eu

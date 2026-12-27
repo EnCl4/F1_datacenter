@@ -1,11 +1,13 @@
 """T082 -- `f1dc prune`, retention for raw logs.
 
-**Never wired to an automatic trigger**, and that is deliberate. Per-frame telemetry
-channels are not persisted yet; feature 002 will add them by re-ingesting the raw logs
-you already have. A raw log pruned before then could never gain them, so automatic
-deletion stays off until that work has landed.
+**Never wired to an automatic trigger**, and that is deliberate: a raw log is the one
+artifact that cannot be regenerated, so removing one is always the owner's explicit action.
 
 Derived data is never deleted here -- only the raw logs, and never a starred one.
+
+A session's raw logs are kept or deleted together (feature 006). They go only when all of
+them are past the window and all are in the session's library entry. Checking the session
+alone would delete a log that was never interpreted, just because another one was.
 """
 
 from __future__ import annotations
@@ -33,8 +35,12 @@ def parse_duration(text: str) -> timedelta:
     return timedelta(days=int(amount) * UNITS[unit])
 
 
+def recording_id_from(path: Path) -> str:
+    return path.name.split(".f1raw")[0]
+
+
 def session_uid_from(path: Path) -> str:
-    return path.name.split(".f1raw")[0].split("_")[-1]
+    return recording_id_from(path).split("_")[-1]
 
 
 def captured_at_from(path: Path) -> datetime:
@@ -60,32 +66,35 @@ def run_prune(
 
     cutoff = datetime.now(UTC) - window
     starred = catalog.get_starred(paths)
-    ingested = layout.ingested_session_uids(paths)
+    ingested = catalog.stored_recording_ids(paths)
+
+    sessions: dict[str, list[Path]] = {}
+    for log in layout.raw_logs(paths):
+        sessions.setdefault(session_uid_from(log), []).append(log)
 
     doomed: list[tuple[Path, int]] = []
     kept_starred = 0
     kept_uningested = 0
 
-    for log in layout.raw_logs(paths):
-        if captured_at_from(log) >= cutoff:
+    for uid, logs in sessions.items():
+        if any(captured_at_from(log) >= cutoff for log in logs):
             continue
-        uid = session_uid_from(log)
         if uid in starred:
-            kept_starred += 1
+            kept_starred += len(logs)
             continue
-        if uid not in ingested:
-            # Never delete a raw log whose session was never interpreted -- that would
-            # destroy the only copy of something no derived data represents.
-            kept_uningested += 1
+        if not {recording_id_from(log) for log in logs} <= ingested.get(uid, set()):
+            # Never delete a raw log that was never interpreted -- that would destroy the
+            # only copy of something no derived data represents.
+            kept_uningested += len(logs)
             continue
-        doomed.append((log, log.stat().st_size))
+        doomed.extend((log, log.stat().st_size) for log in logs)
 
     if not doomed:
         print(f"nothing to prune older than {older_than}")
         if kept_starred:
             print(f"  {kept_starred} starred recording(s) kept regardless of age")
         if kept_uningested:
-            print(f"  {kept_uningested} never-ingested recording(s) kept")
+            print(f"  {kept_uningested} recording(s) of sessions not fully ingested kept")
         return 0
 
     total = sum(size for _p, size in doomed)
@@ -95,7 +104,7 @@ def run_prune(
     if kept_starred:
         print(f"\n  keeping {kept_starred} starred recording(s)")
     if kept_uningested:
-        print(f"  keeping {kept_uningested} never-ingested recording(s)")
+        print(f"  keeping {kept_uningested} recording(s) of sessions not fully ingested")
 
     print(
         "\nNote: derived sessions and laps are NOT affected. What is lost is the ability "

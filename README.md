@@ -182,12 +182,12 @@ recorded today. `f1dc prune` deletes old ones, and is **never run automatically*
 |---|---|
 | `f1dc record` | The headless recorder (the shortcut runs this for you) |
 | `f1dc launch` | The recorder window |
-| `f1dc ingest [--all] [--force]` | Interpret raw logs. Safe to re-run: identical input gives identical output |
+| `f1dc ingest [--all] [--force]` | Interpret raw logs. Safe to re-run: identical input gives identical output. All recordings of a session are joined |
 | `f1dc serve [--open]` | Local web app on 127.0.0.1:8420 |
 | `f1dc live [--port COMx]` | The wheel feed service (the shortcut starts it for you) |
 | `f1dc wheel ports\|replay\|inspect\|example` | Wheel tools: list ports, replay a session to the wheel, show the frames, print the protocol example |
 | `f1dc doctor` | "Why isn't it recording?" — checks disk, port, folder, and live packet rates |
-| `f1dc prune --older-than 90d` | Delete old raw logs. Never automatic |
+| `f1dc prune --older-than 90d` | Delete old raw logs, only of sessions whose recordings are all old and in the library. Never automatic |
 | `f1dc star <session_uid>` | Keep a session's raw log permanently |
 | `f1dc delete <session_uid> --confirm <circuit>` | **Permanently** delete a session and its recording |
 
@@ -209,7 +209,11 @@ lap content rather than loss figures.
 
 ## Status
 
-Implemented: feature 001 (capture, ingest, session library), feature 002 (lap telemetry
-analysis), feature 003 (car and race data, session deletion) and feature 004 (live
-steering-wheel feed; the wheel firmware is to follow). Later: a race engineer,
-progression across sessions, race and strategy analysis, and a setup notebook.
+v0.1.0: features 001 to 006 are implemented.
+
+| Question | File |
+|---|---|
+| What comes next? | [Implementation.md](Implementation.md) |
+| What changed? | [CHANGELOG.md](CHANGELOG.md) |
+| What does each feature do? | [specs/README.md](specs/README.md) |
+| Which rules apply? | [CLAUDE.md](CLAUDE.md), [VersionControl.md](VersionControl.md) and the [constitution](.specify/memory/constitution.md) |

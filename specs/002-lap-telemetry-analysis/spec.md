@@ -4,7 +4,7 @@
 
 **Created**: 2026-10-24
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Make the analysis with graphs and with other data, like the velocity, steering and acceleration." Clarified with the owner: acceleration means **both** the throttle pedal and g-forces; all four views are wanted (lap comparison traces, time gained or lost, a track map, lap times across a session); and any two laps should be comparable, across sessions.
 

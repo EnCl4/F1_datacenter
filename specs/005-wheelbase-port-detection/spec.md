@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-22
 
-**Status**: Approved (owner, 2026-12-22)
+**Status**: Implemented
 
 **Input**: Vault proposal `wheelbase-port-detection`, plus the owner's answers of 2026-12-22:
 the PC connects to the STM32 Wheelbase and no longer to an ESP32; the launcher says when a

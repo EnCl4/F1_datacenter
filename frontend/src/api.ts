@@ -46,6 +46,8 @@ export interface SessionDetail extends SessionRow {
   total_laps: number;
   assists: Record<string, number>;
   conditions: { weather_name: string; air_temp_c: number; track_temp_c: number };
+  /** More than 1 when the recorder was restarted during the session. */
+  recording_parts: number;
 }
 
 export interface LapRow {

@@ -8,6 +8,14 @@ The [constitution](.specify/memory/constitution.md) is authoritative; read it be
 - Laps are compared on a lap-distance grid, never on time, and are never shown side by side without their comparability context.
 - Claims about game behaviour need a measurement from a real capture, not an assumption.
 
+## Where things are
+| Question | File |
+|---|---|
+| What comes next, pending checks, deferred ideas | `Implementation.md` (the only list; don't start another) |
+| What each feature does and its status | `specs/README.md` |
+| What changed in each version | `CHANGELOG.md` |
+| Git exceptions of this repo | `VersionControl.md` |
+
 ## Commands
 - Install: `pip install -e ".[dev]"` (Python 3.13+)
 - Test: `pytest`; add `--raw <path-to-capture>.f1raw` for the full-capture end-to-end tests
@@ -18,7 +26,8 @@ The [constitution](.specify/memory/constitution.md) is authoritative; read it be
 - How to work with me: read `C:\Projects\SysDev\Standards\Interaction.md` (shared by all projects). This repo's spec-kit flow replaces its `/Specs` folder.
 - Features go through spec-kit (`/speckit-specify` → plan → tasks → implement), in `specs/00N-name/` on a branch of the same name.
 - In `tasks.md`, tag each task with the model that should do it: Haiku (mechanical work against a verified spec), Sonnet (large well-specified code), Opus (algorithmic core, checking against real captures).
-- Git: follow `C:\Projects\SysDev\Standards\Version Control.md` (shared by all projects). Commit only after I approve that step, with my configured git identity and no attribution lines (`Co-Authored-By`, "Generated with"). Exception here: branches are spec-kit's `00N-name` off `main`, with no `dev`.
+- Git: follow `C:\Projects\SysDev\Standards\Version Control.md` (shared by all projects). Commit only after I approve that step, with my configured git identity and no attribution lines (`Co-Authored-By`, "Generated with"). Exceptions are in `VersionControl.md`.
+- One feature branch at a time. When a feature is finished, update `CHANGELOG.md`, `specs/README.md` and `Implementation.md` in the same commit, then say "Ready to merge" and, once merged and pushed, "Ready to delete".
 - Reply in the language I write in (English or Portuguese).
 
 ## Study requests (knowledge this project needs)
