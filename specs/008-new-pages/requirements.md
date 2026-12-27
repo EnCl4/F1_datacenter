@@ -224,7 +224,7 @@ The new pages start with the answer (what happened, where the time went, what to
 ## 7. Risks and open points
 | # | Point | Impact | Action |
 |---|---|---|---|
-| 1 | The Race page isn't in the prototype yet | Its look is unknown | Enzo sees it in the prototype before `design.md` is approved |
+| 1 | The Race page wasn't in the prototype when this was approved | Its look was unknown | Done: Enzo saw it on 2026-12-27 and kept the rival it starts with |
 | 2 | Decisions 13 and 14 change the constitution | They can't be built before the rules allow them | Constitution amendment, approved by Enzo together with `design.md` |
 | 3 | The name of car type 8 isn't confirmed. All 20 cars have team number 41, which the public tables don't list. It may be the car of the F1 World mode | The app would show a number | Enzo records one short F1 World drive; if it is type 8, the name is confirmed |
 | 4 | Zone results need every lap of a drive. Reading one lap takes about 0.08 s today, so 57 laps would take about 5 s | Q1 fails | Design must prepare these results when a drive is processed |

@@ -54,7 +54,7 @@ Decided on 27 December 2026, after seeing `prototype.html`:
 
 - Bahrain time trial, 19 December 2026: the three best sectors all belong to lap 19, so joining sectors gains nothing. Joining the best zones of the laps that count gives 1:29.714 against 1:29.982.
 - That figure is an estimate: a fast exit from one zone can cost time in the next, so the joined lap may not be drivable.
-- Bahrain (3 sessions) and Interlagos (8): every setup value is the same in all sessions, except fuel load. Over all circuits there are 4 different setups in 24 drives, so comparing setups is more useful than a history per circuit.
+- Bahrain (3 sessions) and Interlagos (8): every setup value is the same in all sessions, except fuel load. Corrected in the design: in the Bahrain time trial of 19 December the front wing went from 25 to 24 at lap 18. Over all circuits there are 4 different setups in 24 drives, so comparing setups is more useful than a history per circuit.
 - Ingest decodes the setup but does not store it. Setup history needs it stored.
 - The traces have one sample every metre; the prototype uses one every 8 m, except for the braking points, which are read at 1 m.
 - Bahrain race, 17 December 2026: the recording has everything the Live page shows, for all 20 cars.

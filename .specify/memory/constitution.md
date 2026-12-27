@@ -1,5 +1,19 @@
 <!--
 SYNC IMPACT REPORT
+Version change: 1.2.0 -> 1.3.0 (MINOR: materially expanded guidance; no principle removed)
+Date: 2026-12-27
+Trigger: feature 008 (new pages): the library holds laps of three car types, and the car
+setup is shown before race analysis is built.
+Modified principles:
+  - VI. Never Present Incomparable Laps Side by Side (NON-NEGOTIABLE): the car type joins
+    the comparability context. Owner approval, required for NON-NEGOTIABLE principles:
+    given 2026-12-27, on the exact text in specs/008-new-pages/design.md section 8.
+Modified sections:
+  - Development Workflow: the car setup comes second, race and strategy analysis third.
+Added / removed sections: none
+Deferred TODOs: none
+
+Previous report (1.2.0, 2026-12-10):
 Version change: 1.1.0 -> 1.2.0 (MINOR: materially expanded guidance; no principle removed)
 Date: 2026-12-10
 Trigger: feature 004 (live wheel feed): the recorder forwards packets to the live service.
@@ -113,15 +127,17 @@ everywhere braking and cornering occur.
 ### VI. Never Present Incomparable Laps Side by Side (NON-NEGOTIABLE)
 
 Any lap time displayed alongside another MUST carry its comparability context: session type,
-assist settings, tyre compound and age, fuel load, weather, track temperature, and AI
-difficulty. "Clean lap" MUST be defined once, MUST branch on session type, and MUST be
+car type, assist settings, tyre compound and age, fuel load, weather, track temperature, and
+AI difficulty. "Clean lap" MUST be defined once, MUST branch on session type, and MUST be
 applied uniformly by every statistic in the system.
 
 Rationale: assists alone change lap time fundamentally, so an unlabelled improvement may be
 a settings change rather than driver progress. Measured 2026-09-04: a Race session recorded
 zero invalidated laps across all 22 cars while the player accumulated two corner-cutting
 warnings — race sessions penalise rather than invalidate, so a single validity rule across
-session types would be silently wrong.
+session types would be silently wrong. Measured 2026-12-27: the library holds laps of three
+car types. At Interlagos, the best race laps are 71.4 s with the 2023 F1 cars and 73.6 s with
+car type 8, so without the car type a change of car would look like progress.
 
 ### VII. Ingest Is Idempotent, Re-Runnable, and Isolated
 
@@ -161,8 +177,10 @@ file handles on actively-written captures and will upload every byte.
 
 ## Development Workflow
 
-- Feature order is fixed: session library and progression tracking first, race and strategy
-  analysis second, setup notebook third. Each builds additively on the same derived store.
+- Feature order is fixed: session library and progression tracking first, the car setup
+  second, race and strategy analysis third. Each builds additively on the same derived store.
+- Showing what a race recording holds (positions, gaps, events) belongs to the session
+  library. Predicting tyre life or strategy belongs to the Strategists project.
 - Every change touching a parser MUST run the capture-fixture regression suite before merge.
 - Storage and throughput budgets are tracked explicitly and reviewed when the capture
   scope changes.
@@ -185,4 +203,4 @@ Compliance is verified during `/speckit-analyze` before `/speckit-implement`. An
 task that violates a principle MUST either be revised or accompanied by a documented,
 approved exception recorded in the relevant plan file.
 
-**Version**: 1.2.0 | **Ratified**: 2026-09-04 | **Last Amended**: 2026-12-10
+**Version**: 1.3.0 | **Ratified**: 2026-09-04 | **Last Amended**: 2026-12-27

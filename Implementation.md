@@ -4,7 +4,7 @@ The only place in this repo that says what comes next. Finished work is in [`CHA
 
 ## Next version (v0.2)
 
-1. **008 New pages**: requirements approved on 2026-12-27; the design comes next. It includes *Progression across sessions* (#2) and needs an amendment of the constitution.
+1. **008 New pages**: all documents approved on 2026-12-27, being built. It includes *Progression across sessions* (#2) and the car setup of each drive (part of #4).
 2. **Live page**: its own spec, right after 008.
 
 ## Pending checks (v0.1)
