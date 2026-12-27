@@ -199,7 +199,7 @@ pytest --raw C:/F1Data/raw/<capture>.f1raw   # also the full-capture end-to-end 
 cd frontend && npm install && npm run build
 ```
 
-Tests run against `tests/fixtures/calibration_slice.f1raw` — a 3.4 MB slice of a real
+Tests run against `tests/fixtures/calibration_slice.f1raw` — a 9.5 MB slice of a real
 five-lap race at Interlagos, subsampled to preserve every lap transition and the pit stop.
 No parser is accepted on the strength of a specification alone; they are all checked
 against those bytes.

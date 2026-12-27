@@ -23,9 +23,9 @@ The [constitution](.specify/memory/constitution.md) is authoritative; read it be
 - Frontend (in `frontend/`): `npm run dev`, `npm run build`
 
 ## Workflow
-- How to work with me: read `C:\Projects\SysDev\Standards\Interaction.md` (shared by all projects). This repo's spec-kit flow replaces its `/Specs` folder.
-- Features go through spec-kit (`/speckit-specify` → plan → tasks → implement), in `specs/00N-name/` on a branch of the same name.
-- In `tasks.md`, tag each task with the model that should do it: Haiku (mechanical work against a verified spec), Sonnet (large well-specified code), Opus (algorithmic core, checking against real captures).
+- How to work with me: read `C:\Projects\SysDev\Standards\Interaction.md` (shared by all projects).
+- Approved spec before code: `requirements.md`, then `design.md`, then the `verification.md` plan with `tasks.md`, with my approval at each gate. Format: `C:\Projects\SysDev\Standards\Spec Template.md`. Folder `specs/00N-name/`, on a branch of the same name created from `dev`. Specs 001–006 were made with spec-kit and stay as they are.
+- Run each task with the model and reasoning effort listed in `tasks.md`. Work that is checked against real captures or decides lap comparison is Opus.
 - Git: follow `C:\Projects\SysDev\Standards\Version Control.md` (shared by all projects). Commit only after I approve that step, with my configured git identity and no attribution lines (`Co-Authored-By`, "Generated with"). Exceptions are in `VersionControl.md`.
 - One feature branch at a time. When a feature is finished, update `CHANGELOG.md`, `specs/README.md` and `Implementation.md` in the same commit, then say "Ready to merge" and, once merged and pushed, "Ready to delete".
 - Reply in the language I write in (English or Portuguese).

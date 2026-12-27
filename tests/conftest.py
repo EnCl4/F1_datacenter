@@ -2,7 +2,7 @@
 
 Two tiers, per research R11:
 
-* ``calibration_slice.f1raw`` -- committed, ~3.4 MB, real bytes from a real race. Runs on
+* ``calibration_slice.f1raw`` -- committed, ~9.5 MB, real bytes from a real race. Runs on
   every change and is what constitution principle IV requires.
 * The full 229 MB capture -- local only, referenced by ``--raw``. Tests needing it are
   marked ``needs_full_capture`` and skip cleanly when it is absent.

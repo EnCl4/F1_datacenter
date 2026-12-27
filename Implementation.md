@@ -10,11 +10,8 @@ The only place in this repo that says what comes next. Finished work is in [`CHA
 
 | Check | Needs | From |
 |---|---|---|
-| Unplug and replug the Wheelbase while `f1dc live` runs: frames resume within 2 s | Wheelbase | 004 T016, SC-005 |
 | Quickstart scenarios 1–4, then all 9 | the game running | 001 T043, T087 |
 | Frame loss below 0.1 % (the vault map lists 0.205 % as the baseline) | a new recording | 001 SC-002 |
-
-The other half of 004 T016, a replay to the real Wheel, passed in the F1 Steering Wheel project on 2026-12-22 (`Specs/telemetry-relay-v1/verification.md`, R1.1).
 
 ## Moved to other projects
 

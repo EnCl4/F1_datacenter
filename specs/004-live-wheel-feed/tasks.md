@@ -41,7 +41,7 @@ description: "Task list for feature 004 — Live Wheel Feed"
 ## Phase 6: Verification
 
 - [x] T015 {opus} Latency (SC-001) and rate (SC-002) measured; recorder loss unchanged (SC-003)
-- [ ] T016 {opus} Replay to the real wheel port only with the owner's go-ahead; reconnect check (SC-005)
+- [x] T016 {opus} Replay to the real wheel port only with the owner's go-ahead; reconnect check (SC-005)
 - [x] T017 {sonnet · S1} README: wheel setup and the firmware workflow
 
 ## Phase 7: Owner feedback (2026-12-11)
@@ -52,8 +52,11 @@ description: "Task list for feature 004 — Live Wheel Feed"
 
 ## Status (2026-12-10)
 
-All tasks done except **T016** (replay to the real wheel on COM5), which waits for the
-owner's go-ahead and for firmware. 438 tests pass. Measured:
+All tasks done. **T016** was closed on 2026-12-27: the replay to the real Wheel passed on
+2026-12-22 (F1 Steering Wheel, `Specs/telemetry-relay-v1/verification.md`, R1.1), and the
+owner unplugged and replugged the Wheelbase during the live feed on 2026-12-26 and it kept
+working. The time to resume (SC-005, 2 s) was not measured. 438 tests passed on 2026-12-10.
+Measured:
 
 - SC-001: p95 0.11 ms per packet, worst 19.5 ms (once, at a lap change). The library
   lookup for the past-best reference (0.2-1.3 s) runs on a background thread live.
