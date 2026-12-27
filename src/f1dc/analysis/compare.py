@@ -255,14 +255,18 @@ def laps_at_track(paths: Paths, track_id: int) -> list[dict[str, Any]]:
     """Every lap at a circuit across all sessions, for the lap pickers (FR-007)."""
     if not catalog.has_data(paths):
         return []
-    with catalog.connect(paths) as con:
-        rows = con.execute(
-            f"SELECT s.session_uid, s.started_at, s.session_type_name, l.lap_number, "
-            f"l.lap_time_ms, l.counts, l.exclusion_reason "
-            f"FROM {catalog.SESSION_VIEW} s JOIN {catalog.LAP_VIEW} l USING (session_uid) "
-            f"WHERE s.track_id = ? ORDER BY s.started_at DESC, l.lap_number",
-            [track_id],
-        ).fetchall()
+
+    def read() -> list[tuple]:
+        with catalog.connect(paths) as con:
+            return con.execute(
+                f"SELECT s.session_uid, s.started_at, s.session_type_name, l.lap_number, "
+                f"l.lap_time_ms, l.counts, l.exclusion_reason "
+                f"FROM {catalog.SESSION_VIEW} s JOIN {catalog.LAP_VIEW} l USING (session_uid) "
+                f"WHERE s.track_id = ? ORDER BY s.started_at DESC, l.lap_number",
+                [track_id],
+            ).fetchall()
+
+    rows = catalog.read_retrying(read)
     traced = _laps_with_traces(paths)
     keys = ("session_uid", "started_at", "session_type_name", "lap_number",
             "lap_time_ms", "counts", "exclusion_reason")
@@ -275,12 +279,18 @@ def laps_at_track(paths: Paths, track_id: int) -> list[dict[str, Any]]:
 
 
 def _laps_with_traces(paths: Paths) -> set[tuple[str, int]]:
-    glob = layout.session_glob(paths, layout.TRACES_FILE)
-    try:
+    def read() -> list[tuple]:
+        files = catalog.session_files(paths, layout.TRACES_FILE)
+        if not files:
+            return []  # no session has traces yet
         with duckdb.connect(":memory:") as con:
-            rows = con.execute(
-                f"SELECT DISTINCT session_uid, lap_number FROM read_parquet('{glob}')"
+            return con.execute(
+                f"SELECT DISTINCT session_uid, lap_number "
+                f"FROM read_parquet({catalog.sql_files(files)})"
             ).fetchall()
+
+    try:
+        rows = catalog.read_retrying(read)
     except duckdb.Error:
-        return set()  # no session has traces yet
+        return set()  # a traces file can't be read; the laps are still listed
     return {(uid, int(n)) for uid, n in rows}

@@ -1,10 +1,13 @@
-"""T057 -- the read side: DuckDB views over the Parquet files.
+"""T057 -- the read side of the derived Parquet files.
 
-The plan called for a persistent ``catalog.duckdb``. Implementation simplified it to an
-**in-memory** connection whose views point at the Parquet glob, created per query. That
-is strictly better for the property the plan actually wanted: with no database file there
-is no single-writer lock to contend with at all, and the derived store stays fully
-described by the Parquet files on disk.
+One session is read from its own files with pyarrow. Questions that cover several sessions
+use DuckDB, over an **in-memory** connection created per query, whose views list the file of
+each session. With no database file there is no single-writer lock to contend with, and the
+derived store stays fully described by the Parquet files on disk.
+
+A session can be replaced while it is read. The folders are always asked for with
+``layout.readable_session_dirs``, and a read whose files disappeared is repeated by
+``read_retrying`` (feature 007).
 
 Starred recordings are the one piece of mutable user state. They live in a small JSON
 file that ingest never writes, so starring a session cannot make ingest non-idempotent.
@@ -13,11 +16,14 @@ file that ingest never writes, so starring a session cannot make ingest non-idem
 from __future__ import annotations
 
 import json
-import math
+import os
+import time
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
 import duckdb
+import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 
@@ -29,28 +35,115 @@ LAP_VIEW = "laps"
 STINT_VIEW = "stints"
 
 
+#: What a read meets while its session is replaced. Windows can also answer that the file is
+#: in use (PermissionError); DuckDB raises IOException for all of them.
+REPLACED = (FileNotFoundError, PermissionError, duckdb.IOException)
+RETRIES = 20
+RETRY_AFTER_SECONDS = 0.02
+
+
 def has_data(paths: Paths) -> bool:
-    return any(layout.iter_session_dirs(paths))
+    return bool(layout.readable_session_dirs(paths))
+
+
+# ---------------------------------------------------------------------------- files
+
+
+def read_retrying[T](read: Callable[[], T]) -> T:
+    """Repeat ``read`` when a file disappeared or is in use, because its session was being replaced.
+
+    ``read`` must ask for the folders again each time: the same paths would fail again.
+    """
+    for _ in range(RETRIES):
+        try:
+            return read()
+        except REPLACED:
+            time.sleep(RETRY_AFTER_SECONDS)
+    return read()
+
+
+def file_in(paths: Paths, session_uid: str, folder: Path, filename: str) -> Path | None:
+    """A file of a session, or None if the session doesn't have it.
+
+    Raises:
+        FileNotFoundError: the folder is gone, or is an old version being deleted, so a
+            missing file says nothing about the session.
+    """
+    file = folder / filename
+    if file.exists() or filename in os.listdir(folder):
+        return file
+    replaced = folder == layout.old_session_dir(paths, session_uid)
+    if replaced and layout.session_dir(paths, session_uid).exists():
+        raise FileNotFoundError(f"{folder} is being deleted")
+    return None
+
+
+def session_file(paths: Paths, session_uid: str, filename: str) -> Path | None:
+    """A file of one session. Call it inside ``read_retrying``, with the reading."""
+    folder = layout.readable_session_dir(paths, session_uid)
+    return folder and file_in(paths, session_uid, folder, filename)
+
+
+def session_files(paths: Paths, filename: str) -> list[Path]:
+    """That file of every session that has it. Call it inside ``read_retrying``."""
+    return _files_in(paths, layout.readable_session_dirs(paths), filename)
+
+
+def _files_in(paths: Paths, folders: dict[str, Path], filename: str) -> list[Path]:
+    found = (file_in(paths, uid, folder, filename) for uid, folder in folders.items())
+    return [file for file in found if file is not None]
+
+
+def sql_files(files: Iterable[Path]) -> str:
+    """The files as a DuckDB list, for ``read_parquet``. A view can't have parameters."""
+    return "[" + ", ".join("'" + f.as_posix().replace("'", "''") + "'" for f in files) + "]"
+
+
+def _read_table(file: Path, **options: Any) -> pa.Table:
+    return pq.read_table(file, partitioning=None, **options)
+
+
+def _session_rows(
+    paths: Paths, session_uid: str, filename: str, order: str
+) -> list[dict[str, Any]]:
+    """The rows of one session's file, or none if there is no such session or file."""
+
+    def read() -> list[dict[str, Any]]:
+        file = session_file(paths, session_uid, filename)
+        return _read_table(file).sort_by(order).to_pylist() if file else []
+
+    return read_retrying(read)
 
 
 def connect(paths: Paths) -> duckdb.DuckDBPyConnection:
-    """In-memory connection with views over the derived Parquet files."""
+    """In-memory connection with views over the derived Parquet files.
+
+    Raises:
+        duckdb.IOException: a session was replaced meanwhile, or no session has one of the
+            files. A query can raise it too, so do both inside ``read_retrying``.
+    """
     con = duckdb.connect(":memory:")
-    if not has_data(paths):
-        return con
-    con.execute(
-        f"CREATE VIEW {SESSION_VIEW} AS "
-        f"SELECT * FROM read_parquet('{layout.session_glob(paths, layout.SESSION_FILE)}')"
-    )
-    con.execute(
-        f"CREATE VIEW {LAP_VIEW} AS "
-        f"SELECT * FROM read_parquet('{layout.session_glob(paths, layout.LAPS_FILE)}')"
-    )
-    con.execute(
-        f"CREATE VIEW {STINT_VIEW} AS "
-        f"SELECT * FROM read_parquet('{layout.session_glob(paths, layout.STINTS_FILE)}', "
-        f"union_by_name=true)"
-    )
+    try:
+        folders = layout.readable_session_dirs(paths)
+        if folders:
+            for view, filename, options in (
+                (SESSION_VIEW, layout.SESSION_FILE, ""),
+                (LAP_VIEW, layout.LAPS_FILE, ""),
+                (STINT_VIEW, layout.STINTS_FILE, ", union_by_name=true"),
+            ):
+                files = _files_in(paths, folders, filename)
+                if not files:
+                    raise duckdb.IOException(f"no session has a {filename}")
+                con.execute(
+                    f"CREATE VIEW {view} AS "
+                    f"SELECT * FROM read_parquet({sql_files(files)}{options})"
+                )
+    except (FileNotFoundError, PermissionError) as exc:
+        con.close()
+        raise duckdb.IOException(str(exc)) from exc
+    except BaseException:
+        con.close()
+        raise
     return con
 
 
@@ -123,17 +216,20 @@ def list_sessions(
 
     clause = f"WHERE {' AND '.join(where)}" if where else ""
 
-    with connect(paths) as con:
-        total = con.execute(
-            f"SELECT count(*) FROM {SESSION_VIEW} {clause}", params
-        ).fetchone()[0]
-        items = _rows(
-            con,
-            f"SELECT * FROM {SESSION_VIEW} {clause} "
-            f"ORDER BY started_at DESC LIMIT ? OFFSET ?",
-            [*params, limit, offset],
-        )
+    def read() -> tuple[int, list[dict[str, Any]]]:
+        with connect(paths) as con:
+            total = con.execute(
+                f"SELECT count(*) FROM {SESSION_VIEW} {clause}", params
+            ).fetchone()[0]
+            items = _rows(
+                con,
+                f"SELECT * FROM {SESSION_VIEW} {clause} "
+                f"ORDER BY started_at DESC LIMIT ? OFFSET ?",
+                [*params, limit, offset],
+            )
+        return total, items
 
+    total, items = read_retrying(read)
     starred = get_starred(paths)
     for item in items:
         item["starred"] = item["session_uid"] in starred
@@ -141,18 +237,20 @@ def list_sessions(
 
 
 def get_session(paths: Paths, session_uid: str) -> dict[str, Any] | None:
-    if not has_data(paths):
-        return None
-    with connect(paths) as con:
-        rows = _rows(
-            con, f"SELECT * FROM {SESSION_VIEW} WHERE session_uid = ?", [session_uid]
-        )
+    def read() -> tuple[list[dict[str, Any]], set[str]]:
+        folder = layout.readable_session_dir(paths, session_uid)
+        file = folder and file_in(paths, session_uid, folder, layout.SESSION_FILE)
+        if not file:
+            return [], set()
+        return _read_table(file).to_pylist(), _recording_ids(paths, session_uid, folder)
+
+    rows, recording_ids = read_retrying(read)
     if not rows:
         return None
     session = rows[0]
     session["starred"] = session_uid in get_starred(paths)
     # More than one when the recorder was restarted during the session (feature 006).
-    session["recording_parts"] = max(1, len(_recording_ids(find_path(paths, session_uid))))
+    session["recording_parts"] = max(1, len(recording_ids))
     return session
 
 
@@ -163,87 +261,87 @@ def get_laps(paths: Paths, session_uid: str) -> list[dict[str, Any]]:
     a pre-filtered list -- is what keeps the validity rule in exactly one place
     (constitution principle VI).
     """
-    if not has_data(paths):
-        return []
-    with connect(paths) as con:
-        return _rows(
-            con,
-            f"SELECT * FROM {LAP_VIEW} WHERE session_uid = ? ORDER BY lap_number",
-            [session_uid],
-        )
+    return _session_rows(paths, session_uid, layout.LAPS_FILE, "lap_number")
 
 
 def get_stints(paths: Paths, session_uid: str) -> list[dict[str, Any]]:
-    if not has_data(paths):
-        return []
-    with connect(paths) as con:
-        try:
-            return _rows(
-                con,
-                f"SELECT * FROM {STINT_VIEW} WHERE session_uid = ? ORDER BY stint_index",
-                [session_uid],
-            )
-        except duckdb.Error:
-            return []
+    return _session_rows(paths, session_uid, layout.STINTS_FILE, "stint_index")
 
 
 def list_tracks(paths: Paths) -> list[dict[str, Any]]:
     if not has_data(paths):
         return []
-    with connect(paths) as con:
-        return _rows(
-            con,
-            f"SELECT track_id, any_value(track_name) AS track_name, "
-            f"count(*) AS session_count FROM {SESSION_VIEW} "
-            f"GROUP BY track_id ORDER BY track_name",
-        )
+
+    def read() -> list[dict[str, Any]]:
+        with connect(paths) as con:
+            return _rows(
+                con,
+                f"SELECT track_id, any_value(track_name) AS track_name, "
+                f"count(*) AS session_count FROM {SESSION_VIEW} "
+                f"GROUP BY track_id ORDER BY track_name",
+            )
+
+    return read_retrying(read)
 
 
 def session_count(paths: Paths) -> int:
     if not has_data(paths):
         return 0
-    with connect(paths) as con:
-        return con.execute(f"SELECT count(*) FROM {SESSION_VIEW}").fetchone()[0]
+
+    def read() -> int:
+        with connect(paths) as con:
+            return con.execute(f"SELECT count(*) FROM {SESSION_VIEW}").fetchone()[0]
+
+    return read_retrying(read)
 
 
 def stored_ingest_versions(paths: Paths) -> dict[str, str]:
     """Session uid -> the ingest version that produced it, for ingest to skip current ones."""
-    versions: dict[str, str] = {}
-    for directory in layout.iter_session_dirs(paths):
-        parquet = directory / layout.SESSION_FILE
-        if not parquet.exists():
-            continue
-        try:
-            with duckdb.connect(":memory:") as con:
-                row = con.execute(
-                    f"SELECT ingest_version FROM read_parquet('{parquet.as_posix()}') LIMIT 1"
-                ).fetchone()
-            if row:
-                versions[directory.name] = row[0]
-        except duckdb.Error:
-            continue
-    return versions
+
+    def read() -> dict[str, str]:
+        found = {
+            uid: _column(paths, uid, folder, layout.SESSION_FILE, "ingest_version")
+            for uid, folder in layout.readable_session_dirs(paths).items()
+        }
+        return {uid: values[0] for uid, values in found.items() if values}
+
+    return read_retrying(read)
 
 
 def stored_recording_ids(paths: Paths) -> dict[str, set[str]]:
     """Session uid -> the recordings its library entry was built from."""
-    return {
-        directory.name: ids
-        for directory in layout.iter_session_dirs(paths)
-        if (ids := _recording_ids(directory))
-    }
+
+    def read() -> dict[str, set[str]]:
+        return {
+            uid: ids
+            for uid, folder in layout.readable_session_dirs(paths).items()
+            if (ids := _recording_ids(paths, uid, folder))
+        }
+
+    return read_retrying(read)
 
 
-def _recording_ids(directory: Path) -> set[str]:
+def _recording_ids(paths: Paths, session_uid: str, folder: Path) -> set[str]:
+    return set(_column(paths, session_uid, folder, layout.RECORDINGS_FILE, "recording_id"))
+
+
+def _column(paths: Paths, session_uid: str, folder: Path, filename: str, name: str) -> list:
+    """One column of a session's file, or an empty list if it can't be read."""
+    file = file_in(paths, session_uid, folder, filename)
+    if file is None:
+        return []
     try:
-        table = pq.read_table(directory / layout.RECORDINGS_FILE, columns=["recording_id"])
-    except (OSError, pa.ArrowException):
-        return set()
-    return set(table.column("recording_id").to_pylist())
+        return _read_table(file, columns=[name]).column(name).to_pylist()
+    except (FileNotFoundError, PermissionError):
+        raise  # replaced meanwhile: the caller reads again
+    except (OSError, KeyError, pa.ArrowException):
+        return []
 
 
 def find_path(paths: Paths, session_uid: str) -> Path:
-    return layout.session_dir(paths, session_uid)
+    """The folder to read a session from, or where it would be if it doesn't exist."""
+    folder = layout.readable_session_dir(paths, session_uid)
+    return folder or layout.session_dir(paths, session_uid)
 
 
 # ---------------------------------------------------------------------------- traces
@@ -256,27 +354,32 @@ def get_trace(paths: Paths, session_uid: str, lap_number: int) -> dict[str, list
 
     Reads only this session's traces file. Float NaNs (a recording gap) come back as None.
     """
-    parquet = layout.traces_parquet(paths, session_uid)
-    if not parquet.exists():
-        return None
-    source = parquet.as_posix().replace("'", "''")
-    with duckdb.connect(":memory:") as con:
-        cursor = con.execute(
-            f"SELECT * FROM read_parquet('{source}') WHERE lap_number = ? ORDER BY distance_m",
-            [lap_number],
-        )
-        columns = [d[0] for d in cursor.description]
-        rows = cursor.fetchall()
-    if not rows:
-        return None
 
-    keep = [c for c in columns if c not in _TRACE_KEY_COLUMNS]
-    trace: dict[str, list] = {name: [] for name in keep}
-    for row in rows:
-        record = dict(zip(columns, row, strict=True))
-        for name in keep:
-            value = record[name]
-            if isinstance(value, float) and math.isnan(value):
-                value = None
-            trace[name].append(value)
-    return trace
+    def read() -> pa.Table | None:
+        file = session_file(paths, session_uid, layout.TRACES_FILE)
+        if file is None:
+            return None
+        return _read_table(file, filters=[("lap_number", "==", lap_number)])
+
+    table = read_retrying(read)
+    if table is None or not table.num_rows:
+        return None
+    table = table.sort_by("distance_m")
+    return {
+        name: column_to_list(table.column(name))
+        for name in table.column_names
+        if name not in _TRACE_KEY_COLUMNS
+    }
+
+
+def column_to_list(column: pa.ChunkedArray) -> list:
+    """The values, with NaN as None. Through numpy where possible, which is much faster."""
+    whole, decimal = pa.types.is_integer(column.type), pa.types.is_floating(column.type)
+    if column.null_count or not (whole or decimal):
+        return [None if value != value else value for value in column.to_pylist()]
+    array = column.to_numpy(zero_copy_only=False)
+    values = array.tolist()
+    if decimal:
+        for index in np.flatnonzero(np.isnan(array)):
+            values[index] = None
+    return values
