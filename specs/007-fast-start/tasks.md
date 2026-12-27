@@ -89,7 +89,7 @@ Tasks that don't share files run at the same time (Enzo, 2026-12-27). Each works
 **Gate:** Enzo approves the commit
 
 ## Last step: verification
-### [~] T8. Run every check left in `verification.md` and fill in results and evidence
+### [x] T8. Run every check left in `verification.md` and fill in results and evidence
 - Enzo does two: open the library once after restarting the PC, and close it while recordings are processed
 - Then update `CHANGELOG.md`, `specs/README.md`, `Implementation.md`, `README.md` (opening twice, leaving it open) and the vault notes
 

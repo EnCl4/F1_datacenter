@@ -1,6 +1,6 @@
 # Fast Start: Verification
 
-> Status: plan approved 2026-12-27 · two checks by Enzo left
+> Status: passed 2026-12-27
 > Requirements: `requirements.md` · Design: `design.md` · Tasks: `tasks.md`
 
 ## 1. Setup
@@ -35,7 +35,7 @@ The results are of the code of commit `5467b86`, on copies of the real library.
 |---|---|---|---|---|---|---|
 | R1.1 | T | `check_fast_start.py start` | List ready, median of 6 ≤ 2.3 s | ✅ | 1.74 s (6 starts: 1.72 to 1.80 s) | 2026-12-27 |
 | R1.1 | T | `check_fast_start.py start --new` | List ready, median of 6 ≤ 2.3 s | ✅ | 1.89, 1.89 and 1.82 s in 3 runs of 6. Single starts: 1.73 to 2.32 s | 2026-12-27 |
-| R1.1 | D | Enzo opens the library once after restarting the PC | Time recorded. No limit | ⬜ | | |
+| R1.1 | D | Enzo opens the library once after restarting the PC | Time recorded. No limit | ✅ | Less than 5 s, timed by Enzo on the real library | 2026-12-27 |
 | R1.2 | T | `check_fast_start.py start` | Browser called ≤ 0.5 s in all 6; its first request answers 200 in all 6 | ✅ | Slowest 0.33 s; 0.45 s with new recordings. 24 of 24 requests answered 200 | 2026-12-27 |
 | R1.3 | T | Integration test: `open` twice with the same data folder | Second one calls the browser in ≤ 1 s, exit code 0, no error text | ✅ | `test_open.py`. On the full library: 0.48 to 0.49 s in 10 tries | 2026-12-27 |
 | R1.3 | T | Integration test: the port is used by another program | Clear message, exit code 1, browser not called | ✅ | `test_a_port_used_by_another_program` | 2026-12-27 |
@@ -55,7 +55,7 @@ The results are of the code of commit `5467b86`, on copies of the real library.
 | R4.4 | I | `git diff --stat dev -- src/f1dc/capture src/f1dc/launcher src/f1dc/live` | Empty | ✅ | Empty | 2026-12-27 |
 | Q1 | I | `git diff dev -- pyproject.toml frontend/package.json` | No new dependency | ✅ | Empty | 2026-12-27 |
 | Q2 | T | Integration test: the app is killed while processing | No process of the app is left after 2 s | ✅ | `test_no_process_is_left_after_the_app_is_killed_while_processing` | 2026-12-27 |
-| Q2 | D | Enzo closes the library window while recordings are processed | No `python.exe` of the library in Task Manager | ⬜ | | |
+| Q2 | D | Enzo closes the library window while recordings are processed | No `python.exe` of the library in Task Manager | ✅ | Confirmed by Enzo on the real library. Afterwards all 4 waiting drives were in it (51 sessions), with nothing left over | 2026-12-27 |
 | All | T | `pytest`, `pytest --raw <capture>`, `ruff check .`, `npm run build` | All pass | ✅ | 651 passed, none skipped (with a full recording). ruff, tsc and the build pass | 2026-12-27 |
 
 ## 3. Failures and accepted exceptions

@@ -1,6 +1,6 @@
 # Fast Start: Requirements
 
-> Status: approved 2026-12-27
+> Status: done 2026-12-27
 > Branch: `007-fast-start` · Design: `design.md` · Verification: `verification.md` · Tasks: `tasks.md`
 
 ## 1. Goal
