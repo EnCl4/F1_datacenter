@@ -1,6 +1,6 @@
 /** The temperature or pressure of one tyre around the circuit, on the chosen lap (R8.3). */
 import { useMemo } from "react";
-import { ask, useAnswer, type LapTrace, type Wheel, type ZonesResult } from "../../calls";
+import { ask, useAnswer, type LapTrace, type Wheel, type ZonesResult } from "../../api";
 import { Chart } from "../../draw/Chart";
 import { CircuitMap } from "../../draw/Map";
 import * as format from "../../format";

@@ -2,7 +2,7 @@
  * The setups of the library, named and grouped for the setup view (design 4.4).
  * No JSX: `npm test` loads this file.
  */
-import type { Drive, SetupRun } from "../../calls.ts";
+import type { Drive, SetupRun } from "../../api.ts";
 import * as format from "../../format.ts";
 import { list } from "./values.ts";
 

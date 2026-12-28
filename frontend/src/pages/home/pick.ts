@@ -1,5 +1,5 @@
 /** What Home picks out of the server's answers. No JSX: `npm test` loads this file. */
-import type { CircuitBest, Drive, Zone } from "../../calls.ts";
+import type { CircuitBest, Drive, Zone } from "../../api.ts";
 import { newestWithCountingLap, newestWithFullLap } from "../../drives.ts";
 import { EQUAL_BELOW_MS } from "../../format.ts";
 

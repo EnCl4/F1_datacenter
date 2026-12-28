@@ -3,7 +3,7 @@
  * unfinished lap is here too.
  */
 import { useState, type ReactNode } from "react";
-import { WHEEL_NAMES, type LapCarRow, type LapRow } from "../../calls";
+import { WHEEL_NAMES, type LapCarRow, type LapRow } from "../../api";
 import * as format from "../../format";
 import { Head } from "../../parts/Head";
 import { Toggles } from "../../parts/Toggles";

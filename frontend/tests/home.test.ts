@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { CircuitBest, Drive, Zone } from "../src/calls.ts";
+import type { CircuitBest, Drive, Zone } from "../src/api.ts";
 import { fastestBest, headlineDrive, zoneToWorkOn } from "../src/pages/home/pick.ts";
 
 const zone = (number: number, usual_loss_ms: number | null) => ({ number, usual_loss_ms }) as Zone;

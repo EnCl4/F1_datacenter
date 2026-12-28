@@ -1,6 +1,6 @@
 import { memo, useMemo } from "react";
 import type { Params, ParamChanges } from "../../address";
-import type { Drive, LapKey, LapTrace } from "../../calls";
+import type { Drive, LapKey, LapTrace } from "../../api";
 import { cursor } from "../../draw/cursor";
 import { Replay } from "../../draw/Replay";
 import * as format from "../../format";

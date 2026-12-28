@@ -3,7 +3,7 @@
  * choose another one (R2).
  */
 import { memo, useEffect, useMemo, useRef } from "react";
-import { ask, useAnswer, type Circuit, type Drive } from "../calls";
+import { ask, useAnswer, type Circuit, type Drive } from "../api";
 import * as drivesOf from "../drives";
 import * as format from "../format";
 import { commonScale } from "../draw/geometry";

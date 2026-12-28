@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Drive, LapRow, TrackLapRow, ZonesResult } from "../src/calls.ts";
+import type { Drive, LapRow, TrackLapRow, ZonesResult } from "../src/api.ts";
 import {
   byLoss, changeIn, closeUp, defaultLap, direction, hasValues, inPart, isPart, lapsByDrive, minus, nameOf,
   onlyValue, partOf, referenceOf, viewOf, zoneRows,

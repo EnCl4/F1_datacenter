@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { LapTrace, Zone } from "../calls";
+import type { LapTrace, Zone } from "../api";
 import { lapTime, metres, number } from "../format";
 import { cursor } from "./cursor";
 import { boxOf, fit, placeNumbers, type Offset } from "./geometry";

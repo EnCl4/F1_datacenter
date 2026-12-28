@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { replaceAddress } from "../address";
-import { ask, useAnswer, type LapKey, type LapRow } from "../calls";
+import { ask, useAnswer, type LapKey, type LapRow } from "../api";
 import * as format from "../format";
-import type { PageProps } from "../NewApp";
+import type { PageProps } from "../App";
 import { Head } from "../parts/Head";
 import { Switch } from "../parts/Toggles";
 import { defaultLap, nameOf, referenceOf, sameLap } from "./lap/choices";

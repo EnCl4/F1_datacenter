@@ -1,9 +1,9 @@
 import { Fragment, useState } from "react";
-import type { Circuit, Drive } from "../../calls";
+import type { Circuit, Drive } from "../../api";
 import { commonScale } from "../../draw/geometry";
 import { Outline } from "../../draw/Map";
 import * as format from "../../format";
-import type { PageProps } from "../../NewApp";
+import type { PageProps } from "../../App";
 import { fastestBest } from "./pick";
 import { Progress } from "./Progress";
 

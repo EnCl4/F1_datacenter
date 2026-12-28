@@ -76,7 +76,7 @@ Tasks that don't share files run at the same time, each in its own copy of the c
 **Gate:** Enzo approves the commit
 
 ## Step 2: the summary after a drive
-### [~] T5. Summary after a drive
+### [x] T5. Summary after a drive
 - **Do:** `open --after-drive`, opening the summary once, and starting the library when the recorder window closes
 - **Files:** `launcher/app.py`, `cli/main.py`, `api/processing.py`, `api/main.py` (`serve`); test `tests/integration/test_after_drive.py`
 - **Read:** design D8, D9, 5.1, 6
@@ -87,74 +87,74 @@ Tasks that don't share files run at the same time, each in its own copy of the c
 **Gate:** Enzo approves the commit. It is made together with step 5 or later, because the summary's address needs the new pages
 
 ## Step 3: the base of the pages
-### [~] T6. Shell
+### [x] T6. Shell
 - **Do:** navigation, address, colours and mode, formats, calls, recording status, processing line, choosing and deleting a drive, conditions
 - **Files:** `frontend/new.html`, `src/new.tsx`, `NewApp.tsx`, `address.ts`, `format.ts`, `drives.ts` (marks and lines worked out from the list), `calls.ts` (types and calls of design 4), `theme.css`, `theme.ts`, `parts/`; tests in `frontend/tests/`: `address.test.ts`, `format.test.ts`, `drives.test.ts`; `package.json` (`npm test`)
 - **Read:** design D10, D13 to D16, 3, 4, 5.2, 5.6, 5.7
 - **Done when:** `npm test` and `tsc` pass, and every kind of drive can be chosen and deleted on a copy of the library
 - **Req:** R1.1 to R1.3, R1.8, R2.1 to R2.7, R11.1 to R11.3, R12.1 to R12.6
 
-### [~] T7. Chart and map
+### [x] T7. Chart and map
 - **Do:** the pointer shared by all, the scales, the chart and the map, with selecting, fading and unrolling
 - **Files:** `src/draw/cursor.ts`, `scale.ts`, `geometry.ts`, `Chart.tsx`, `Map.tsx`; tests in `frontend/tests/`: `scale.test.ts`, `geometry.test.ts`
 - **Read:** design D11, D12, 5.3, 5.4, 5.7
 - **Done when:** the tests pass, and on a test page with a 5,400 m lap, moving the pointer keeps 50 pictures per second
 - **Req:** R1.4, R1.7, R5.3, R5.6, R5.9, R5.10, Q2, Q4
 
-### [~] T8. Check tool
+### [x] T8. Check tool
 - **Do:** the 5 commands of `verification.md` section 1
 - **Files:** `tools/check_pages.mjs`
 - **Read:** `verification.md`; design 4.6, 5.6
 - **Done when:** in round 2, `views` works on the shell, and finds a mistake put in on purpose for each kind of failure. After T14, `use` covers every action named in `verification.md`
 - **Req:** all rows with one of its commands
 
-### [ ] Review, all tests, commit message
+### [x] Review, all tests, commit message (820b03a, steps 3 and 4 together)
 **Gate:** Enzo approves the commit
 
 ## Step 4: the pages
 Each page follows `prototype.html`, with what design 5.6 adds.
 
-### [~] T9. Home and Month
+### [x] T9. Home and Month
 - **Files:** `src/pages/Home.tsx`, `Month.tsx`
 - **Read:** design 4.1, 4.3, 5.2, 5.6, 5.8
 - **Done when:** both show the values of the server for the whole copy of the library
 - **Req:** R3.1 to R3.5, R9.1 to R9.3
 
-### [~] T10. After the drive
+### [x] T10. After the drive
 - **Files:** `src/pages/AfterDrive.tsx`
 - **Read:** design 4.1, 5.6, 5.8, 6
 - **Done when:** a race, a time trial, a drive with fewer than 3 laps and one without a counting lap are right
 - **Req:** R4.1 to R4.5, R10.1
 
-### [~] T11. Lap
+### [x] T11. Lap
 - **Files:** `src/pages/Lap.tsx`, `src/pages/lap/`
 - **Read:** design D4, 4.1, 4.5, 4.6, 5.3 to 5.6, 5.8, 6
 - **Done when:** the whole lap and the zones work compared, alone, with a part selected, and against another drive
 - **Req:** R5.1 to R5.11, R6.2 to R6.5, R10.1, R11.1, R11.2
 
-### [~] T12. Replay
+### [x] T12. Replay
 - **Files:** `src/draw/Replay.tsx`
 - **Read:** design D12, 5.5
 - **Done when:** it keeps 50 pictures per second on a 5,800 m lap, compared and alone
 - **Req:** R7.1 to R7.4, Q3
 
-### [~] T13. Car
+### [x] T13. Car
 - **Files:** `src/pages/Car.tsx`, `src/pages/car/`, `src/parts/CarDrawing.tsx`
 - **Read:** design 4.4, 5.6, 5.8, 6
 - **Done when:** a race, a time trial with values that never change, and the drive with two setups are right
 - **Req:** R8.1 to R8.5, R8.7, R8.8, R10.1
 
-### [~] T14. Race
+### [x] T14. Race
 - **Files:** `src/pages/Race.tsx`
 - **Read:** design 4.2, 5.6, 6
 - **Done when:** a finished race, one recorded only in part, and a time trial are right
 - **Req:** R10.1
 
-### [ ] Review, all tests, commit message
+### [x] Review, all tests, commit message (820b03a, steps 3 and 4 together)
 **Gate:** Enzo sees the pages with his own drives, then approves the commit
 
 ## Step 5: the switch
-### [ ] T15. Switch to the new pages
+### [~] T15. Switch to the new pages
 - **Do:** make the new shell `App.tsx` and `calls.ts` the new `api.ts`; remove `new.html`, `new.tsx`, the old pages, `charts/`, `styles.css` and `uplot`; the title and icon; the new name in the recorder window and the desktop shortcuts' texts
 - **Done when:** nothing from the old pages is left, `npm run build` passes, and every row of R10.1 is reachable
 - **Req:** R1.1, R10.1
@@ -163,7 +163,7 @@ Each page follows `prototype.html`, with what design 5.6 adds.
 **Gate:** Enzo approves the commit, together with step 2
 
 ## Last step: verification
-### [ ] T16. Run every check left in `verification.md` and fill in results and evidence
+### [~] T16. Run every check left in `verification.md` and fill in results and evidence
 - Enzo does three: a real drive with the summary at the end, the direction of the Interlagos map, and the look of every page
 - Then update `CHANGELOG.md`, `specs/README.md`, `Implementation.md` (remove #2, change #4), `README.md`, `CLAUDE.md` if a rule changed, and the vault notes
 

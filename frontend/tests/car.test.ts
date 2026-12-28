@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { Drive, SetupRun } from "../src/calls.ts";
+import type { Drive, SetupRun } from "../src/api.ts";
 import * as setups from "../src/pages/car/setups.ts";
 import * as values from "../src/pages/car/values.ts";
 

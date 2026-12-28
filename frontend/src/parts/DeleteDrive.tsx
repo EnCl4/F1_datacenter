@@ -5,7 +5,7 @@
  * again; nothing here is trusted. Refusals are shown in the server's words.
  */
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { asApiError, deleteDrive, forgetAnswers, type ApiError, type Drive } from "../calls";
+import { asApiError, deleteDrive, forgetAnswers, type ApiError, type Drive } from "../api";
 import * as format from "../format";
 
 /** For the code `busy` (design 5.2). */

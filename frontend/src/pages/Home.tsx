@@ -1,8 +1,8 @@
-import { ask, useAnswer, type Circuit, type Drive, type ZonesResult } from "../calls";
+import { ask, useAnswer, type Circuit, type Drive, type ZonesResult } from "../api";
 import { commonScale } from "../draw/geometry";
 import { Outline } from "../draw/Map";
 import * as format from "../format";
-import type { PageProps } from "../NewApp";
+import type { PageProps } from "../App";
 import { Shown } from "../parts/Shown";
 import { headlineDrive, zoneToWorkOn } from "./home/pick";
 import { Wall } from "./home/Wall";

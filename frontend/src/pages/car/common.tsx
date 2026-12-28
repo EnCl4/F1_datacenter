@@ -1,5 +1,5 @@
 /** What the views of the Car page that follow laps share: the choice of a lap. */
-import type { LapCarRow, LapRow } from "../../calls";
+import type { LapCarRow, LapRow } from "../../api";
 import { LapChart } from "../../draw/LapChart";
 import * as format from "../../format";
 

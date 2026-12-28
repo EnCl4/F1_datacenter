@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { RaceCar, RaceResult } from "../src/calls.ts";
+import type { RaceCar, RaceResult } from "../src/api.ts";
 import * as words from "../src/pages/race/words.ts";
 
 /** A car and a race made for the test. */

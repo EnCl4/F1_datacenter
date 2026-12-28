@@ -4,7 +4,7 @@
  * Every function takes the list as the server sends it, newest first. No JSX here:
  * `npm test` loads this file.
  */
-import type { Drive } from "./calls.ts";
+import type { Drive } from "./api.ts";
 import { localDay, localMonth } from "./format.ts";
 
 /** A drive with at least one lap that has a lap time (glossary: full lap). */

@@ -1,4 +1,4 @@
-import type { Drive } from "../calls";
+import type { Drive } from "../api";
 import { percent } from "../format";
 
 /** What to know about a recording: started late, ended early, data lost, kept, parts. */

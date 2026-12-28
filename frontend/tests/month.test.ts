@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Drive } from "../src/calls.ts";
+import type { Drive } from "../src/api.ts";
 import { calendarCells, circuitsOfDay, dayKey, monthsAround } from "../src/pages/month/calendar.ts";
 
 test("a month starts on a Monday and ends a row of seven", () => {

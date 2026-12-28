@@ -1,4 +1,4 @@
-import type { RecorderState } from "../calls";
+import type { RecorderState } from "../api";
 
 /**
  * Says plainly when nothing is being recorded: the recorder is started by hand, and a
@@ -13,7 +13,7 @@ export function RecordingStatus({ status }: { status: RecorderState | null }) {
         <span className="dot" aria-hidden="true" />
         <span>
           <strong>Not recording.</strong> Sessions you drive right now are not being captured.{" "}
-          <span className="m">Open F1 Data Center from your desktop to start.</span>
+          <span className="m">Open Racing Data Center from your desktop to start.</span>
         </span>
       </div>
     );

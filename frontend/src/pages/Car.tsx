@@ -4,8 +4,8 @@
  * `#/car/<uid>/<lap>?view=tyres&show=core`.
  */
 import { useState } from "react";
-import { ask, useAnswer, type Wheel } from "../calls";
-import type { PageProps } from "../NewApp";
+import { ask, useAnswer, type Wheel } from "../api";
+import type { PageProps } from "../App";
 import { Head } from "../parts/Head";
 import { Shown } from "../parts/Shown";
 import { Toggles } from "../parts/Toggles";

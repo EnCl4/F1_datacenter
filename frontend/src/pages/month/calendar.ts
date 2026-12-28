@@ -1,5 +1,5 @@
 /** The days of one month and the drives in them. No JSX: `npm test` loads this file. */
-import type { Drive } from "../../calls.ts";
+import type { Drive } from "../../api.ts";
 import { localDay } from "../../format.ts";
 
 /** The month's days in rows of 7, Monday first; `null` outside the month. */

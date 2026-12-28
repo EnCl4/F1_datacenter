@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { RaceCar, RaceResult } from "../../calls";
+import type { RaceCar, RaceResult } from "../../api";
 import { lapTime, MISSING, number } from "../../format";
 import { toYou, tyreWords } from "./words";
 

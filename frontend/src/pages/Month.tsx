@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ask, useAnswer, type Circuit, type Drive } from "../calls";
+import { ask, useAnswer, type Circuit, type Drive } from "../api";
 import { commonScale } from "../draw/geometry";
 import { Outline } from "../draw/Map";
 import { hasFullLap, monthsWithDrives, monthTotals, newBests } from "../drives";
 import * as format from "../format";
-import type { PageProps } from "../NewApp";
+import type { PageProps } from "../App";
 import { Head, Stat } from "../parts/Head";
 import { calendarCells, circuitsOfDay, dayKey, monthsAround } from "./month/calendar";
 

@@ -12,6 +12,8 @@ from __future__ import annotations
 import mimetypes
 import socket
 import sys
+import threading
+from collections.abc import Callable
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -123,12 +125,36 @@ class _WithoutPandas:
             raise ModuleNotFoundError("pandas isn't used here", name=name)
 
 
+class _NotePage:
+    """Notes that somebody has asked for the page: any request that isn't for the API or for
+    a file the page loads. A second `f1dc` asking whether the library is running, and a page
+    left open from before asking for the status, don't count."""
+
+    def __init__(self, app, asked: threading.Event) -> None:
+        self.app = app
+        self.asked = asked
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] == "http" and not scope["path"].startswith(("/api/", "/assets/")):
+            self.asked.set()
+        await self.app(scope, receive, send)
+
+
 def serve(
-    paths: Paths, sock: socket.socket, *, process_new: bool = False, allow_sync_root: bool = False
+    paths: Paths,
+    sock: socket.socket,
+    *,
+    process_new: bool = False,
+    allow_sync_root: bool = False,
+    open_summary: Callable[[str], None] | None = None,
+    after_drive: float | None = None,
 ) -> int:
     """Serve the library on *sock*, which `f1dc.cli.port.take_port` already has listening.
 
-    With ``process_new``, new recordings are processed while it serves (feature 007).
+    With ``process_new``, new recordings are processed while it serves (feature 007), and
+    ``open_summary`` is called with the drive to show when a recorder has stopped. With
+    ``after_drive``, the library was started for that summary: it ends by itself if there is
+    none and nobody has asked for the page (feature 008, design 5.1).
     """
     sys.meta_path.insert(0, _WithoutPandas())
 
@@ -143,10 +169,24 @@ def serve(
     print(f"serving http://{host}:{port}/  (data: {paths.data_dir})")
 
     app = create_app(paths)
+    page_asked = threading.Event()
+    if after_drive is not None:
+        app.add_middleware(_NotePage, asked=page_asked)
     server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+
+    def nothing_to_show() -> None:
+        if after_drive is not None and not page_asked.is_set():
+            server.should_exit = True
+
     processing = None
     if process_new:
-        processing = app.state.processing = Processing(paths, allow_sync_root=allow_sync_root)
+        processing = app.state.processing = Processing(
+            paths,
+            allow_sync_root=allow_sync_root,
+            open_summary=open_summary,
+            after_drive=after_drive,
+            nothing_to_show=nothing_to_show,
+        )
         processing.start(lambda: server.started)
     try:
         server.run(sockets=[sock])

@@ -1,5 +1,5 @@
 import type { ReactElement } from "react";
-import type { Drive } from "../../calls";
+import type { Drive } from "../../api";
 import { useWidth } from "../../draw/base";
 import { bestLapLines } from "../../drives";
 import * as format from "../../format";

@@ -1,6 +1,6 @@
-import type { ZonesResult } from "../../calls";
+import type { ZonesResult } from "../../api";
 import { number, zoneDiff } from "../../format";
-import type { PageProps } from "../../NewApp";
+import type { PageProps } from "../../App";
 import { firstToWorkOn, rankZones } from "./summary";
 
 type Go = PageProps["go"];

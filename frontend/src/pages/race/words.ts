@@ -2,7 +2,7 @@
  * What the Race page writes and draws from the server's answer (design 4.2): it chooses
  * and words the server's numbers. No JSX here: `npm test` loads this file.
  */
-import type { RaceCar, RaceEvent, RaceResult, TyreSetRow } from "../../calls.ts";
+import type { RaceCar, RaceEvent, RaceResult, TyreSetRow } from "../../api.ts";
 import type { LapRun } from "../../draw/LapChart.tsx";
 import { celsius, lapTime, MISSING, ordinal, plural, seconds } from "../../format.ts";
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { LapRow, Zone } from "../src/calls.ts";
+import type { LapRow, Zone } from "../src/api.ts";
 import { firstToWorkOn, lapTimes, rankZones } from "../src/pages/drive/summary.ts";
 
 const zone = (number: number, usual_loss_ms: number | null) => ({ number, usual_loss_ms }) as Zone;

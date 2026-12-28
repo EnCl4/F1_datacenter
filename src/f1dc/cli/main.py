@@ -78,6 +78,13 @@ def build_parser() -> argparse.ArgumentParser:
     _add_common(p_open)
     p_open.add_argument("--host", default="127.0.0.1")
     p_open.add_argument("--port", type=int, default=8420)
+    # How the recorder window starts it (feature 008).
+    p_open.add_argument(
+        "--after-drive",
+        type=float,
+        metavar="TIME",
+        help="open no page, only the summary of the drive recorded since this Unix time",
+    )
 
     p_doctor = sub.add_parser("doctor", help="diagnose the setup")
     _add_common(p_doctor)
@@ -374,7 +381,12 @@ def _open_browser(url: str) -> None:
 
 
 def _serve_library(
-    args: argparse.Namespace, paths: Paths, *, open_browser: bool, process_new: bool = False
+    args: argparse.Namespace,
+    paths: Paths,
+    *,
+    open_browser: bool,
+    process_new: bool = False,
+    after_drive: float | None = None,
 ) -> int:
     """Take the port, open the browser, and only then load the server.
 
@@ -402,7 +414,17 @@ def _serve_library(
 
     from f1dc.api.main import serve
 
-    return serve(paths, sock, process_new=process_new, allow_sync_root=args.allow_sync_root)
+    def open_summary(uid: str) -> None:
+        _open_browser(f"{url}#/drive/{uid}")
+
+    return serve(
+        paths,
+        sock,
+        process_new=process_new,
+        allow_sync_root=args.allow_sync_root,
+        open_summary=open_summary if process_new else None,
+        after_drive=after_drive,
+    )
 
 
 def cmd_serve(args: argparse.Namespace) -> int:
@@ -415,6 +437,9 @@ def cmd_open(args: argparse.Namespace) -> int:
 
     This is what the Library desktop shortcut runs, so the driver never has to remember
     that interpreting and viewing are two separate steps.
+
+    With ``--after-drive`` the recorder window runs it: no page is opened now, only the
+    summary of the drive once it is ready (feature 008).
     """
     from f1dc.store import layout
 
@@ -422,7 +447,13 @@ def cmd_open(args: argparse.Namespace) -> int:
 
     if not layout.raw_logs(paths):
         print("no recordings yet -- start the recorder and drive a session first", flush=True)
-    return _serve_library(args, paths, open_browser=True, process_new=True)
+    return _serve_library(
+        args,
+        paths,
+        open_browser=args.after_drive is None,
+        process_new=True,
+        after_drive=args.after_drive,
+    )
 
 
 def cmd_doctor(args: argparse.Namespace) -> int:

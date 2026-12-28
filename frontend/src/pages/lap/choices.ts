@@ -2,7 +2,7 @@
  * What the Lap page shows, worked out from the address and the server's answers. No JSX
  * here: `npm test` loads this file.
  */
-import type { Drive, LapKey, LapRow, TrackLapRow, Zone, ZoneLapValues, ZonesResult } from "../../calls.ts";
+import type { Drive, LapKey, LapRow, TrackLapRow, Zone, ZoneLapValues, ZonesResult } from "../../api.ts";
 import type { Params } from "../../address.ts";
 import { parseLapRef } from "../../address.ts";
 import { dayMonth, dayShort, EQUAL_BELOW_MS } from "../../format.ts";

@@ -2,7 +2,7 @@
  * What After the drive chooses from the server's answers. It works out no number about
  * driving. No JSX here: `npm test` loads this file.
  */
-import type { LapRow, Zone } from "../../calls.ts";
+import type { LapRow, Zone } from "../../api.ts";
 import { EQUAL_BELOW_MS } from "../../format.ts";
 
 /** The zones by usual loss, the largest first; zones without one go last. */

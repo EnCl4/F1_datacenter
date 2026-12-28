@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
-import type { LapTrace, ZoneValues } from "../../calls";
+import type { LapTrace, ZoneValues } from "../../api";
 import { FONT, useWidth } from "../../draw/base";
 import { cursor } from "../../draw/cursor";
 import { boxOf, fit, makeRoad, toPixels, unroll, type Shape } from "../../draw/geometry";

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { WHEEL_NAMES, WHEELS, type ChannelKey, type LapTrace, type Wheel } from "../../calls";
+import { WHEEL_NAMES, WHEELS, type ChannelKey, type LapTrace, type Wheel } from "../../api";
 import { Chart, type ChartProps } from "../../draw/Chart";
 import type { Values } from "../../draw/scale";
 import { celsius, number, signed } from "../../format";

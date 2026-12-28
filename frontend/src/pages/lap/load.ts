@@ -10,7 +10,7 @@ import {
   type LapTrace,
   type Question,
   type ZonesResult,
-} from "../../calls";
+} from "../../api";
 import { sameLap } from "./choices";
 
 export interface LapView {

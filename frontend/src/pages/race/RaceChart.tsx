@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { RaceCar, RaceResult } from "../../calls";
+import type { RaceCar, RaceResult } from "../../api";
 import { LapChart, LapRuns, type LapLine } from "../../draw/LapChart";
 import { clamp, roundTicks } from "../../draw/scale";
 import { lapTime, number, ordinal, signed } from "../../format";

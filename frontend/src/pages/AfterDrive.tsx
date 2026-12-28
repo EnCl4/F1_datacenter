@@ -1,7 +1,7 @@
-import { ask, useAnswer, type Drive, type LapRow, type ZonesResult } from "../calls";
+import { ask, useAnswer, type Drive, type LapRow, type ZonesResult } from "../api";
 import * as format from "../format";
 import { LapChart } from "../draw/LapChart";
-import type { PageProps } from "../NewApp";
+import type { PageProps } from "../App";
 import { DriveConditions } from "../parts/Conditions";
 import { Head, Stat } from "../parts/Head";
 import { Marks } from "../parts/Marks";

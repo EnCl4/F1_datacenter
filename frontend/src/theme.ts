@@ -1,7 +1,7 @@
 /**
  * Dark or light (R1.2): the mode of Windows until the driver chooses, then what was chosen.
  *
- * `new.html` sets it once before the first drawing, with the same rule and the same key.
+ * `index.html` sets it once before the first drawing, with the same rule and the same key.
  */
 import { useEffect, useState } from "react";
 

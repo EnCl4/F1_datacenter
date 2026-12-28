@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import type { LapTrace, ZoneValues } from "../../calls";
+import type { LapTrace, ZoneValues } from "../../api";
 import { Chart } from "../../draw/Chart";
 import { cursor } from "../../draw/cursor";
 import type { Range } from "../../draw/scale";

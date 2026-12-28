@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import type { CompareContext, Drive, LapContext } from "../calls";
+import type { CompareContext, Drive, LapContext } from "../api";
 import * as format from "../format";
 
 /** One drive's weather, temperatures, AI difficulty and assists, on one line. */

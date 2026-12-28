@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { Answer } from "../calls";
+import type { Answer } from "../api";
 
 /** An answer of `useAnswer`: what `children` draws from it, else why there is nothing yet. */
 export function Shown<T>({

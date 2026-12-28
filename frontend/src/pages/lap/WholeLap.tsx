@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { ParamChanges } from "../../address";
-import type { ExcursionRow, LapTrace } from "../../calls";
+import type { ExcursionRow, LapTrace } from "../../api";
 import { Chart, type ChartLine, type ChartProps } from "../../draw/Chart";
 import { brakingAndThrottle, lostAndGained } from "../../draw/geometry";
 import { CircuitMap } from "../../draw/Map";

@@ -1,6 +1,6 @@
 /** "Fuel and battery": what each lap used, above its lap time (R8.5). */
 import type { ReactNode } from "react";
-import type { LapCarRow } from "../../calls";
+import type { LapCarRow } from "../../api";
 import { LapChart } from "../../draw/LapChart";
 import * as format from "../../format";
 import { Head } from "../../parts/Head";

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { Drive } from "../src/calls.ts";
+import type { Drive } from "../src/api.ts";
 import * as drives from "../src/drives.ts";
 
 let next = 0;

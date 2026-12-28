@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ask, useAnswer, type TyreSetRow } from "../../calls";
+import { ask, useAnswer, type TyreSetRow } from "../../api";
 import { MISSING, number, percent, signedSeconds } from "../../format";
 import { Shown } from "../../parts/Shown";
 import { setGroups } from "./words";

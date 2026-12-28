@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { RaceResult } from "../../calls";
+import type { RaceResult } from "../../api";
 import { Toggles } from "../../parts/Toggles";
 import { shownEvents, type EventFilter } from "./words";
 

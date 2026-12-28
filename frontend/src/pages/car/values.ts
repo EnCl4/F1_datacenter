@@ -2,7 +2,7 @@
  * What the Car page chooses from the server's answers. It only picks, groups and writes:
  * no driving number is worked out here (design D1). No JSX: `npm test` loads this file.
  */
-import type { LapCarRow, LapRow, Wheel } from "../../calls.ts";
+import type { LapCarRow, LapRow, Wheel } from "../../api.ts";
 import * as format from "../../format.ts";
 
 export const CORNERS: readonly Wheel[] = ["fl", "fr", "rl", "rr"];

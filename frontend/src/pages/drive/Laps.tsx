@@ -1,5 +1,5 @@
-import type { LapRow, StintRow, Wheel } from "../../calls";
-import { WHEEL_NAMES, WHEELS } from "../../calls";
+import type { LapRow, StintRow, Wheel } from "../../api";
+import { WHEEL_NAMES, WHEELS } from "../../api";
 import { exclusion, lapTime, MISSING, number, percent, sectorTime } from "../../format";
 
 const SHORT: Record<Wheel, string> = { fl: "FL", fr: "FR", rl: "RL", rr: "RR" };

@@ -1,6 +1,6 @@
-import { ask, useAnswer, type Drive, type RaceResult } from "../calls";
+import { ask, useAnswer, type Drive, type RaceResult } from "../api";
 import { newestWithFullLap } from "../drives";
-import type { PageProps } from "../NewApp";
+import type { PageProps } from "../App";
 import { Head } from "../parts/Head";
 import { Shown } from "../parts/Shown";
 import { Toggles } from "../parts/Toggles";

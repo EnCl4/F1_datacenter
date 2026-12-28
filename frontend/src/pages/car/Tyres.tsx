@@ -1,6 +1,6 @@
 /** "Tyres and brakes": the car with one value per tyre, that value lap by lap, and the circuit. */
 import type { ReactNode } from "react";
-import { WHEEL_NAMES, type Wheel } from "../../calls";
+import { WHEEL_NAMES, type Wheel } from "../../api";
 import { LapChart } from "../../draw/LapChart";
 import * as format from "../../format";
 import { CarDrawing } from "../../parts/CarDrawing";
