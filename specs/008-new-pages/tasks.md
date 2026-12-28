@@ -44,35 +44,35 @@ Tasks that don't share files run at the same time, each in its own copy of the c
 - If the design doesn't answer something, stop and ask.
 
 ## Step 1: the numbers
-### [~] T1. Zones
+### [x] T1. Zones
 - **Do:** read all laps of a drive at once; find the zones; results per lap and per drive; the sentences
 - **Files:** `analysis/zones.py`, `store/catalog.py` (reading all laps, `car_type_name`); test `tests/unit/test_zones.py`
 - **Read:** design D1 to D4, 4.1, 4.5 (names of car types), 6
 - **Done when:** the tests pass, and on a copy of the library all laps of the 71-lap race take ≤ 0.2 s and no sentence goes against its numbers
 - **Req:** R4.4, R4.5, R6.1 to R6.5
 
-### [~] T2. Race
+### [x] T2. Race
 - **Do:** positions, gaps, pace, tyre and weather runs, events in words
 - **Files:** `analysis/race.py`; test `tests/unit/test_race.py`
 - **Read:** design D6, 4.2
 - **Done when:** the tests pass, and in all real races your position is the game's own on every lap
 - **Req:** R10.1
 
-### [~] T3. Setup per lap
+### [x] T3. Setup per lap
 - **Do:** count the setups of each lap, store the most frequent one, and change the ingest version
 - **Files:** `ingest/sessionizer.py`, `ingest/pipeline.py`, `ingest/__init__.py`, `store/schema.py`, `store/layout.py`; test `tests/integration/test_setup.py`
 - **Read:** design D5, D7, 4.4
 - **Done when:** the tests pass, the copy of the library has the one known change and no other, and all other files of the sessions are equal to before
 - **Req:** R8.6
 
-### [~] T4. Routes and conditions
+### [x] T4. Routes and conditions
 - **Do:** circuits, setups, the four new routes, the new fields, and the two new conditions
 - **Files:** `analysis/library.py`, `analysis/compare.py`, `api/routes/pages.py`, `api/routes/sessions.py`, `api/main.py` (register the routes); tests `tests/contract/test_api_pages.py`, `tests/unit/test_compare.py`
 - **Read:** design 4.1 to 4.5, 6
 - **Done when:** the tests pass, and `check_fast_start.py same` shows only the new fields
 - **Req:** R3.3, R5.11, R8.7, R11.1, R11.2
 
-### [ ] Review, all tests, commit message
+### [x] Review, all tests, commit message (03bbb2c, for T1 to T4)
 **Gate:** Enzo approves the commit
 
 ## Step 2: the summary after a drive
@@ -101,7 +101,7 @@ Tasks that don't share files run at the same time, each in its own copy of the c
 - **Done when:** the tests pass, and on a test page with a 5,400 m lap, moving the pointer keeps 50 pictures per second
 - **Req:** R1.4, R1.7, R5.3, R5.6, R5.9, R5.10, Q2, Q4
 
-### [ ] T8. Check tool
+### [~] T8. Check tool
 - **Do:** the 5 commands of `verification.md` section 1
 - **Files:** `tools/check_pages.mjs`
 - **Read:** `verification.md`; design 4.6, 5.6
@@ -114,37 +114,37 @@ Tasks that don't share files run at the same time, each in its own copy of the c
 ## Step 4: the pages
 Each page follows `prototype.html`, with what design 5.6 adds.
 
-### [ ] T9. Home and Month
+### [~] T9. Home and Month
 - **Files:** `src/pages/Home.tsx`, `Month.tsx`
 - **Read:** design 4.1, 4.3, 5.2, 5.6, 5.8
 - **Done when:** both show the values of the server for the whole copy of the library
 - **Req:** R3.1 to R3.5, R9.1 to R9.3
 
-### [ ] T10. After the drive
+### [~] T10. After the drive
 - **Files:** `src/pages/AfterDrive.tsx`
 - **Read:** design 4.1, 5.6, 5.8, 6
 - **Done when:** a race, a time trial, a drive with fewer than 3 laps and one without a counting lap are right
 - **Req:** R4.1 to R4.5, R10.1
 
-### [ ] T11. Lap
+### [~] T11. Lap
 - **Files:** `src/pages/Lap.tsx`, `src/pages/lap/`
 - **Read:** design D4, 4.1, 4.5, 4.6, 5.3 to 5.6, 5.8, 6
 - **Done when:** the whole lap and the zones work compared, alone, with a part selected, and against another drive
 - **Req:** R5.1 to R5.11, R6.2 to R6.5, R10.1, R11.1, R11.2
 
-### [ ] T12. Replay
+### [~] T12. Replay
 - **Files:** `src/draw/Replay.tsx`
 - **Read:** design D12, 5.5
 - **Done when:** it keeps 50 pictures per second on a 5,800 m lap, compared and alone
 - **Req:** R7.1 to R7.4, Q3
 
-### [ ] T13. Car
+### [~] T13. Car
 - **Files:** `src/pages/Car.tsx`, `src/pages/car/`, `src/parts/CarDrawing.tsx`
 - **Read:** design 4.4, 5.6, 5.8, 6
 - **Done when:** a race, a time trial with values that never change, and the drive with two setups are right
 - **Req:** R8.1 to R8.5, R8.7, R8.8, R10.1
 
-### [ ] T14. Race
+### [~] T14. Race
 - **Files:** `src/pages/Race.tsx`
 - **Read:** design 4.2, 5.6, 6
 - **Done when:** a finished race, one recorded only in part, and a time trial are right

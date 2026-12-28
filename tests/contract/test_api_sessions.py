@@ -196,6 +196,15 @@ def test_tyre_wear_is_named_per_wheel(client) -> None:
         assert f"tyre_wear_{wheel}" in lap
 
 
+def test_laps_say_whether_they_have_a_trace(client) -> None:
+    """The pages don't ask for the charts of a lap that has none."""
+    items = client.get(f"/api/sessions/{REFERENCE_UID}/laps").json()["items"]
+    assert {i["has_trace"] for i in items} == {True, False}
+    for lap in items:
+        answer = client.get(f"/api/sessions/{REFERENCE_UID}/laps/{lap['lap_number']}/trace")
+        assert answer.status_code == (200 if lap["has_trace"] else 409)
+
+
 def test_stints(client) -> None:
     items = client.get(f"/api/sessions/{REFERENCE_UID}/stints").json()["items"]
     assert len(items) == 2

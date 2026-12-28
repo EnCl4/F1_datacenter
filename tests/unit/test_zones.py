@@ -446,6 +446,7 @@ def test_the_usual_loss_spread_typical_lap_and_joined_time(paths: Paths) -> None
     assert second["brake_spread_m"] == 0.0
     assert second["typical_lap"] == 3  # 55 away, as lap 2: the later one
     assert result["best_zones_joined_ms"] == BASE_MS - 20  # lap 4 doesn't count
+    assert result["best_zones_gain_ms"] == 20
     assert [row["lap_number"] for row in result["laps"]] == [1, 2, 3, 4, 5]
     assert set(result) == {
         "defined_by",
@@ -453,6 +454,7 @@ def test_the_usual_loss_spread_typical_lap_and_joined_time(paths: Paths) -> None
         "full_laps",
         "enough_laps",
         "best_zones_joined_ms",
+        "best_zones_gain_ms",
         "zones",
         "laps",
         "reference_zones",

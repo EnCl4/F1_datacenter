@@ -285,9 +285,24 @@ def laps_at_track(paths: Paths, track_id: int) -> list[dict[str, Any]]:
     return out
 
 
-def _laps_with_traces(paths: Paths) -> set[tuple[str, int]]:
+def laps_of(paths: Paths, session_uid: str) -> list[dict[str, Any]]:
+    """Every lap of a drive, and whether it has a trace: a page can't draw one without."""
+    traced = _laps_with_traces(paths, session_uid)
+    return [
+        {**lap, "has_trace": (session_uid, lap["lap_number"]) in traced}
+        for lap in catalog.get_laps(paths, session_uid)
+    ]
+
+
+def _laps_with_traces(paths: Paths, session_uid: str | None = None) -> set[tuple[str, int]]:
+    """Of one drive, or of all."""
+
     def read() -> list[tuple]:
-        files = catalog.session_files(paths, layout.TRACES_FILE)
+        if session_uid is None:
+            files = catalog.session_files(paths, layout.TRACES_FILE)
+        else:
+            file = catalog.session_file(paths, session_uid, layout.TRACES_FILE)
+            files = [file] if file else []
         if not files:
             return []  # no session has traces yet
         with duckdb.connect(":memory:") as con:

@@ -258,7 +258,8 @@ def test_zones(library: Library) -> None:
     library.drive("1", {1: 60_000, 2: 61_000, 3: 62_000})
     body = library.get("/sessions/1/zones")
     assert set(body) == {
-        "defined_by", "reference", "full_laps", "enough_laps", "best_zones_joined_ms", "zones",
+        "defined_by", "reference", "full_laps", "enough_laps", "best_zones_joined_ms",
+        "best_zones_gain_ms", "zones",
         "reference_zones", "laps",
     }
     assert body["reference"] == {"session_uid": "1", "lap_number": 1, "lap_time_ms": 60_000}

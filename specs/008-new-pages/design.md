@@ -41,7 +41,7 @@ On the real library, 2026-12-27 (51 sessions).
 ## 2. Key decisions
 | # | Decision | Alternatives | Why | Req |
 |---|---|---|---|---|
-| D1 | All numbers and sentences about driving come from Python | Work them out in the page, as the prototype does | One place for each number, and tested on real laps | R6.3, R6.4 |
+| D1 | All numbers and sentences about driving come from Python | Work them out in the page, as the prototype does | One place for each number, and tested on real laps. The page only subtracts two values that it shows, such as two lap times or the two speeds of a chart | R6.3, R6.4 |
 | D2 | Zone results are worked out when asked for, and not stored | Store them while processing | It takes under 0.1 s. Stored results would depend on other sessions, which principle VII forbids | Q1 |
 | D3 | The fastest counting lap for each circuit and car type defines the zones of all laps there | Each drive defines its own; the first drive ever | Six drives gave two different counts. A fast lap has no odd slow points. **Cost:** a new best lap can change a zone's number, but it changes for all laps at once | R6.1 |
 | D4 | A comparison uses the zones of the chosen lap's car type | Refuse laps of different car types | The current app allows them, and R11.1 shows the difference | R5.11, R6.1 |
@@ -110,6 +110,7 @@ Without `reference`, it is the best lap of the drive. If there is none, it is th
   "full_laps": 21,
   "enough_laps": true,
   "best_zones_joined_ms": 89714,
+  "best_zones_gain_ms": 268,
   "zones": [
     { "number": 4, "start_m": 2104, "slowest_m": 2292, "end_m": 2517,
       "usual_loss_ms": 320, "brake_spread_m": 9.1, "typical_lap": 14 }
@@ -127,6 +128,7 @@ Without `reference`, it is the best lap of the drive. If there is none, it is th
 - A lap with a gap in its data where a value is needed gets `null` for that value.
 - If no lap can define zones for the circuit and car type, `defined_by` is `null` and `zones` is empty; the laps are still listed, with empty zones. If the drive has no full lap with a trace, `reference` is `null`.
 - `typical_lap` and `best_zones_joined_ms` are `null` if no lap counts.
+- `best_zones_gain_ms` is the best lap minus `best_zones_joined_ms`.
 
 ```python
 def find_zones(speed_kph: np.ndarray) -> list[int]                # slowest points, in metres
@@ -193,7 +195,7 @@ Error 409 `not_a_race` when the drive isn't a race or has no other cars.
       "usual_pace_ms": -224, "you_faster_laps": 32, "laps_compared": 71 }
   ],
   "tyres": [{ "from_lap": 1, "to_lap": 14, "tyre": "Intermediate" }],
-  "conditions": [{ "from_lap": 1, "weather": "light rain", "track_temp_c": 28 }],
+  "conditions": [{ "from_lap": 1, "weather": "light rain", "track_temp_c": 28, "air_temp_c": 23 }],
   "safety_car_laps": [4],
   "events": [{ "lap_number": 1, "kind": "overtake", "car_idx": 2, "other_idx": 19,
                "about_you": "lost", "text": "RadiantStyx passed you" }]
@@ -252,6 +254,7 @@ Penalty texts name a cause only for corner cutting, because the numbers of the o
 |---|---|
 | `/sessions`, `/sessions/{uid}` | New: `car_type_name`. `formula` is already there |
 | `/sessions`, `/sessions/{uid}` | New: `num_full_laps`, the laps with a lap time. `num_laps` also counts an unfinished last lap, so the page couldn't tell which drives to hide (R3.4) |
+| `/sessions/{uid}/laps` | New: `has_trace`, as in `/laps?track_id=`, so the Lap page doesn't ask for the charts of a lap that has none |
 | `/sessions` | `limit` up to 5000, so the page can load the list once |
 | `/compare` | `context` gets `session_type_name`, `car_type_name` and `formula`; `differs` can hold `session_type_name` and `formula` |
 | `/laps?track_id=` | New: `car_type_name` |
@@ -344,6 +347,7 @@ sequenceDiagram
 - Your car is solid and the reference is an outline, so they can be told apart when they overlap. If one is outside the view, an arrow at the edge shows where it is (R7.2).
 - Space plays and pauses. Left and right go to the previous and next zone. The speeds are 0.25, 0.5, 1 and 2.
 - The first 3 s are measured; if fewer than 50 pictures per second are drawn, the trails behind the cars are left out.
+- **"Watch it"** in a zone plays the zone from 350 m before its slowest place to 270 m after it, the same part as its close-up. It starts with repeating on, and doesn't start by itself.
 
 ### 5.6 Pages
 The look, texts and order follow `prototype.html`. It stays on Enzo's PC and isn't committed, because it holds real lap data. What this section adds isn't in the prototype.

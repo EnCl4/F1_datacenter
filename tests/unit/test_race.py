@@ -297,9 +297,10 @@ def test_conditions_join_equal_rows_and_keep_the_last_of_a_lap(build) -> None:
     ]
     result = race(build(TWO_LAPS, conditions=conditions), UID)
     assert result["conditions"] == [
-        {"from_lap": 1, "weather": "clear", "track_temp_c": 30},
-        {"from_lap": 3, "weather": "overcast", "track_temp_c": 28},
-        {"from_lap": 5, "weather": "overcast", "track_temp_c": 27},
+        {"from_lap": 1, "weather": "clear", "track_temp_c": 30, "air_temp_c": 20},
+        {"from_lap": 2, "weather": "clear", "track_temp_c": 30, "air_temp_c": 19},
+        {"from_lap": 3, "weather": "overcast", "track_temp_c": 28, "air_temp_c": 20},
+        {"from_lap": 5, "weather": "overcast", "track_temp_c": 27, "air_temp_c": 20},
     ]
 
 

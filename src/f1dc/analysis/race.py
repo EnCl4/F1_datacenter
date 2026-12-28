@@ -298,16 +298,19 @@ def _tyres(stints: list[Row], laps: list[Row]) -> list[Row]:
 
 
 def _conditions(timeline: list[Row], laps: list[Row]) -> list[Row]:
-    """Weather and track temperature from each lap where they changed."""
+    """Weather and temperatures from each lap where they changed."""
     first = laps[0]["lap_number"] if laps else 1
     by_lap = {
-        max(row["lap_number"], first): (row["weather"], row["track_temp_c"]) for row in timeline
+        max(row["lap_number"], first): {
+            name: row[name] for name in ("weather", "track_temp_c", "air_temp_c")
+        }
+        for row in timeline
     }
     runs: list[Row] = []
     before = None
     for lap, now in by_lap.items():
         if now != before:
-            runs.append({"from_lap": lap, "weather": now[0], "track_temp_c": now[1]})
+            runs.append({"from_lap": lap, **now})
         before = now
     return runs
 

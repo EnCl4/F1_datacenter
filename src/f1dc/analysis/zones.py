@@ -396,6 +396,7 @@ def drive_zones(paths: Paths, session_uid: str, reference: LapRef | None = None)
         "full_laps": len(full),
         "enough_laps": enough,
         "best_zones_joined_ms": joined,
+        "best_zones_gain_ms": None if joined is None else own.lap_time_ms - joined,
         "zones": [
             {
                 "number": zone.number,
