@@ -13,6 +13,9 @@ ended at any moment (feature 007).
 
 Runs in its own process. It never executes inside the recorder. The library app runs it as a
 child and follows its progress through ``on_event`` (feature 007).
+
+Drives that the driver doesn't want, or is choosing about, are left for a later run
+(feature 009, design 5.4).
 """
 
 from __future__ import annotations
@@ -29,7 +32,6 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from f1dc.capture.rawlog import RawLogError, iter_records
-from f1dc.capture.status import read_status
 from f1dc.config import Paths
 from f1dc.ingest import INGEST_VERSION
 from f1dc.ingest.compress import ZST_SUFFIX, compress_log, is_compressed, open_raw
@@ -37,8 +39,9 @@ from f1dc.ingest.laps import build
 from f1dc.ingest.sessionizer import RawSession, Sessionizer
 from f1dc.ingest.traces import to_rows
 from f1dc.models import Recording
-from f1dc.store import catalog, layout
+from f1dc.store import catalog, journal, layout
 from f1dc.store.lock import WriteLockBusy, write_lock
+from f1dc.store.recorder import is_gone, recorder_status
 from f1dc.store.schema import (
     EVENT_SCHEMA,
     EXCURSION_SCHEMA,
@@ -55,6 +58,7 @@ from f1dc.store.schema import (
     TYRE_SET_SCHEMA,
     table_from_rows,
 )
+from f1dc.store.window import left_out, read_window
 
 log = logging.getLogger("f1dc.ingest")
 
@@ -91,7 +95,9 @@ class IngestReport:
 
 
 class _Progress:
-    """The events of design 007, 4.3. Without ``on_event``, none is sent.
+    """The events of design 007, 4.3, and ``left_out`` (feature 009).
+
+    Without ``on_event``, none is sent.
 
     ``counted``: whether the session is one of the ``total`` of the ``start`` event.
     """
@@ -116,6 +122,10 @@ class _Progress:
     def skipped(self) -> None:
         """A counted session that turned out to hold nothing to show."""
         self._send("skipped", counted=True)
+
+    def left_out(self, recordings: list[str]) -> None:
+        """Recordings that a later run has to look at again."""
+        self._send("left_out", recordings=recordings)
 
     def problem(self, name: str, error: str | Exception, *, counted: bool = False) -> None:
         """``message`` is one line without a full stop: the page adds it."""
@@ -409,7 +419,7 @@ def run_ingest(
         # Naming one recording means its session, so its other recordings come along.
         uids = {session_uid_for(path) for path in found}
         logs = [*found, *(path for path in logs if session_uid_for(path) in uids)]
-    elif not logs:
+    elif not logs and not journal.is_pending(paths):  # or the only drive has to be put back
         progress.start(0)
         print("no raw logs found", file=sys.stderr)
         return EXIT_NO_LOGS
@@ -418,6 +428,9 @@ def run_ingest(
     try:
         with write_lock(paths, "ingest"):
             layout.recover(paths)
+            if not explicit:
+                # Listed again: drives may have been deleted until the lock was ours.
+                logs = layout.raw_logs(paths)
             _ingest_all(paths, logs, report, progress, force=force or bool(explicit),
                         compress_logs=compress_logs)
     except WriteLockBusy as exc:
@@ -466,8 +479,15 @@ def _is_small(group: list[Path]) -> bool:
     return sum(_size(path) or 0 for path in group) < SMALL_SESSION_BYTES
 
 
+def _left_out_now(paths: Paths, group: list[Path]) -> bool:
+    """Whether the recorder window wants this session left out at this moment."""
+    status = recorder_status(paths.status_path)
+    leave_out = left_out(status.get("state"), read_window(paths))
+    return leave_out(session_uid_for(group[0]), [recording_id_for(path) for path in group])
+
+
 def _ingest_all(paths, logs, report, progress, *, force, compress_logs) -> None:
-    status = read_status(paths.status_path)
+    status = recorder_status(paths.status_path)
     known = _Known(
         versions=catalog.stored_ingest_versions(paths),
         stored=catalog.stored_recording_ids(paths),
@@ -475,11 +495,20 @@ def _ingest_all(paths, logs, report, progress, *, force, compress_logs) -> None:
     )
 
     def ingest(group: list[Path], *, counted: bool) -> None:
+        waits = session_uid_for(group[0]) in waiting
+        # Asked again, because a run can take minutes and the window may be closed meanwhile.
+        if waits or _left_out_now(paths, group):
+            _leave_out(group, report, progress,
+                       counted=counted and not waits
+                       and _why_not_built(group, known, force=force) is None)
+            return
         _ingest_group(paths, group, known, report, progress, force=force,
                       compress_logs=compress_logs, counted=counted)
 
     # An empty file holds nothing to read, and isn't a recording a session was built from.
     groups = group_recordings([path for path in logs if _size(path) != 0])
+    # These stay out for the whole run, because the total of ``start`` doesn't count them.
+    waiting = {session_uid_for(group[0]) for group in groups if _left_out_now(paths, group)}
     if progress.on_event is None:
         for group in groups:
             ingest(group, counted=False)
@@ -491,9 +520,30 @@ def _ingest_all(paths, logs, report, progress, *, force, compress_logs) -> None:
             ingest(group, counted=False)
         else:
             others.append(group)
-    progress.start(sum(_why_not_built(group, known, force=force) is None for group in others))
+    progress.start(sum(
+        session_uid_for(group[0]) not in waiting
+        and _why_not_built(group, known, force=force) is None
+        for group in others
+    ))
     for group in others:
         ingest(group, counted=True)
+
+
+def _leave_out(
+    group: list[Path], report: IngestReport, progress: _Progress, *, counted: bool
+) -> None:
+    """Nothing of it is touched, also if it is in the library already.
+
+    ``counted``: whether it was part of the total, because it became left out during the run.
+    """
+    report.left_alone.append(
+        f"session {session_uid_for(group[0])} left out while the recorder window is open; "
+        f"run ingest again when it is closed"
+    )
+    progress.left_out([recording_id_for(path) for path in group])
+    if counted:
+        progress.done += 1
+        progress.skipped()
 
 
 def _ingest_group(
@@ -522,6 +572,17 @@ def _ingest_group(
         written = ingest_recordings(paths, group, stored=known.stored, report=report)
         report.logs_processed += len(group)
     except Exception as exc:  # one bad session must not stop the rest
+        if any(is_gone(path) for path in group):
+            # Deleted after it was listed, which is no problem. What is left of the session
+            # is built by the next run.
+            uid = session_uid_for(group[0])
+            report.left_alone.append(f"session {uid} skipped: a recording of it was deleted")
+            if rest := [recording_id_for(path) for path in group if not is_gone(path)]:
+                progress.left_out(rest)
+            progress.done += counted
+            if counted:
+                progress.skipped()
+            return
         names = ", ".join(path.name for path in group)
         log.exception("failed to ingest %s", names)
         report.errors.append(f"{names}: {exc}")
@@ -545,7 +606,7 @@ def _compress_all(group: list[Path], report: IngestReport, progress: _Progress) 
 
 
 def _compress(log_path: Path, report: IngestReport, progress: _Progress) -> None:
-    if is_compressed(log_path):
+    if is_compressed(log_path) or is_gone(log_path):
         return
     if log_path.with_name(log_path.name + ZST_SUFFIX).exists():
         return  # two copies of one recording: neither is replaced nor removed here

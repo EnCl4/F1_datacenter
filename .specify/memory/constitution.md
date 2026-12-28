@@ -1,5 +1,20 @@
 <!--
 SYNC IMPACT REPORT
+Version change: 1.3.0 -> 1.4.0 (MINOR: materially expanded guidance; no principle removed)
+Date: 2026-12-28
+Trigger: feature 009 (record button): the owner wants to use the live data without filling
+the library, and to see all driving in the calendar.
+Modified principles:
+  - I. Raw Capture Is Immutable and Authoritative (NON-NEGOTIABLE): removing a session may
+    leave a note of it. Owner approval, required for NON-NEGOTIABLE principles: given
+    2026-12-28, on the exact text in specs/009-record-button/design.md section 8.
+Modified sections:
+  - Technology Constraints: removing a note is the second write of the UI; the recorder
+    window may delete sessions that it recorded itself.
+Added / removed sections: none
+Deferred TODOs: none
+
+Previous report (1.3.0, 2026-12-27):
 Version change: 1.2.0 -> 1.3.0 (MINOR: materially expanded guidance; no principle removed)
 Date: 2026-12-27
 Trigger: feature 008 (new pages): the library holds laps of three car types, and the car
@@ -71,7 +86,10 @@ Every UDP datagram received MUST be appended to a raw log before any parsing, fi
 or interpretation occurs. The raw log is the single source of truth and MUST be treated as
 append-only: once written, its bytes are never modified. A whole recording MAY be removed,
 but only by an explicit owner action (pruning by age, or deleting a session), and never as
-a side effect of any other operation. Every derived artifact — parsed tables, resampled laps, aggregates, charts —
+a side effect of any other operation. Removing a session MAY leave a note of it: when it
+was driven, where, its type, its length and its number of full laps. A note is the only
+information that can't be rebuilt from raw logs, so nothing but the calendar of what was
+driven may use it. Every derived artifact — parsed tables, resampled laps, aggregates, charts —
 MUST be fully reproducible from raw logs alone. No feature may depend on data that was not
 first captured raw.
 
@@ -164,11 +182,16 @@ file handles on actively-written captures and will upload every byte.
 - Storage is an append-only raw log plus a columnar derived store (Parquet with DuckDB for
   query). The derived store has exactly one writer.
 - The user interface is a local web application and is READ-ONLY against the derived store,
-  with exactly one exception: permanently deleting a session. That action MUST be
+  with exactly two exceptions: (1) permanently deleting a session; (2) removing the note of
+  a deleted session, which the page asks about once. Deleting a session MUST be
   confirmed by the owner typing the circuit name, MUST be verified by the server rather
   than trusted from the page, MUST NOT run concurrently with ingest, and MUST remove the
   derived data and the raw recording together, so that the session cannot be resurrected
   by re-ingest. No other write may be added to the UI without amending this constraint.
+- When the recorder window is closed, it MAY delete sessions that it recorded itself. Each
+  one MUST be listed with its own choice, sessions recorded with saving on MUST start as
+  kept, the owner MUST confirm with a button that says how many are deleted, and every other
+  way of ending the window MUST keep them all. The circuit name isn't typed there.
 - Recording scope is the player car at full rate. Whole-field information is sourced only
   from SessionHistory, FinalClassification, Participants, Session, and TyreSets packets.
   Full-rate telemetry for non-player cars is explicitly out of scope, and remains
@@ -203,4 +226,4 @@ Compliance is verified during `/speckit-analyze` before `/speckit-implement`. An
 task that violates a principle MUST either be revised or accompanied by a documented,
 approved exception recorded in the relevant plan file.
 
-**Version**: 1.3.0 | **Ratified**: 2026-09-04 | **Last Amended**: 2026-12-27
+**Version**: 1.4.0 | **Ratified**: 2026-09-04 | **Last Amended**: 2026-12-28

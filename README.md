@@ -63,9 +63,14 @@ powershell -ExecutionPolicy Bypass -File tools\install_shortcut.ps1
 1. **Double-click "Racing Data Center - Record"** before you start playing. A small window appears
    showing **Listening**, then **Recording — Interlagos, Race** once you are on track.
    It captures every session until you close it.
-2. Play.
-3. **Close the recorder window.** The library processes the drive and opens its summary by
-   itself, about half a minute later for a one-hour race.
+2. Play. The wheel gets its live data in either case, and the button says whether the drive
+   will be saved. Saving is on when the window opens.
+3. **Close the recorder window** and choose which drives to keep. Drives with saving on start
+   on **Keep**, the others on **Delete**. The library then processes what you kept and opens the
+   summary of the newest drive by itself, about a minute later for a long race.
+
+The recorder always writes everything, so a wrong press loses nothing: a drive is only deleted
+when you confirm it in that question. If the window closes in any other way, every drive is kept.
 
 To look at your drives at any other time, **double-click "Racing Data Center - Library"**. The
 page opens at once, and new recordings appear by themselves.
@@ -89,7 +94,7 @@ and dark mode, and keeps the drive you chose while you move between pages.
 | **Lap** | One lap, alone or against another: where time is lost and gained on the circuit, each braking zone up close, and a replay of both cars |
 | **Car** | Tyres, brakes, fuel, battery and damage per lap, and the setup of each drive compared with another |
 | **Race** | Positions, gaps, pace, tyres, weather and events, against the rival you pick |
-| **Month** | What you drove on each day, and your new best laps |
+| **Month** | What you drove on each day, with the drives you deleted, and your new best laps |
 
 - **Select a part** of a lap by dragging over a chart: the circuit, the charts and the list
   of braking zones narrow to that part.
@@ -106,6 +111,10 @@ and dark mode, and keeps the drive you chose while you move between pages.
 laps, charts *and its original recording*. It cannot be undone, and re-processing will not
 bring it back. You confirm by typing the circuit name. From a terminal:
 `f1dc delete <session_uid> --confirm <circuit name>`.
+
+A deleted drive with at least one full lap leaves a **note** in the Month page: when, where, its
+type, its length and its number of laps. It counts in the totals of the month, and you can
+remove it there.
 
 ## Steering wheel (live feed)
 

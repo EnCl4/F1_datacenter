@@ -119,6 +119,7 @@ function useStatus() {
     reachable: boolean;
   }>({ status: null, ready: false, reachable: true });
   const revision = useRef<number>();
+  const recorder = useRef<string>();
   const failed = useRef(false);
   const every = state.status?.processing?.running ? 2000 : 5000;
 
@@ -141,8 +142,14 @@ function useStatus() {
           const changed =
             next !== undefined && revision.current !== undefined && next !== revision.current;
           revision.current = next ?? revision.current;
+          // A recorder window that closes may have deleted drives, which leaves notes.
+          const over =
+            recorder.current !== undefined &&
+            recorder.current !== "stopped" &&
+            status.state === "stopped";
+          recorder.current = status.state;
           // Also read again when the library is back: it may have been started anew.
-          if (changed || failed.current) forgetAnswers();
+          if (changed || over || failed.current) forgetAnswers();
           failed.current = false;
           setState({ status, ready: true, reachable: true });
         },
@@ -248,9 +255,24 @@ export function App() {
       </p>
     );
   } else if (!drive) {
-    page = processing?.running ? null : (
+    const none = processing?.running ? null : (
       <p className="m">No sessions recorded yet. Start the recorder, then drive.</p>
     );
+    // The notes of deleted drives stay in their months (feature 009).
+    page =
+      address.page === "month" ? (
+        <Month
+          drive={null}
+          drives={drives}
+          address={address}
+          go={go}
+          setParams={setParams}
+          askDelete={setDeleting}
+          whenEmpty={none}
+        />
+      ) : (
+        none
+      );
   } else if (unknown && list.loading) {
     page = (
       <p className="m" role="status">

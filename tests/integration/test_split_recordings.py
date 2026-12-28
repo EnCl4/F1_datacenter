@@ -64,7 +64,7 @@ def cut_index(records: list[Record]) -> int:
 def pieces(tmp_path_factory, records: list[Record]) -> tuple[Path, Path]:
     folder = tmp_path_factory.mktemp("pieces")
     cut = cut_index(records)
-    seconds = int(records[cut].timestamp)
+    seconds = int(records[cut].timestamp - records[0].timestamp)
     started = datetime.strptime(FIXTURE_LOG_NAME.split("_")[0], STAMP)
     second_name = f"{(started + timedelta(seconds=seconds)).strftime(STAMP)}_{REFERENCE_UID}.f1raw"
     return (
@@ -110,7 +110,8 @@ def test_start_and_end_come_from_the_first_and_last_recording(
     difference = datetime.fromisoformat(joined["ended_at"]) - datetime.fromisoformat(
         whole["ended_at"]
     )
-    assert abs(difference.total_seconds()) < 0.001
+    # File names have whole seconds.
+    assert abs(difference.total_seconds()) < 1
     assert joined["duration_s"] == whole["duration_s"]
 
 

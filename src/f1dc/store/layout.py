@@ -11,7 +11,7 @@ import logging
 import os
 import shutil
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 from f1dc.config import Paths
@@ -122,16 +122,20 @@ def readable_session_dir(paths: Paths, session_uid: str) -> Path | None:
     return readable_session_dirs(paths).get(session_uid)
 
 
-def rename_when_free(source: Path, target: Path) -> None:
+def rename_when_free(source: Path, target: Path, for_seconds: float | None = None) -> None:
     """Rename a session folder, waiting for its readers.
 
     Windows refuses to rename a folder while a file in it is open.
     """
-    give_up = time.monotonic() + RENAME_FOR_SECONDS
+    when_free(lambda: source.rename(target), for_seconds)
+
+
+def when_free[T](action: Callable[[], T], for_seconds: float | None = None) -> T:
+    """Do something with a file or folder that a reader may have open for a moment."""
+    give_up = time.monotonic() + (RENAME_FOR_SECONDS if for_seconds is None else for_seconds)
     while True:
         try:
-            source.rename(target)
-            return
+            return action()
         except PermissionError:
             if time.monotonic() >= give_up:
                 raise
@@ -145,6 +149,9 @@ def recover(paths: Paths) -> None:
         OSError: a session's only version couldn't be put back. Nothing may be written or
             deleted then, because the session would look as if it didn't exist.
     """
+    from f1dc.store import journal  # it needs this module
+
+    journal.recover(paths)  # first: it can bring back a folder that is looked at below
     if paths.sessions_dir.exists():
         for entry in list(paths.sessions_dir.iterdir()):
             if not entry.name.startswith("."):

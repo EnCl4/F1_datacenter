@@ -302,9 +302,20 @@ class Tab {
     await this.until(
       `(...a) => !!(${find})(...a)`, args, `an element: ${String(find)} ${JSON.stringify(args)}`,
     );
-    return this.run(`(...a) => {
+    // Rows of the drive list get their real height once they are in view (content-visibility),
+    // which moves them a frame after the jump: scroll again until the place stays the same.
+    const scroll = () => this.run(`(...a) => {
       const e = (${find})(...a);
       e.scrollIntoView({ block: "center", inline: "nearest" });
+      return Math.round(e.getBoundingClientRect().top);
+    }`, ...args);
+    for (let i = 0, before = null, top = await scroll(); i < 10 && top !== before; i += 1) {
+      await this.settle(2);
+      before = top;
+      top = await scroll();
+    }
+    return this.run(`(...a) => {
+      const e = (${find})(...a);
       const r = e.getBoundingClientRect();
       const x = r.x + r.width / 2, y = r.y + r.height / 2;
       const hit = document.elementFromPoint(x, y);

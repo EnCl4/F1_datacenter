@@ -1,9 +1,11 @@
-// `use`: every action that verification.md gives to it, in three tabs side by side.
+// `use`: every action that verification.md gives to it, in three tabs side by side, and then
+// the notes of deleted drives (feature 009) in one.
 import { kit } from "./kit.mjs";
 import { carChecks } from "./use_car.mjs";
 import { chooseChecks, theme } from "./use_choose.mjs";
 import { deleteChecks } from "./use_delete.mjs";
 import { homeChecks } from "./use_home.mjs";
+import { notesChecks } from "./use_notes.mjs";
 import { lapChecks, replayChecks } from "./use_lap.mjs";
 
 export async function use(context) {
@@ -23,4 +25,6 @@ export async function use(context) {
     // Deleting goes last: its repeats fill what is left of the minute.
     tab(replayChecks).then(() => deleteChecks(context)),
   ]);
+  // Alone: it times a page, and starts library servers of its own.
+  await notesChecks(context);
 }

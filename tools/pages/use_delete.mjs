@@ -8,7 +8,8 @@ import {
   atEnd, clock, dayLong, dayMonth, fail, lapTime, localMonth, must, notRun, plural, same, sessionType, sleep,
 } from "./util.mjs";
 
-const WARNING = "The drive and its original recording are removed for good. You cannot get them back.";
+export const WARNING = "The drive and its original recording are removed for good.";
+export const NOTE_STAYS = "Only a note stays in the Month page: circuit, type, time and number of laps.";
 const BUSY = "New recordings are being processed. Try again when they are done.";
 const newestFirst = (drives) => [...drives].sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
 const rowName = (d) => `Delete ${d.track_name}, ${sessionType(d.session_type_name)}, ${dayLong(d.started_at)} at ${clock(d.started_at)}`;
@@ -19,7 +20,7 @@ const windowOpen = (tab) => tab.run(() => !!document.querySelector("dialog[open]
 const waitClosed = (tab, ms = 15000) => tab.until(() => !document.querySelector("dialog[open]"), [], "the delete window to close", ms);
 
 /** Open the list of drives, with those without a full lap. */
-async function openList(k) {
+export async function openList(k) {
   if (!(await k.count(".plist"))) await k.press(".pick .sesb");
   await k.tab.until(() => !!document.querySelector(".plist .prow"), [], "the list of drives");
   const checked = await k.tab.run(() => document.querySelector(".filters input[type=checkbox]").checked);
@@ -27,26 +28,26 @@ async function openList(k) {
   await k.tab.settle(2);
 }
 
-async function fromList(k, d) {
+export async function fromList(k, d) {
   await openList(k);
   await k.tab.click((name) => window.$$("button").find((b) => b.getAttribute("aria-label") === name), rowName(d));
   await k.tab.until(() => !!document.querySelector("dialog[open]"), [], "the delete window");
 }
 
-async function fromSummary(k, d) {
+export async function fromSummary(k, d) {
   await k.go(`#/drive/${d.session_uid}`);
   await k.press("main button", "Delete this drive");
   await k.tab.until(() => !!document.querySelector("dialog[open]"), [], "the delete window");
 }
 
-async function typeName(k, text) {
+export async function typeName(k, text) {
   await k.tab.set(() => document.querySelector("#delete-name"), "");
   await k.tab.run(() => document.querySelector("#delete-name").focus());
   await k.tab.type(text);
   await k.tab.settle(2);
 }
 
-const submit = (k) => k.tab.click(() => document.querySelector("dialog button[type=submit]"));
+export const submit = (k) => k.tab.click(() => document.querySelector("dialog button[type=submit]"));
 const submitOff = (k) => k.tab.run(() => document.querySelector("dialog button[type=submit]").disabled);
 const keep = async (k) => {
   if (await windowOpen(k.tab)) await k.tab.click(() => window.$$("dialog button[type=button]")[0]);
@@ -91,7 +92,7 @@ sys.stdin.read()
 pq.write_table(table, path)
 `;
 
-const HOLD_LOCK = `
+export const HOLD_LOCK = `
 import sys
 from pathlib import Path
 from f1dc.config import Paths
@@ -131,7 +132,7 @@ export async function deleteChecks(context) {
       if (from === "the list") await k.go(`#/drive/${context.drives.race.session_uid}`);
       await open(k, d);
       const text = await k.text("dialog");
-      must(text.includes(WARNING), `the warning is missing: ${text}`);
+      must(text.includes(d.num_full_laps ? `${WARNING} ${NOTE_STAYS}` : WARNING), `the warning is missing: ${text}`);
       must(text.includes(`Type ${d.track_name} to confirm`), `it does not ask for the name: ${text}`);
       must(text.includes(d.track_name) && text.includes(dayLong(d.started_at)) && text.includes(clock(d.started_at)), `it does not say which drive: ${text}`);
       must(await submitOff(k), "the button is on before anything is typed");
@@ -190,7 +191,8 @@ export async function deleteChecks(context) {
       left.filter((x) => x.best_lap_ms && x.best_lap_ms === best.get(key(x))).map(rowName).sort(), "'Your best here' after deleting");
     const month = localMonth(d.started_at);
     await k.go(`#/month/${month}`);
-    const inMonth = left.filter((x) => localMonth(x.started_at) === month && x.num_full_laps > 0);
+    const notes = (await server.api("deleted-drives")).items;
+    const inMonth = [...left.filter((x) => x.num_full_laps > 0), ...notes].filter((x) => localMonth(x.started_at) === month);
     if (inMonth.length) same((await k.texts(".stats.totals > div"))[1], `Drives ${inMonth.length}`, "the month's drives");
     must(took <= 1000, `it took ${took} ms from the click until Home showed it`);
     return `${took} ms`;

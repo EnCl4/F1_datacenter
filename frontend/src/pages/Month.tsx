@@ -1,19 +1,28 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ask, useAnswer, type Circuit, type Drive } from "../api";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ask, useAnswer, type Circuit, type DeletedDrive, type Drive } from "../api";
 import { commonScale } from "../draw/geometry";
 import { Outline } from "../draw/Map";
-import { hasFullLap, monthsWithDrives, monthTotals, newBests } from "../drives";
+import {
+  drivesOfMonth,
+  hasFullLap,
+  monthsWithDrives,
+  monthTotals,
+  newBests,
+  notesLeft,
+} from "../drives";
 import * as format from "../format";
 import type { PageProps } from "../App";
 import { Head, Stat } from "../parts/Head";
-import { calendarCells, circuitsOfDay, dayKey, monthsAround } from "./month/calendar";
+import { calendarCells, dayKey, entriesOfDay, monthsAround } from "./month/calendar";
+import { DayBox, NoteBox, NoteButton } from "./month/Notes";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-/** A day with several drives at one circuit, while the driver chooses. */
+/** The opened button of a day: several drives at one circuit, or notes of deleted ones. */
 interface Choice {
   day: string;
   trackId: number;
+  gone: boolean;
 }
 
 const lapsOf = (drives: readonly Drive[]) =>
@@ -22,10 +31,35 @@ const lapsOf = (drives: readonly Drive[]) =>
     "lap",
   );
 
-export function Month({ drive, drives: all, address, go }: PageProps) {
+export function Month({
+  drive,
+  drives: all,
+  address,
+  go,
+  whenEmpty,
+}: Omit<PageProps, "drive"> & {
+  /** `null` in a library without drives: there can still be notes. */
+  drive: Drive | null;
+  /** Shown when there is no drive and no note either. */
+  whenEmpty?: ReactNode;
+}) {
   // Hidden here too, as in the list of drives (R2.4).
   const drives = useMemo(() => all.filter(hasFullLap), [all]);
-  const month = address.month ?? format.localMonth(drive.started_at);
+  const answer = useAnswer(ask.deletedDrives());
+  // A removed note leaves at once, without waiting for the notes to be read again.
+  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set<string>());
+  const notes = useMemo(
+    () => notesLeft(answer.data?.items ?? [], all).filter((n) => !removed.has(n.session_uid)),
+    [answer.data, all, removed],
+  );
+  const months = monthsWithDrives(drives, notes);
+  // Without a drive: the newest month with a note, which stays when that note is removed.
+  const newest = useRef<string>();
+  if (!drive && answer.data) newest.current ??= months.at(-1);
+  const month =
+    address.month ??
+    (drive ? format.localMonth(drive.started_at) : newest.current) ??
+    format.localMonth(new Date().toISOString());
   const circuits = useAnswer(ask.circuits());
   const outlines = useMemo(
     () => new Map(circuits.data?.items.map((c) => [c.track_id, c])),
@@ -33,10 +67,49 @@ export function Month({ drive, drives: all, address, go }: PageProps) {
   );
   const [choice, setChoice] = useState<Choice | null>(null);
 
+  // Where the focus goes once a removed note has left the page.
+  const refocus = useRef<{ row: number; button: number } | null>(null);
+  const noteRemoved = (note: DeletedDrive) => {
+    const rows = [...document.querySelectorAll<HTMLElement>("[data-remove]")];
+    const buttons = [...document.querySelectorAll(".cal button")];
+    refocus.current = {
+      row: rows.findIndex((row) => row.dataset.remove === note.session_uid),
+      button: buttons.findIndex((b) => b.getAttribute("aria-expanded") === "true"),
+    };
+    setRemoved((before) => new Set(before).add(note.session_uid));
+  };
+  // The next row of the box; else the button in that place of the calendar; else the title.
+  useEffect(() => {
+    const at = refocus.current;
+    if (!at) return;
+    refocus.current = null;
+    const rows = document.querySelectorAll<HTMLElement>("[data-remove]");
+    if (rows.length) return rows[Math.min(at.row, rows.length - 1)].focus();
+    const buttons = document.querySelectorAll<HTMLElement>(".cal button");
+    if (buttons.length) return buttons[Math.min(at.button, buttons.length - 1)].focus();
+    const title = document.querySelector<HTMLElement>("main h1");
+    if (title) title.tabIndex = -1;
+    title?.focus();
+  }, [removed]);
+
+  if (!answer.data && !answer.error) {
+    return (
+      <p className="m" role="status">
+        Loading…
+      </p>
+    );
+  }
+  if (!drive && !months.length && !address.month && !removed.size && !answer.error) {
+    return <>{whenEmpty}</>;
+  }
+
   const bests = newBests(drives, month);
   const better = drives.filter((d) => bests.has(d.session_uid)).reverse();
-  const totals = monthTotals(drives, month);
-  const { earlier, later } = monthsAround(monthsWithDrives(drives), month);
+  const totals = monthTotals(drives, month, notes);
+  const { earlier, later } = monthsAround(months, month);
+  const monthDrives = drivesOfMonth(drives, month);
+  const monthNotes = drivesOfMonth(notes, month);
+  const entries = (day: string) => entriesOfDay(monthDrives, monthNotes, day);
   const days = format.plural(totals.days, "day");
 
   const show = (to: string) => {
@@ -45,9 +118,12 @@ export function Month({ drive, drives: all, address, go }: PageProps) {
   };
   const open = (d: Drive) => go({ page: "drive", drive: d.session_uid });
   const chosen = choice?.day.startsWith(month)
-    ? (circuitsOfDay(drives, choice.day).find((list) => list[0].track_id === choice.trackId) ??
-      null)
+    ? (entries(choice.day).find(
+        (e) => e.gone === choice.gone && e.list[0].track_id === choice.trackId,
+      ) ?? null)
     : null;
+  const closeBox = () => setChoice(null);
+  const boxKey = choice && `${choice.day} ${choice.trackId} ${choice.gone}`;
 
   return (
     <>
@@ -69,6 +145,12 @@ export function Month({ drive, drives: all, address, go }: PageProps) {
         </button>
       </Head>
 
+      {answer.error ? (
+        <p className="error" role="alert">
+          {answer.error.message}
+        </p>
+      ) : null}
+
       {totals.drives ? (
         <div className="stats totals">
           <Stat label="Driving" value={format.minutes(totals.seconds)} />
@@ -87,26 +169,39 @@ export function Month({ drive, drives: all, address, go }: PageProps) {
         {calendarCells(month).map((day, i) => {
           if (day === null) return <div key={i} />;
           const key = dayKey(month, day);
-          const list = circuitsOfDay(drives, key);
+          const list = entries(key);
           return (
             <div key={i} className={list.length ? "on" : undefined}>
               <span className={list.length ? "r" : "m"}>{day}</span>
-              {list.map((here) => {
-                const [first] = here;
+              {list.map((entry) => {
+                const [first] = entry.list;
+                const on =
+                  choice?.day === key &&
+                  choice.trackId === first.track_id &&
+                  choice.gone === entry.gone;
+                const toggle = () =>
+                  setChoice(on ? null : { day: key, trackId: first.track_id, gone: entry.gone });
+                if (entry.gone) {
+                  return (
+                    <NoteButton
+                      key={`deleted ${first.track_id}`}
+                      notes={entry.list}
+                      thumb={<Thumb circuit={outlines.get(first.track_id)} colour="var(--mut)" />}
+                      open={on}
+                      onClick={toggle}
+                    />
+                  );
+                }
+                const here = entry.list;
                 const several = here.length > 1;
                 const isNew = here.some((d) => bests.has(d.session_uid));
-                const on = choice?.day === key && choice.trackId === first.track_id;
                 return (
                   <button
                     key={first.track_id}
                     type="button"
                     className="dayb daydrive"
                     aria-expanded={several ? on : undefined}
-                    onClick={() =>
-                      several
-                        ? setChoice(on ? null : { day: key, trackId: first.track_id })
-                        : open(first)
-                    }
+                    onClick={() => (several ? toggle() : open(entry.list[0]))}
                   >
                     <Thumb circuit={outlines.get(first.track_id)} />
                     <span>
@@ -125,14 +220,19 @@ export function Month({ drive, drives: all, address, go }: PageProps) {
         })}
       </div>
 
-      {chosen ? (
-        <Chooser
-          key={`${choice!.day} ${choice!.trackId}`}
-          drives={chosen}
-          bests={bests}
-          onOpen={open}
-          onClose={() => setChoice(null)}
-        />
+      {chosen && !chosen.gone ? (
+        <DayBox
+          key={boxKey}
+          title={`${chosen.list[0].track_name}, ${format.dayMonth(
+            chosen.list[0].started_at,
+          )}: choose a drive`}
+          onClose={closeBox}
+        >
+          <DriveTable drives={chosen.list} bests={bests} onOpen={open} />
+        </DayBox>
+      ) : null}
+      {chosen?.gone ? (
+        <NoteBox key={boxKey} notes={chosen.list} onClose={closeBox} onRemoved={noteRemoved} />
       ) : null}
 
       {better.length ? (
@@ -148,7 +248,13 @@ export function Month({ drive, drives: all, address, go }: PageProps) {
   );
 }
 
-function Thumb({ circuit }: { circuit: Circuit | undefined }) {
+function Thumb({
+  circuit,
+  colour = "var(--ink)",
+}: {
+  circuit: Circuit | undefined;
+  colour?: string;
+}) {
   if (!circuit) return null;
   return (
     <span className="thumb">
@@ -158,50 +264,9 @@ function Thumb({ circuit }: { circuit: Circuit | undefined }) {
         width={34}
         height={34}
         line={2.5}
-        colour="var(--ink)"
+        colour={colour}
       />
     </span>
-  );
-}
-
-/** The drives of one day at one circuit (R9.3). */
-function Chooser({
-  drives,
-  bests,
-  onOpen,
-  onClose,
-}: {
-  drives: Drive[];
-  bests: ReadonlySet<string>;
-  onOpen: (d: Drive) => void;
-  onClose: () => void;
-}) {
-  const box = useRef<HTMLElement>(null);
-  // It is below the calendar: bring it, and the keyboard, to it.
-  useEffect(() => {
-    box.current?.scrollIntoView({ block: "nearest" });
-    box.current?.querySelector<HTMLElement>("td button")?.focus();
-  }, []);
-  const close = () => {
-    document.querySelector<HTMLElement>(".daydrive[aria-expanded='true']")?.focus();
-    onClose();
-  };
-  return (
-    <section
-      ref={box}
-      className="rule"
-      onKeyDown={(event) => event.key === "Escape" && close()}
-    >
-      <div className="head">
-        <h2>
-          {drives[0].track_name}, {format.dayMonth(drives[0].started_at)}: choose a drive
-        </h2>
-        <button type="button" className="s" onClick={close}>
-          Close
-        </button>
-      </div>
-      <DriveTable drives={drives} bests={bests} onOpen={onOpen} />
-    </section>
   );
 }
 
