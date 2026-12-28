@@ -31,8 +31,8 @@ On the real library, 2026-12-27 (51 sessions).
 | Read all 71 laps of the longest race at once, 6 columns (median of 7) | 0.041 s, slowest 0.082 s | Zone results need no preparation (requirements, risk 4) |
 | Find the zones of a lap, and work through all laps | 0.02 s + 0.004 s | |
 | Number of zones, by the lap used to find them | Interlagos, car type 8: 6 or 7 in six drives. Silverstone, type 8: 8 or 9. Hungaroring: 10 or 11 | One lap must define the zones for everyone (D3) |
-| Position worked out from lap times against the game's own | Equal on all 230 laps compared, 8 races | The Race page can use it (D6) |
-| Setups in 54 recordings | 51 hold more than one, but only one drive had a real change: Bahrain time trial, 19 December, front wing 25 to 24 from lap 18. The game also sends another setup briefly, mostly at the start and at pit stops | The last value can be wrong (D5) |
+| Position worked out from lap times against the game's own | Equal on 476 of 477 laps in all races. On the other one, you passed a car at the line and the game's stored value was a moment old | The Race page can use it (D6) |
+| Setups in 54 recordings | 51 hold more than one, but only one drive had a real change: Bahrain time trial, 19 December, front wing 25 to 24, front ride height 35 to 31, rear 39 to 35 and brake bias 63 to 64, from lap 18. The game also sends another setup briefly, mostly at the start and at pit stops | The last value can be wrong (D5) |
 | Most frequent setup of each complete lap, all recordings | Finds that one change and no false one. In 5 recordings, the last, unfinished lap would be wrong | Only complete laps count (D5) |
 | Time from the end of recording to a session in place: 99 minutes of race, 2.2 GB | 48.3 s | A one-hour drive needs about 30 s; the limit is 60 s (risk 6) |
 | Sessions whose recording is gone | 0 of 51 | Every session can get its setup (risk 5) |
@@ -125,6 +125,8 @@ Without `reference`, it is the best lap of the drive. If there is none, it is th
 - `laps` holds every full lap with a trace. `reference_zones` holds the same values for the reference, without `loss_ms` and `sentence`.
 - With fewer than 3 full laps, `enough_laps` is `false`, and `best_zones_joined_ms`, `usual_loss_ms`, `brake_spread_m` and `typical_lap` are `null` (R4.5).
 - A lap with a gap in its data where a value is needed gets `null` for that value.
+- If no lap can define zones for the circuit and car type, `defined_by` is `null` and `zones` is empty; the laps are still listed, with empty zones. If the drive has no full lap with a trace, `reference` is `null`.
+- `typical_lap` and `best_zones_joined_ms` are `null` if no lap counts.
 
 ```python
 def find_zones(speed_kph: np.ndarray) -> list[int]                # slowest points, in metres
@@ -144,7 +146,7 @@ A zone ends halfway to the next slowest point. The first starts at 0 and the las
 
 | Value | Rule |
 |---|---|
-| `brake_start_m` | First metre from `max(start, m − 350)` to `m` where the brake is above 20 % |
+| `brake_start_m` | First metre from `max(start, m − 350)` to `m` where the brake is above 20 %. `null` if it already is at the first of them, because the real point is earlier |
 | `slowest_kph`, `slowest_at_m` | Lowest speed from `m − 60` to `m + 60`, inside the zone, and its metre |
 | `full_throttle_m` | First metre after `slowest_at_m`, inside the zone, where the throttle stays at 95 % or more for 16 m |
 | `later_kph` | Speed at `m + 100`, or at the end of the lap |
@@ -155,7 +157,7 @@ A zone ends halfway to the next slowest point. The first starts at 0 and the las
 | Value | Rule |
 |---|---|
 | `usual_loss_ms` | Median of `loss_ms` over the full laps except the reference, without values of 1500 ms or more, either way |
-| `brake_spread_m` | Standard deviation of `brake_start_m` over the full laps; `null` with fewer than 3 values |
+| `brake_spread_m` | Standard deviation of `brake_start_m` over the full laps, without safety car laps and without laps where the car was in the pit lane (`pit_status` not 0: the lap that enters it and the lap that leaves it). A lap on which the game only suggests a stop stays in. `null` with fewer than 3 values |
 | `typical_lap` | The counting lap, not the reference, whose `loss_ms` is closest to `usual_loss_ms`; the later one if equal |
 | `best_zones_joined_ms` | Best lap time plus, for each zone, the lowest negative `loss_ms` of the counting laps, or 0 |
 
@@ -170,6 +172,8 @@ The usual loss, the spread, the typical lap and the joined time always use the b
 | 3 | Only one of them is, and its direction agrees with `loss_ms` | "You were slower under braking." or "You were faster on the way out." |
 | 4 | `slowest` is 4 km/h or more, and its direction agrees | "Your slowest speed was 6 km/h lower." |
 | 5 | Otherwise | "The difference is spread over the zone, with no single clear cause." |
+
+While the difference is below 30 ms, the page writes "equal" instead of a number. If a rule needs a value that is missing, there is no sentence.
 
 Rule 2 is used only if at least one of the two agrees with `loss_ms`.
 
@@ -200,12 +204,15 @@ Error 409 `not_a_race` when the drive isn't a race or has no other cars.
 |---|---|
 | `position` | 1 + the number of cars with a smaller sum of lap times up to that lap. It stops at the first missing lap |
 | `to_you_ms` | Sum of the other car's lap times minus yours. Minus is ahead of you |
+| `laps_behind` | Laps you are ahead of it, minus if it is ahead. In a part recording: whole laps at the moment you ended your last lap |
+| `gap_ms` | `to_you_ms` on your last lap, or `null` if the car didn't finish that lap |
+| `finished` | The game's final result was recorded and holds your place |
 | `place` | The game's final position. In a race recorded only in part: the order after your last lap |
-| `out_on_lap` | The game says "did not finish", or in a part recording, the car stopped more than one lap before your last |
+| `out_on_lap` | The game's "retired" event for the car, or its final result "did not finish" or "retired". Corrected while building: counting missing laps called 18 lapped cars retired and missed 5 real ones |
 | `usual_pace_ms` | Median of (its lap − your lap), without differences of 4 s or more. Minus means it was faster |
 | `pit_laps` | Laps after which the age of your tyres went down. The in-lap mark isn't used: in one race it was set on five laps in a row |
 | `start_rival` | The car placed just ahead of you, or the one behind if you are first (Enzo, 2026-12-27) |
-| `kind` | `overtake`, `penalty`, `fastest`, `retired`, `winner`. Speed trap events are left out |
+| `kind` | `overtake`, `penalty`, `fastest`, `retired`, `winner`. Speed trap events are left out. A penalty of type 16 comes with every retirement, so it isn't shown as a penalty: it gives `retired` if the game sent no "retired" event for that car |
 | `about_you` | `gained`, `lost`, `other` or `null` when you aren't involved |
 
 Penalty texts name a cause only for corner cutting, because the numbers of the other causes haven't been checked.
@@ -217,13 +224,17 @@ Penalty texts name a cause only for corner cutting, because the numbers of the o
     "best": [ { "session_uid": "…", "lap_number": 19, "lap_time_ms": 89982,
                 "session_type_name": "Time Trial", "car_type_name": "F1 2023" } ] } ] }
 ```
-- `outline` is one `[x, z]` point every 32 m, whole metres, from the lap that defines the zones. `drives` counts all drives with a full lap.
+- `outline` is one `[x, z]` point every 32 m, whole metres, from the lap that defines the zones. `drives` counts all drives with a full lap. A circuit without any full lap isn't in the list, because it would be an empty card. The fastest counting lap at the circuit gives the outline, whatever the car type.
 - `best` has one row for each session type and car type. The big number on Home is the fastest of them, with its type (R11.3).
 - Outlines are kept in memory under the lap they come from.
 
 ### 4.4 Setups
 **Stored:** `setup.parquet` in each session's folder. One row per lap that has a lap time: `session_uid`, `lap_number`, and the 22 fields of `CarSetupData` with their names.
 - While reading a recording, count each setup, without `fuel_load`, for the current lap. When the session is built, the most frequent one is the lap's setup; if two are equal, the later one. `fuel_load` is the first value of the lap that came with it.
+- If the driver starts a lap again under the same number, only the setups since the last restart count. Corrected while building: on Bahrain lap 18, the setup of an abandoned try was sent almost as often as the right one (223 against 229 times).
+- A lap driven before the recording started has a time from the game but no setup, so it has no row.
+- In a race, a lap that the game marks as an "in lap" counts, unless the car was really in the pit lane. The game sets this mark for up to 10 laps before a stop, or without one. 20 laps in 4 races count from now on, and no best lap changes. Enzo's decision, 27 December.
+- Safety car status 3 is the formation lap. It no longer counts as a safety car in `laps.parquet`.
 - A setup whose values are all 0 is ignored. Without any complete lap or setup, there is no file, and the page says that the drive has no setup.
 
 **`GET /setups`**
@@ -233,16 +244,18 @@ Penalty texts name a cause only for corner cutting, because the numbers of the o
   "waiting": 3 }
 ```
 - One item for each run of laps with the same setup. `setup_id` is the same for equal setups in the whole library, leaving out `fuel_load`.
-- `waiting` counts the drives that haven't been processed again yet, so the page can say so.
+- `waiting` counts the drives that haven't been processed again yet, so the page can say so. A drive whose recording is gone isn't counted, because it would wait forever.
 - The setup of a drive is the one of its best lap, or of its last lap if it has none. If it changed during the drive, the page lists each one with its laps.
 
 ### 4.5 Changes to today's answers
 | Route | Change |
 |---|---|
 | `/sessions`, `/sessions/{uid}` | New: `car_type_name`. `formula` is already there |
+| `/sessions`, `/sessions/{uid}` | New: `num_full_laps`, the laps with a lap time. `num_laps` also counts an unfinished last lap, so the page couldn't tell which drives to hide (R3.4) |
 | `/sessions` | `limit` up to 5000, so the page can load the list once |
 | `/compare` | `context` gets `session_type_name`, `car_type_name` and `formula`; `differs` can hold `session_type_name` and `formula` |
 | `/laps?track_id=` | New: `car_type_name` |
+| `/compare` | `gap` is worked out by metre, not by row. Found while building: some laps have no row for the last 1 or 2 metres, so the gap at the line was up to 85 ms wrong, on 76 of 497 laps. `gap_ms` is `null` where one lap has no value |
 
 | `formula` | `car_type_name` |
 |---|---|
@@ -320,7 +333,7 @@ sequenceDiagram
 
 ### 5.4 Map: `draw/Map.tsx`
 - `x` goes right and `z` goes down, both at the same scale. That is north up and not mirrored (R1.7).
-- While comparing: thick orange where time is lost, thin blue where it is gained, grey where it is equal. "Lost" is a running difference that grows by more than 0.175 ms per metre over 192 m. Parts shorter than 64 m take the colour before them.
+- While comparing: thick orange where time is lost, thin blue where it is gained, grey where it is equal. "Lost" is a running difference that grows by more than 0.175 ms per metre over 192 m. The app looks at it every 8 m, because at every metre the noise of a real lap gives many tiny parts. Parts shorter than 64 m take the colour before them.
 - Alone: thick for brake above 5 %, thin for throttle at 95 % or more.
 - **Selection:** the map moves to the selected part in 0.6 s, and the rest fades to 35 %.
 - **Unrolling:** the direction at each metre is scaled from 1 to 0 in 0.6 s, so the circuit becomes a straight line. Its left and right ends match the charts below (R5.10).

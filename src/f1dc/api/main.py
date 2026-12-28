@@ -22,6 +22,7 @@ from f1dc.analysis.compare import CompareError
 from f1dc.api.processing import Processing
 from f1dc.api.routes import analysis as analysis_routes
 from f1dc.api.routes import car as car_routes
+from f1dc.api.routes import pages as pages_routes
 from f1dc.api.routes import sessions as sessions_routes
 from f1dc.config import Paths
 from f1dc.store.delete import DeleteError
@@ -82,6 +83,7 @@ def create_app(paths: Paths) -> FastAPI:
     app.include_router(sessions_routes.router, prefix="/api")
     app.include_router(analysis_routes.router, prefix="/api")
     app.include_router(car_routes.router, prefix="/api")
+    app.include_router(pages_routes.router, prefix="/api")
 
     @app.exception_handler(DeleteError)
     async def _delete_error(_request: Request, exc: DeleteError) -> JSONResponse:

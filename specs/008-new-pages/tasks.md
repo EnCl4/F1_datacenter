@@ -44,28 +44,28 @@ Tasks that don't share files run at the same time, each in its own copy of the c
 - If the design doesn't answer something, stop and ask.
 
 ## Step 1: the numbers
-### [ ] T1. Zones
+### [~] T1. Zones
 - **Do:** read all laps of a drive at once; find the zones; results per lap and per drive; the sentences
 - **Files:** `analysis/zones.py`, `store/catalog.py` (reading all laps, `car_type_name`); test `tests/unit/test_zones.py`
 - **Read:** design D1 to D4, 4.1, 4.5 (names of car types), 6
 - **Done when:** the tests pass, and on a copy of the library all laps of the 71-lap race take ≤ 0.2 s and no sentence goes against its numbers
 - **Req:** R4.4, R4.5, R6.1 to R6.5
 
-### [ ] T2. Race
+### [~] T2. Race
 - **Do:** positions, gaps, pace, tyre and weather runs, events in words
 - **Files:** `analysis/race.py`; test `tests/unit/test_race.py`
 - **Read:** design D6, 4.2
 - **Done when:** the tests pass, and in all real races your position is the game's own on every lap
 - **Req:** R10.1
 
-### [ ] T3. Setup per lap
+### [~] T3. Setup per lap
 - **Do:** count the setups of each lap, store the most frequent one, and change the ingest version
 - **Files:** `ingest/sessionizer.py`, `ingest/pipeline.py`, `ingest/__init__.py`, `store/schema.py`, `store/layout.py`; test `tests/integration/test_setup.py`
 - **Read:** design D5, D7, 4.4
 - **Done when:** the tests pass, the copy of the library has the one known change and no other, and all other files of the sessions are equal to before
 - **Req:** R8.6
 
-### [ ] T4. Routes and conditions
+### [~] T4. Routes and conditions
 - **Do:** circuits, setups, the four new routes, the new fields, and the two new conditions
 - **Files:** `analysis/library.py`, `analysis/compare.py`, `api/routes/pages.py`, `api/routes/sessions.py`, `api/main.py` (register the routes); tests `tests/contract/test_api_pages.py`, `tests/unit/test_compare.py`
 - **Read:** design 4.1 to 4.5, 6
@@ -76,7 +76,7 @@ Tasks that don't share files run at the same time, each in its own copy of the c
 **Gate:** Enzo approves the commit
 
 ## Step 2: the summary after a drive
-### [ ] T5. Summary after a drive
+### [~] T5. Summary after a drive
 - **Do:** `open --after-drive`, opening the summary once, and starting the library when the recorder window closes
 - **Files:** `launcher/app.py`, `cli/main.py`, `api/processing.py`, `api/main.py` (`serve`); test `tests/integration/test_after_drive.py`
 - **Read:** design D8, D9, 5.1, 6
@@ -87,14 +87,14 @@ Tasks that don't share files run at the same time, each in its own copy of the c
 **Gate:** Enzo approves the commit. It is made together with step 5 or later, because the summary's address needs the new pages
 
 ## Step 3: the base of the pages
-### [ ] T6. Shell
+### [~] T6. Shell
 - **Do:** navigation, address, colours and mode, formats, calls, recording status, processing line, choosing and deleting a drive, conditions
 - **Files:** `frontend/new.html`, `src/new.tsx`, `NewApp.tsx`, `address.ts`, `format.ts`, `drives.ts` (marks and lines worked out from the list), `calls.ts` (types and calls of design 4), `theme.css`, `theme.ts`, `parts/`; tests in `frontend/tests/`: `address.test.ts`, `format.test.ts`, `drives.test.ts`; `package.json` (`npm test`)
 - **Read:** design D10, D13 to D16, 3, 4, 5.2, 5.6, 5.7
 - **Done when:** `npm test` and `tsc` pass, and every kind of drive can be chosen and deleted on a copy of the library
 - **Req:** R1.1 to R1.3, R1.8, R2.1 to R2.7, R11.1 to R11.3, R12.1 to R12.6
 
-### [ ] T7. Chart and map
+### [~] T7. Chart and map
 - **Do:** the pointer shared by all, the scales, the chart and the map, with selecting, fading and unrolling
 - **Files:** `src/draw/cursor.ts`, `scale.ts`, `geometry.ts`, `Chart.tsx`, `Map.tsx`; tests in `frontend/tests/`: `scale.test.ts`, `geometry.test.ts`
 - **Read:** design D11, D12, 5.3, 5.4, 5.7

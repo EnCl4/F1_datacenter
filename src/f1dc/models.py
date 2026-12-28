@@ -207,5 +207,6 @@ class IngestResult:
     traces: dict[str, list] | None = None
     """Columnar per-metre lap traces (feature 002), or None if no lap had channel data."""
     tables: dict[str, tuple[list[dict], Any]] = field(default_factory=dict)
-    """Feature 003 tables: filename -> (rows, pyarrow schema). Always written, even empty,
-    so their presence means "processed at 1.2.0" and absence means "needs re-ingest"."""
+    """Filename -> (rows, pyarrow schema). Those of feature 003 are always written, even
+    empty, so their presence means "processed at 1.2.0" and absence means "needs re-ingest".
+    The setup file (feature 008) is only here if a lap has a setup."""

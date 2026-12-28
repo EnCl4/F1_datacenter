@@ -80,13 +80,13 @@ Result: ⬜ not run · ✅ pass · ❌ fail · ⚠️ exception accepted by Enzo
 |---|---|---|---|---|---|---|
 | R8.1, R8.2, R8.3, R8.5 | T | `use` on a race and a time trial | Values equal `/car`, `/laps` and `/trace` | ⬜ | | |
 | R8.4 | T | `use`: the Bahrain time trial of 19 December, tyre temperature | The sentence instead of a chart | ⬜ | | |
-| R8.6 | T | `tests/integration/test_setup.py`; process the whole copy again | A setup for every drive with a full lap | ⬜ | | |
-| R8.6 | T | Setups of all real drives | One change: Bahrain, 19 December, front wing 25 to 24 from lap 18. No other | ⬜ | | |
+| R8.6 | T | `tests/integration/test_setup.py`; process the whole copy again | A setup for every lap with a time, except laps driven before the recording started | ⬜ | | |
+| R8.6 | T | Setups of all real drives | One change: Bahrain, 19 December, from lap 18: front wing 25 to 24, ride heights 35 to 31 and 39 to 35, brake bias 63 to 64. No other | ⬜ | | |
 | R8.7 | T | `use`: that drive; compare it with Interlagos | Both setups with their laps, the drives that share them, and every difference | ⬜ | | |
 | R8.8 | I | Read every text of the setup view | No sentence links a setup to a time | ⬜ | | |
 | R9.1, R9.2 | T | `tests/drives.test.ts`; `use` on 4 months | Totals and marks equal those worked out from the session files | ⬜ | | |
 | R9.3 | T | `use`: a day with one drive and a day with several at one circuit | Opens it; else lets the driver choose | ⬜ | | |
-| R10.1 (Race) | T | `tests/unit/test_race.py`; positions of all real races against the game's own | All equal; lapped, retired and part-recorded races right | ⬜ | | |
+| R10.1 (Race) | T | `tests/unit/test_race.py`; positions of all real races against the game's own | Equal, except lap 18 of the Bahrain race of 9 October, where the game's stored value is a moment old; lapped, retired and part-recorded races right | ⬜ | | |
 | R10.1 | I | Each row of the table in R10.1, on the page | All reachable | ⬜ | | |
 
 ### Fair comparison and deleting
@@ -108,8 +108,8 @@ Result: ⬜ not run · ✅ pass · ❌ fail · ⚠️ exception accepted by Enzo
 | Q5 | T | `views`: every address the page asks for | Only `127.0.0.1` | ⬜ | | |
 | Q6 | I | `git diff --stat dev -- src/f1dc/capture src/f1dc/live`; checksums of the recordings in the copy before and after | Empty; the same | ⬜ | | |
 | Q7 | T | `check_fast_start.py start` and `start --new` | List ≤ 2.3 s (median of 6), browser ≤ 0.5 s | ⬜ | | |
-| All | T | `check_fast_start.py same` with the file saved before the change | Only the new fields of design 4.5 differ | ⬜ | | |
-| All | T | `check_fast_start.py rebuild` against the files of `dev` | The other files are equal, except the ingest version | ⬜ | | |
+| All | T | `check_fast_start.py same` with the file saved before the change | Only the new fields of design 4.5 differ, and `gap` on laps with missing metres | ⬜ | | |
+| All | T | `check_fast_start.py rebuild` against the files of `dev` | The other files are equal, except the ingest version, the safety car mark of formation laps, and the 20 race laps with only a suggested stop, which now count | ⬜ | | |
 | All | T | `pytest`, `pytest --raw <capture>`, `ruff check .`, `npm test`, `npx tsc --noEmit`, `npm run build` | All pass | ⬜ | | |
 | All | D | Enzo uses every page with his own drives, in both modes | He approves the look | ⬜ | | |
 

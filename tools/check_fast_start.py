@@ -40,6 +40,7 @@ COMPARE_LIMIT_S = 0.35
 READ_LIMIT_S = 0.03
 MAX_PRINTED = 20
 LIST_URL = "/api/sessions?limit=200"
+ADDED_FILES = {"setup.parquet"}  # not in libraries made before ingest 1.3.0
 
 
 # ---------------------------------------------------------------------------- the app
@@ -293,9 +294,7 @@ def started_at() -> float:
 
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.GetCurrentProcess.restype = wintypes.HANDLE
-    kernel32.GetProcessTimes.argtypes = [wintypes.HANDLE] + [
-        ctypes.POINTER(wintypes.FILETIME)
-    ] * 4
+    kernel32.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
     created, *others = (wintypes.FILETIME() for _ in range(4))
     if not kernel32.GetProcessTimes(kernel32.GetCurrentProcess(), created, *others):
         return time.time()
@@ -524,7 +523,9 @@ def table_differences(old_file: Path, new_file: Path) -> list[str]:
         return [f"{name}: schema differs"]
     if old.num_rows != new.num_rows:
         return [f"{name}: {old.num_rows} rows -> {new.num_rows}"]
-    ignored = {"ingested_at"} | ({"path"} if old_file.name == "recordings.parquet" else set())
+    ignored = {"ingested_at", "ingest_version"} | (
+        {"path"} if old_file.name == "recordings.parquet" else set()
+    )
     found = []
     for column in (c for c in old.column_names if c not in ignored):
         pairs = zip(old.column(column).to_pylist(), new.column(column).to_pylist(), strict=True)
@@ -572,7 +573,10 @@ def rebuild_one(data: Path, root: Path, uid: str, group: list, stored: dict):
             continue
         names = {p.name for p in old_dir.glob("*.parquet")}
         new_names = {p.name for p in new_dir.glob("*.parquet")}
-        found += [f"{new_dir.name}/{n}: only in one of the two" for n in names ^ new_names]
+        found += [
+            f"{new_dir.name}/{n}: only in one of the two"
+            for n in names ^ (new_names - (ADDED_FILES - names))
+        ]
         for name in sorted(names & new_names):
             found += table_differences(old_dir / name, new_dir / name)
     if not built:

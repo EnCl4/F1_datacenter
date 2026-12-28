@@ -42,6 +42,36 @@ GAP_THRESHOLD_M = 25.0
 WRAP_CLOCK_MS = 2_000
 WRAP_PREVIOUS_MS = 10_000
 
+
+class RestartWatch:
+    """Notices that a lap was started again under the same number (feature 008).
+
+    The lap clock goes back to 0 both then and at the finish of a session's last lap, but
+    only a restart also takes back the session's total distance (measured: Bahrain time
+    trial, 2026-12-19, lap 18, from 91.6 s to 0 and 10.8 km back). A flashback takes the
+    clock back to a time in the lap.
+    """
+
+    def __init__(self) -> None:
+        self._clock_ms = 0.0
+        self._total_m = 0.0
+        self._waiting = False
+        """Between a restart and the moment the lap clock runs: in the garage, or before the
+        line."""
+
+    def drops(self, clock_ms: float, total_m: float) -> bool:
+        """True if what the lap has gathered so far isn't part of its last try."""
+        restarted = (
+            clock_ms < WRAP_CLOCK_MS
+            and self._clock_ms > WRAP_PREVIOUS_MS
+            and total_m < self._total_m - REWIND_THRESHOLD_M
+        )
+        self._clock_ms, self._total_m = clock_ms, total_m
+        starts = (restarted or self._waiting) and clock_ms > 0
+        self._waiting = (restarted or self._waiting) and not starts
+        return restarted or starts
+
+
 #: Continuous channels: linearly interpolated onto the grid.
 CONTINUOUS = ("time_ms", "speed_kph", "throttle", "brake", "steer", "rpm", "g_lat", "g_lon", "x", "z")
 #: Discrete channels: the last value at or before each grid point. Interpolating a gear

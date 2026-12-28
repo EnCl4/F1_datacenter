@@ -13,6 +13,8 @@ specs/003-car-and-race-data/data-model.md. Rules measured on the reference race:
   the pit lane's metal surface are not. Runs closer than 5 m are merged.
 * **The lap closes at the line**, as in traces: a lap clock reset after the lap is well
   under way ends it, so the cool-down lap after the flag is not counted into it.
+* **A lap started again under the same number** keeps only its last try (feature 008). The
+  timeline and the events stay whole: they are what happened in the session, by its clock.
 """
 
 from __future__ import annotations
@@ -21,11 +23,11 @@ import math
 from collections import defaultdict
 from dataclasses import dataclass, field
 
+from f1dc.ingest.traces import WRAP_CLOCK_MS, WRAP_PREVIOUS_MS, RestartWatch
+
 WHEELS = ("fl", "fr", "rl", "rr")
 OFF_TRACK = {3: "rock", 4: "gravel", 5: "mud", 6: "sand", 7: "grass"}
 MERGE_GAP_M = 5.0
-WRAP_CLOCK_MS = 2_000
-WRAP_PREVIOUS_MS = 10_000
 DAMAGE_PARTS = (
     "front_left_wing", "front_right_wing", "rear_wing", "floor",
     "diffuser", "sidepod", "gearbox", "engine",
@@ -64,6 +66,7 @@ class _Lap:
     penalties: int = 0
     last_clock_ms: float = 0.0
     closed: bool = False
+    restarts: RestartWatch = field(default_factory=RestartWatch)
 
 
 @dataclass
@@ -111,6 +114,11 @@ class CarDataBuilder:
             self.current = record
         if record.closed:
             return
+        if record.restarts.drops(lap.current_lap_time_ms, lap.total_distance):
+            self._open = None
+            self._excursions = [e for e in self._excursions if e.lap != number]
+            record = self.laps[number] = _Lap(number, restarts=record.restarts)
+            self.current = record
         if (lap.current_lap_time_ms < WRAP_CLOCK_MS
                 and record.last_clock_ms > WRAP_PREVIOUS_MS):
             # The line was crossed, but the game kept the lap number (chequered flag).
