@@ -1,6 +1,6 @@
 # New Pages: Tasks
 
-> Status: approved 2026-12-27
+> Status: approved 2026-12-27, finished 2026-12-28
 > Requirements: `requirements.md` · Design: `design.md` · Verification: `verification.md`
 > `[ ]` to do · `[~]` in progress · `[x]` done (commit hash)
 
@@ -83,7 +83,7 @@ Tasks that don't share files run at the same time, each in its own copy of the c
 - **Done when:** the tests for R4.6, R4.7 and R4.8 pass, and the tests of `007` still pass
 - **Req:** R4.6 to R4.8, Q7
 
-### [ ] Review, all tests, commit message
+### [x] Review, all tests, commit message (9dc26ae, with step 5)
 **Gate:** Enzo approves the commit. It is made together with step 5 or later, because the summary's address needs the new pages
 
 ## Step 3: the base of the pages
@@ -154,16 +154,16 @@ Each page follows `prototype.html`, with what design 5.6 adds.
 **Gate:** Enzo sees the pages with his own drives, then approves the commit
 
 ## Step 5: the switch
-### [~] T15. Switch to the new pages
+### [x] T15. Switch to the new pages
 - **Do:** make the new shell `App.tsx` and `calls.ts` the new `api.ts`; remove `new.html`, `new.tsx`, the old pages, `charts/`, `styles.css` and `uplot`; the title and icon; the new name in the recorder window and the desktop shortcuts' texts
 - **Done when:** nothing from the old pages is left, `npm run build` passes, and every row of R10.1 is reachable
 - **Req:** R1.1, R10.1
 
-### [ ] Review, build, commit message
+### [x] Review, build, commit message (9dc26ae)
 **Gate:** Enzo approves the commit, together with step 2
 
 ## Last step: verification
-### [~] T16. Run every check left in `verification.md` and fill in results and evidence
+### [x] T16. Run every check left in `verification.md` and fill in results and evidence
 - Enzo does three: a real drive with the summary at the end, the direction of the Interlagos map, and the look of every page
 - Then update `CHANGELOG.md`, `specs/README.md`, `Implementation.md` (remove #2, change #4), `README.md`, `CLAUDE.md` if a rule changed, and the vault notes
 

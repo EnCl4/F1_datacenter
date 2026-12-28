@@ -4,9 +4,8 @@ The only place in this repo that says what comes next. Finished work is in [`CHA
 
 ## Next version (v0.2)
 
-1. **008 New pages**: built. Two checks need Enzo: a real drive with the summary at the end, and the direction of the Interlagos map.
-2. **Live page**: its own spec, right after 008.
-3. **Time difference on the wheel**: `live/reference.py` picks the best past lap at the circuit without looking at the car type, so it can compare with a lap of another car. It also takes the row of a trace for its metre. Found while building 008, which doesn't change `live/`.
+1. **Live page**: its own spec.
+2. **Time difference on the wheel**: `live/reference.py` picks the best past lap at the circuit without looking at the car type, so it can compare with a lap of another car. It also takes the row of a trace for its metre. Found while building 008, which doesn't change `live/`.
 
 ## Pending checks (v0.1)
 

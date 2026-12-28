@@ -1,6 +1,6 @@
 # New Pages: Verification
 
-> Status: plan approved 2026-12-27, run 2026-12-28
+> Status: plan approved 2026-12-27, all checks passed 2026-12-28
 > Requirements: `requirements.md` · Design: `design.md` · Tasks: `tasks.md`
 
 ## 1. Setup
@@ -34,7 +34,7 @@ Result: ⬜ not run · ✅ pass · ❌ fail · ⚠️ exception accepted by Enzo
 | R1.4 | T | `use`: lost and gained parts of the map and the zone list | Different sign or thickness each time | ✅ | `use`: thicker and thinner on the map; sign and height in the list | 2026-12-28 |
 | R1.5, R1.6 | T | `views` | 0 failures | ✅ | 54 views, 0 failures | 2026-12-28 |
 | R1.6 | T | `use`: a time trial on Race, a drive without a setup on Car, a lap without a trace on Lap | One sentence each, no empty chart | ✅ | `use`, 4 checks | 2026-12-28 |
-| R1.7 | T | `tests/geometry.test.ts`: points with a known place; then Enzo compares Interlagos with an official map | x to the right, z down, same scale; Enzo agrees | ⬜ | | |
+| R1.7 | T | `tests/geometry.test.ts`: points with a known place; then Enzo compares Interlagos with an official map | x to the right, z down, same scale; Enzo agrees | ✅ | `npm test`; Enzo compared Interlagos: the same direction | 2026-12-28 |
 | R1.8 | T | `use`: go through every page with only the keyboard | Every button, link, drive, zone and chart can be reached and used | ✅ | `use`, 6 checks | 2026-12-28 |
 | R2.1, R2.5 | T | `use`: choose a drive, then visit the 4 pages | The same circuit, type, date and car type on each | ✅ | `use` | 2026-12-28 |
 | R2.2, R2.3, R2.4 | T | `use`: open the list, use each filter, ask for drives without a full lap | Rows equal those worked out from the session files, newest first | ✅ | `use`: 51 drives | 2026-12-28 |
@@ -56,7 +56,7 @@ Result: ⬜ not run · ✅ pass · ❌ fail · ⚠️ exception accepted by Enzo
 | R4.6 | T | The 99-minute race as a new recording: time from closing to the browser call | ≤ 60 s. It is longer than the hour the limit asks for | ✅ | 52.5, 52.6 and 53.5 s; the first run took 71.2 s, see section 3 | 2026-12-28 |
 | R4.7 | T | `test_after_drive.py`: a recorder starts before the drive is ready | Browser not called | ✅ | `test_after_drive.py` | 2026-12-28 |
 | R4.8 | T | `test_after_drive.py`: no counting lap | Browser not called; the library ends if it was started for this | ✅ | `test_after_drive.py` | 2026-12-28 |
-| R4.6, R4.7 | D | Enzo drives, closes the recorder window and waits | The summary opens by itself; during the drive nothing appeared over the game | ⬜ | | |
+| R4.6, R4.7 | D | Enzo drives, closes the recorder window and waits | The summary opens by itself; during the drive nothing appeared over the game | ✅ | Enzo drove and the summary opened by itself; he reported nothing over the game | 2026-12-28 |
 
 ### Lap
 | Req | Method | How to check | Pass when | Result | Evidence | Date |
