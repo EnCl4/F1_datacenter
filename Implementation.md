@@ -4,8 +4,8 @@ The only place in this repo that says what comes next. Finished work is in [`CHA
 
 ## Next version (v0.2)
 
-1. **009 Record button** (#17): all documents approved on 2026-12-28, being built.
-2. **Live page**: its own spec, after 009.
+1. **Live page**: its own spec.
+2. **The last seconds of a recording** (#19): a bug, small.
 3. **Time difference on the wheel**: `live/reference.py` picks the best past lap at the circuit without looking at the car type, so it can compare with a lap of another car. It also takes the row of a trace for its metre. Found while building 008, which doesn't change `live/`.
 
 ## Pending checks (v0.1)
@@ -58,7 +58,6 @@ Everything below is out of the scope of v0.1:
 | 14 | Acting on wheel → PC messages | live | spec 004 FR-021 |
 | 15 | Chip temperatures of the wheel | live + data | F1 Steering Wheel, 2026-12-26 |
 | 16 | Rename the project to Racing Data Center | all | owner, 2026-12-27 |
-| 17 | Record button in the recorder window | capture | owner, 2026-12-27 |
 | 18 | Safer check before an original recording is removed | data | spec 007 |
 | 19 | **Bug:** closing the window can lose the last seconds of a recording | capture | spec 009; owner, 2026-12-28: later, separately |
 
@@ -153,12 +152,6 @@ Everything below is out of the scope of v0.1:
 - **What**: use the new name everywhere: the repository and its folder, the `f1dc` package and command, the documents and the SysDev vault.
 - **Why deferred**: the owner decided on 2026-12-27 that only what the app shows changes for now (spec 008), and asked to be reminded of the rest.
 - **How it integrates**: best done before Assetto Corsa support, because the current name says F1. The vault part needs an approved proposal, and F1 Steering Wheel and Strategists refer to this project by its current name. The library in `C:\F1Data` can stay where it is.
-
-## 17. Record button in the recorder window
-
-- **What**: a button that stops and starts saving while the wheel keeps getting its live data. Today opening the window starts the recording and closing it stops both.
-- **Why deferred**: it changes the recorder, so it needs its own spec. The owner decided on 2026-12-27 that saving is on when the window opens, because a session that isn't recorded can't be recovered, and the button turns it off.
-- **How it integrates**: the recorder already forwards every datagram to the live service (`Recorder._forward_datagram` in `capture/recorder.py`), apart from writing it. Not saving on purpose needs a constitution amendment (principle I, non-negotiable). The summary after a drive (spec 008, R4.6) would then open when the button is pressed.
 
 ## 18. Safer check before an original recording is removed
 

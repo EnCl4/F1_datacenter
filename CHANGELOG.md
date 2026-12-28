@@ -12,6 +12,8 @@ All notable changes to this project. Format based on [Keep a Changelog](https://
 - **Replay** of a lap, alone or against another (008).
 - **Car setup** of every lap, compared between drives (008).
 - The summary of a drive opens by itself when the recorder is closed (008).
+- **Record button** (009): choose in the recorder window whether a drive will be saved. When you close the window, it asks which drives to keep. Everything is recorded until then, and in doubt a drive is kept.
+- **Notes of deleted drives** (009): the Month page still shows when and where you drove, and for how many laps. A note can be removed.
 - `tools/check_pages.mjs`: opens every page with every drive of a copy of the library, uses every action and measures the times.
 - `tools/check_fast_start.py`: measures the start and the answers, and compares all data before and after a change.
 
@@ -19,7 +21,7 @@ All notable changes to this project. Format based on [Keep a Changelog](https://
 - The app is called Racing Data Center in everything it shows, and `tools/install_shortcut.ps1` gives the shortcuts the new name (008). The project keeps its name for now.
 - Laps with another session type or car type say so when they are compared (008, constitution 1.3.0).
 - Race laps that the game marks as "in lap" count unless the car was really in the pit lane (008).
-- The library processes all sessions once more, in the background, at the first start after this change (ingest 1.3.0).
+- The library processes all sessions once more, in the background, at the first start after this change (ingest 1.4.0).
 - Comparing two laps and opening a session are 2 to 5 times faster (007).
 - Opening the library twice shows the one that is already running instead of an error (007).
 
@@ -27,6 +29,8 @@ All notable changes to this project. Format based on [Keep a Changelog](https://
 - The old pages, with their G-G diagram, and the package `uplot` (008).
 
 ### Fixed
+- A drive shows the time it really started. It was late by the time the recorder had been open, up to 4 hours, and could be on the next day in the Month page (009).
+- Deleting a drive can no longer leave half of it when it is interrupted (009).
 - The time gap of two laps is taken at the same metre. It was up to 85 ms wrong at the line when a lap lacked its last metres (008).
 - A restarted lap keeps only the values since its last restart (008).
 - The formation lap no longer counts as a safety car lap (008).
