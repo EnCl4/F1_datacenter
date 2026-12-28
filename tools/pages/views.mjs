@@ -28,12 +28,28 @@ const pressAll = (...steps) => async (tab) => {
   for (const step of steps) await step(tab);
 };
 
-function listViews({ drives, bare }) {
+function listViews({ drives, bare, notes }) {
   const views = [];
   const add = (page, name, hash, open) => views.push({ page, name, hash, open });
   add("Home", "home", "#/");
-  const months = [...new Set(drives.full.map((d) => localMonth(d.started_at)))].sort();
+  const months = [...new Set([...drives.full, ...notes].map((d) => localMonth(d.started_at)))].sort();
   for (const month of months) add("Month", `month ${month}`, `#/month/${month}`);
+  if (notes.length) {
+    const month = localMonth(notes[0].started_at);
+    // The page keeps what was opened while it isn't left, so a second press would close it.
+    const opened = async (tab) => {
+      await tab.run(() => {
+        const button = window.$$(".daynote")[0];
+        if (button.getAttribute("aria-expanded") !== "true") button.click();
+      });
+      await tab.ready();
+    };
+    add("Month", `month ${month}, a note opened`, `#/month/${month}`, opened);
+    add("Month", `remove window ${month}`, `#/month/${month}`, pressAll(opened, async (tab) => {
+      await tab.run(() => document.querySelector("[data-remove]").click());
+      await tab.until(() => !!document.querySelector("dialog[open]"));
+    }));
+  }
   add("Month", "month without driving", "#/month/2000-01");
 
   for (const d of drives.full) {
@@ -129,7 +145,8 @@ export async function views(context) {
     bare = `#/lap/${d.session_uid}/${lap.lap_number}`;
     break;
   }
-  let list = listViews({ ...context, bare });
+  const notes = (await api("deleted-drives").catch(() => ({ items: [] }))).items;
+  let list = listViews({ ...context, bare, notes });
   if (only) list = list.filter((v) => `${v.page} ${v.name} ${v.hash}`.toLowerCase().includes(only.toLowerCase()));
   if (!list.length) return report.line("not run", "views", `no view matches "${only}"`);
 
@@ -167,7 +184,7 @@ export async function views(context) {
           const where = `${view.hash} ${scheme} ${width}px`;
           for (const [key, problems] of Object.entries(found)) for (const p of problems) note(key, view, where, p);
         }
-        if (view.name.startsWith("delete window")) await tab.key("Escape");
+        if (/^(delete|remove) window/.test(view.name)) await tab.key("Escape");
       } catch (error) {
         note("console", view, `${view.hash} ${scheme}`, `the view could not be checked: ${error.message.slice(0, 200)}`);
         await tab.open(url);

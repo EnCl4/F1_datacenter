@@ -36,6 +36,11 @@ Result: ⬜ not run · ✅ pass · ❌ fail · ⚠️ exception accepted by Enzo
 | R3.8 | T | No drive; only menu recordings; real menu recordings | No question | ⬜ | | |
 | R3.10 | T | Enter with all on "Keep", and with one on "Delete" | Confirms; does nothing | ⬜ | | |
 
+### Start times
+| Req | Method | How to check | Pass when | Result | Evidence | Date |
+|---|---|---|---|---|---|---|
+| D11 | T | Process the real drives again on a copy, against ingest 1.3.0 | Start equal to the recording's name; nothing else changes than start, end and version | ⬜ | | |
+
 ### Nothing is lost
 | Req | Method | How to check | Pass when | Result | Evidence | Date |
 |---|---|---|---|---|---|---|

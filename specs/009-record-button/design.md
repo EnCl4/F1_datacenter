@@ -54,6 +54,7 @@ On a copy of the real library, 2026-12-28.
 | D7 | Deleting uses the code of `delete_session`: rename everything first, undo if one fails, then remove | New code | It is tested, and it never leaves a drive half deleted | R3.6, R4.2 |
 | D8 | Notes are in `deleted_drives.json`, in the data folder and outside `derived/` | In `derived/` | `derived/` may be removed and built again | R7.10 |
 | D9 | The note is saved before the drive is deleted, and taken back if deleting fails | After | A drive never disappears without its note | R7.3 |
+| D11 | The start of a drive is the time in the name of its first recording, everywhere. Ingest 1.4.0 corrects the library, which processes all drives once more | Correct only the notes | The library added the time since the recorder was opened: 47 of 47 drives were late, 12 of them by over an hour. A note would have shown another time than its drive. Approved by Enzo on 2026-12-28 | R3.2, R7.1 |
 | D10 | A drive that is partly in the library from an earlier window isn't deleted if its new part was already processed | Rebuild the session from what is left | Very rare. Keeping it is safe, and it can be deleted in the library | R2.5, R4.2 |
 
 ## 3. Structure
@@ -64,9 +65,12 @@ On a copy of the real library, 2026-12-28.
 | `src/f1dc/launcher/question.py` | new | The question, drawn in the same window |
 | `src/f1dc/ingest/recorded.py` | new | The drives of a window, read from the end of their recordings |
 | `src/f1dc/store/window.py` | new | Reading and writing `window.json` |
+| `src/f1dc/store/journal.py` | new | What is being deleted, to undo or finish it after an interruption (4.6) |
+| `src/f1dc/store/recorder.py` | new | Reads the status again when Windows refuses it for a moment |
 | `src/f1dc/store/notes.py` | new | Reading, adding and removing notes |
 | `src/f1dc/store/delete.py` | changed | Common deletion code; deleting drives of a window; notes |
 | `src/f1dc/ingest/pipeline.py` | changed | Leaves out the drives of D5 |
+| `src/f1dc/ingest/sessionizer.py` | changed | Right start and end of a session (D11) |
 | `src/f1dc/api/processing.py` | changed | The first run also waits while the state is `choosing` |
 | `src/f1dc/api/routes/car.py` | changed | Routes of the notes |
 | `src/f1dc/cli/main.py` | changed | `f1dc window list` and `f1dc window delete`, not shown in the help |
@@ -92,14 +96,15 @@ Prints one JSON object with the drives whose recording started at or after `TIME
     "locked": null } ] }
 ```
 - **End of the recording:** find the first place in the last 8 MB where four records in a row fit, then read on. Parsers are chosen by (format, id, version), as everywhere (constitution III). Unknown packets are skipped.
-- **Laps:** entries with a time in the last Session History of the driver's car, from the first lap that the recording saw.
+- **Laps:** entries with a time in the last Session History of the driver's car, also laps from before the recording began, because the game still lists them. The library counts the same way.
 - **Not a drive (R3.8):** recordings under 100 kB in total (`SMALL_SESSION_BYTES`), and those without a Session packet that are under that size.
 - **Unreadable:** a larger recording that can't be read is listed with `null` values and "Unknown circuit", so the driver can still keep or delete it. It leaves no note.
 - `locked`: `null`, or the reason why it can't be deleted: `"starred"` (R4.4) or `"earlier_part"` (D10).
 
-### 4.3 `f1dc window delete --since TIME UID [UID ...]`
+### 4.3 `f1dc window delete --since TIME [--listed TIME] UID [UID ...]`
+- `--listed`: when the window listed its drives. A drive that was recorded further after that is refused, for example by a second window.
 - Refuses any drive that `list` wouldn't give (R4.3) or that is locked.
-- Takes the write lock, trying again every 0.2 s for up to 60 s. While it waits, it prints `{"waiting": "<who has the lock>"}` once.
+- Takes the write lock, trying again every 0.2 s for up to 60 s. While it waits, it prints `{"waiting": "<who has the lock>"}` once. With the lock, it prints `{"working": true}` before it changes anything, and the window takes "Keep everything" away.
 - Then prints one line per drive: `{"session_uid": "…", "deleted": true}` or `{"session_uid": "…", "deleted": false, "reason": "…"}`. One failure doesn't stop the others.
 - Deletes only recordings that started since `TIME` (R2.5), and the session in the library if all its recordings are among them.
 
@@ -120,6 +125,16 @@ Prints one JSON object with the drives whose recording started at or after `TIME
 | `DELETE /api/deleted-drives/{session_uid}` | `{ "removed": true }`; 404 `note_not_found`; 409 `busy` |
 | `DELETE /api/sessions/{uid}` | As today, and it leaves a note |
 | `GET /api/status` | `state` can be `choosing` |
+
+### 4.6 `deleting.json`, in the data folder
+Several files can't be renamed in one step, so an interruption could leave half a drive. Each deletion is therefore written down first:
+1. Write the entry: every file with its hidden name, and whether this deletion adds the note.
+2. Add the note, and rename everything.
+3. Look once more: a new recording, a star, or being recorded refuses it.
+4. Mark the entry as final, by replacing the file. **This one step is the deletion.**
+5. Remove the hidden files, then the entry.
+
+The next processing or deletion undoes an entry that isn't final and finishes one that is. A damaged file is never guessed at: processing and deleting then stop with the reason.
 
 ## 5. Behaviour
 ### 5.1 The window while recording
@@ -170,7 +185,10 @@ Prints one JSON object with the drives whose recording started at or after `TIME
 | The window crashes, or the PC restarts | The status gets old after 10 s | Everything is processed and kept | R4.1 |
 | A recording is open in another program | The rename fails | Undone for that drive; its name and the reason are shown; the others go on | R4.2 |
 | The library is processing at that moment | The lock is taken | Wait up to 60 s, with "Keep everything" | R4.2 |
-| Some files can't be removed after the rename | As today | They stay hidden and can't come back; the window names them | R4.2 |
+| Some files can't be removed after the rename | As today | They stay hidden and can't come back; the window names them, and the next processing tries again | R4.2 |
+| The delete command is ended at any moment | `deleting.json` is there | Undone or finished at the next processing or deletion (4.6) | R4.2 |
+| The PC sleeps during the question | The status gets old | The drives may be processed and shown until the answer comes; it still counts | R5.1 |
+| The recorder is ended by force, so up to 1 MB at the end may be missing | As before this feature | None here: #19 of `Implementation.md` | R3.2 |
 | The note can't be saved | Error while writing | The drive isn't deleted | R7.3 |
 | The recording ends in the middle of a packet | Always possible: the recorder is ended from outside | Read up to the last complete one, as today | R3.2 |
 | The library was opened in the middle and shows a saved drive that is then deleted | It is in `derived/` | Both are deleted, and the list on the page changes at its next look (≤ 5 s) | R5.1 |

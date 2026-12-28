@@ -60,6 +60,7 @@ Everything below is out of the scope of v0.1:
 | 16 | Rename the project to Racing Data Center | all | owner, 2026-12-27 |
 | 17 | Record button in the recorder window | capture | owner, 2026-12-27 |
 | 18 | Safer check before an original recording is removed | data | spec 007 |
+| 19 | **Bug:** closing the window can lose the last seconds of a recording | capture | spec 009; owner, 2026-12-28: later, separately |
 
 ---
 
@@ -164,3 +165,9 @@ Everything below is out of the scope of v0.1:
 - **What**: before the original of a compressed recording is removed, compare the full content instead of only its size, and make sure the copy is really on the disk.
 - **Why deferred**: found while building 007, but it is older. It only matters if the power fails at that moment, or if a copy has the right size and wrong content.
 - **How it integrates**: `compress_log` and `_verify` in `ingest/compress.py`: hash both while reading, and `os.fsync` the copy before `os.replace`.
+
+## 19. The last seconds of a recording
+
+- **What**: the recorder writes to the disk in blocks of 1 MB (about 3 s of driving), and the recorder window ends it by force. What is still in memory then is lost: up to 3 s, which can hold the time of the last lap if the window is closed right after the line. A drive that is followed by another one is complete.
+- **Why deferred**: found while testing 009 on 2026-12-28, but it is as old as the recorder. The owner chose to fix it separately.
+- **How it integrates**: `_stop_process(self._proc)` in `LauncherApp.on_close` (`launcher/app.py`) would first ask: start `f1dc record` with a pipe as stdin, and let `cmd_record` (`cli/main.py`) call `recorder.stop()` when it reads "stop". An end of the pipe must not stop it, so that it goes on recording if the window crashes. Force only after 5 s. `src/f1dc/capture/` needs no change.

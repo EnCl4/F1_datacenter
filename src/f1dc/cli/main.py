@@ -15,8 +15,10 @@ import json
 import logging
 import os
 import signal
+import stat
 import sys
 import threading
+import time
 import traceback
 from pathlib import Path
 
@@ -41,7 +43,8 @@ def build_parser() -> argparse.ArgumentParser:
         "-v", "--verbose", action="count", default=0,
         help="show diagnostic logging; repeat for debug detail",
     )
-    sub = parser.add_subparsers(dest="command", required=True)
+    # With a metavar, the usage doesn't list the commands, so hidden ones stay hidden.
+    sub = parser.add_subparsers(dest="command", required=True, metavar="command")
 
     p_record = sub.add_parser("record", help="capture telemetry until stopped")
     _add_common(p_record)
@@ -101,6 +104,21 @@ def build_parser() -> argparse.ArgumentParser:
     _add_common(p_delete)
     p_delete.add_argument("session_uid")
     p_delete.add_argument("--confirm", required=True, help="the session's circuit name")
+
+    # How the recorder window lists its drives (feature 009). Without help, it isn't shown.
+    p_window = sub.add_parser("window")
+    window_sub = p_window.add_subparsers(dest="window_command", required=True)
+    w_list = window_sub.add_parser("list", help="the drives recorded since a moment, as JSON")
+    _add_common(w_list)
+    w_list.add_argument("--since", type=float, required=True, metavar="TIME", help="a Unix time")
+    w_delete = window_sub.add_parser("delete", help="PERMANENTLY delete some of these drives")
+    _add_common(w_delete)
+    w_delete.add_argument("--since", type=float, required=True, metavar="TIME", help="a Unix time")
+    w_delete.add_argument(
+        "--listed", type=float, metavar="TIME",
+        help="when the drives were listed; a drive recorded further since then is kept",
+    )
+    w_delete.add_argument("session_uids", nargs="+", metavar="UID")
 
     p_star = sub.add_parser("star", help="keep a session's raw log permanently")
     _add_common(p_star)
@@ -237,9 +255,6 @@ def cmd_wheel(args: argparse.Namespace) -> int:
         return 0
 
     if args.wheel_command == "replay":
-        import threading
-        import time
-
         from f1dc.live import config as wheel_config
         from f1dc.live.engine import LiveEngine
         from f1dc.live.link import SerialLink
@@ -302,6 +317,18 @@ def _end_when_closed(pipe: int) -> None:
     os._exit(EXIT_APP_GONE)
 
 
+def _end_with_the_app() -> None:
+    """End this process when whoever started it closes its stdin.
+
+    The pipe is read from a copy, and fd 0 left empty: on Windows, a library that looks at
+    stdin while another thread waits on it can hang.
+    """
+    app = os.dup(0)
+    with open(os.devnull, "rb") as nothing:
+        os.dup2(nothing.fileno(), 0)
+    threading.Thread(target=_end_when_closed, args=(app,), daemon=True).start()
+
+
 def _ingest_as_child(args: argparse.Namespace) -> int:
     """``ingest --child`` (feature 007, design 4.3).
 
@@ -311,12 +338,7 @@ def _ingest_as_child(args: argparse.Namespace) -> int:
     events = os.fdopen(os.dup(1), "wb")
     os.dup2(2, 1)
     sys.stdout = sys.stderr
-    # The pipe is read from a copy, and fd 0 left empty: on Windows, a library that looks at
-    # stdin while another thread waits on it can hang.
-    app = os.dup(0)
-    with open(os.devnull, "rb") as nothing:
-        os.dup2(nothing.fileno(), 0)
-    threading.Thread(target=_end_when_closed, args=(app,), daemon=True).start()
+    _end_with_the_app()
 
     started = False
 
@@ -474,6 +496,12 @@ def cmd_prune(args: argparse.Namespace) -> int:
     return run_prune(paths, args.older_than, dry_run=args.dry_run, assume_yes=args.yes)
 
 
+NOTE_STAYS = (
+    "a note of the drive stays in the calendar of the Month page: when, where, its type, its "
+    "length and its number of full laps"
+)
+
+
 def cmd_delete(args: argparse.Namespace) -> int:
     from f1dc.store.delete import DeleteError, delete_session
 
@@ -485,10 +513,44 @@ def cmd_delete(args: argparse.Namespace) -> int:
         if exc.report is not None:
             for path in exc.report.left_behind:
                 print(f"  left behind: {path}", file=sys.stderr)
+            if exc.report.has_note:
+                print(NOTE_STAYS)
         return 2 if exc.code.startswith("confirmation") else 3
     for path in report.removed:
         print(f"deleted {path}")
+    if report.has_note:
+        print(NOTE_STAYS)
     return 0
+
+
+def cmd_window(args: argparse.Namespace) -> int:
+    """What the recorder window runs when it is closed (feature 009, design 4.2 and 4.3).
+
+    stdout carries JSON alone, one object per line.
+    """
+    paths = load_paths(args.data_dir, allow_sync_root=args.allow_sync_root)
+    if args.window_command == "delete":
+        return _delete_from_window(args, paths)
+
+    from f1dc.ingest.recorded import drives_since
+
+    drives = drives_since(paths, args.since)
+    print(json.dumps({"drives": [drive.to_dict() for drive in drives]}))
+    return 0
+
+
+def _delete_from_window(args: argparse.Namespace, paths: Paths) -> int:
+    listed = time.time() if args.listed is None else args.listed
+    if stat.S_ISFIFO(os.fstat(0).st_mode):  # the window: without it, nothing goes on
+        _end_with_the_app()
+
+    from f1dc.store.delete import delete_window_drives
+
+    def say(line: dict) -> None:
+        print(json.dumps(line), flush=True)
+
+    deleted = delete_window_drives(paths, args.since, args.session_uids, say, listed=listed)
+    return 0 if deleted else 3
 
 
 def cmd_star(args: argparse.Namespace) -> int:
@@ -511,6 +573,7 @@ COMMANDS = {
     "prune": cmd_prune,
     "star": cmd_star,
     "delete": cmd_delete,
+    "window": cmd_window,
     "live": cmd_live,
     "wheel": cmd_wheel,
 }

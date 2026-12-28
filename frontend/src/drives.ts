@@ -4,7 +4,7 @@
  * Every function takes the list as the server sends it, newest first. No JSX here:
  * `npm test` loads this file.
  */
-import type { Drive } from "./api.ts";
+import type { DeletedDrive, Drive } from "./api.ts";
 import { localDay, localMonth } from "./format.ts";
 
 /** A drive with at least one lap that has a lap time (glossary: full lap). */
@@ -136,12 +136,30 @@ export function bestLapLines(drives: readonly Drive[], trackId: number): BestLap
 
 // --- months ---------------------------------------------------------------------------
 
-export const drivesOfMonth = (drives: readonly Drive[], month: string): Drive[] =>
-  drives.filter((d) => localMonth(d.started_at) === month);
+/*
+ * The month counts the notes of deleted drives too (feature 009, R7.5): it shows what was
+ * driven, and not what was kept. `newBests` doesn't get them: a note has no lap time.
+ */
 
-/** Months that hold a drive, oldest first. */
-export const monthsWithDrives = (drives: readonly Drive[]): string[] =>
-  [...new Set(drives.map((d) => localMonth(d.started_at)))].sort();
+export const drivesOfMonth = <T extends { started_at: string }>(
+  drives: readonly T[],
+  month: string,
+): T[] => drives.filter((d) => localMonth(d.started_at) === month);
+
+/** The notes to show: a drive that is in the library is shown as a drive (R7.9). */
+export function notesLeft(
+  notes: readonly DeletedDrive[],
+  drives: readonly Drive[],
+): DeletedDrive[] {
+  const there = new Set(drives.map((d) => d.session_uid));
+  return notes.filter((n) => !there.has(n.session_uid));
+}
+
+/** Months that hold a drive or a note, oldest first. */
+export const monthsWithDrives = (
+  drives: readonly Drive[],
+  notes: readonly DeletedDrive[] = [],
+): string[] => [...new Set([...drives, ...notes].map((d) => localMonth(d.started_at)))].sort();
 
 /**
  * The uids of the drives of a month that set a new best lap: faster than every earlier
@@ -162,14 +180,22 @@ export function newBests(drives: readonly Drive[], month: string): Set<string> {
   return found;
 }
 
-export function monthTotals(drives: readonly Drive[], month: string) {
-  const list = drivesOfMonth(drives, month);
+export function monthTotals(
+  drives: readonly Drive[],
+  month: string,
+  notes: readonly DeletedDrive[] = [],
+) {
+  const kept = drivesOfMonth(drives, month);
+  const gone = drivesOfMonth(notes, month);
+  const all = [...kept, ...gone];
   return {
-    seconds: list.reduce((sum, d) => sum + d.duration_s, 0),
-    drives: list.length,
+    seconds: all.reduce((sum, d) => sum + d.duration_s, 0),
+    drives: all.length,
     /** Full laps. */
-    laps: list.reduce((sum, d) => sum + d.num_full_laps, 0),
-    circuits: new Set(list.map((d) => d.track_id)).size,
-    days: new Set(list.map((d) => localDay(d.started_at))).size,
+    laps:
+      kept.reduce((sum, d) => sum + d.num_full_laps, 0) +
+      gone.reduce((sum, n) => sum + n.full_laps, 0),
+    circuits: new Set(all.map((d) => d.track_id)).size,
+    days: new Set(all.map((d) => localDay(d.started_at))).size,
   };
 }

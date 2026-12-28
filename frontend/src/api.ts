@@ -448,6 +448,18 @@ export interface TyreSetRow {
   usable_life: number | null;
 }
 
+/** What stays of a deleted drive, for the Month page (feature 009, design 4.4 and 4.5). */
+export interface DeletedDrive {
+  session_uid: string;
+  started_at: string;
+  track_id: number;
+  track_name: string;
+  session_type: number;
+  session_type_name: string;
+  duration_s: number;
+  full_laps: number;
+}
+
 export interface DeleteResult {
   deleted: boolean;
   session_uid: string;
@@ -611,18 +623,24 @@ export const ask = {
   race: (uid: string) => question<RaceResult>(`${drive(uid)}/race`),
   circuits: () => question<{ items: Circuit[] }>("/circuits"),
   setups: () => question<Setups>("/setups"),
+  /** Newest first, without drives that are in the library. */
+  deletedDrives: () => question<{ items: DeletedDrive[] }>("/deleted-drives"),
 };
 
 /** Never kept: it is asked again and again. */
 export const getStatus = () => request<RecorderState>("/status");
 
 /**
- * The only write in the app: permanently deletes a drive AND its original recording.
+ * One of the two writes of the app: permanently deletes a drive AND its original recording.
  * `confirm` is the circuit name as the driver typed it; the server checks it itself.
  * The window that calls this empties the memory, after it has left the drive.
  */
 export const deleteDrive = (uid: string, confirm: string) =>
   request<DeleteResult>(`${drive(uid)}?confirm=${enc(confirm)}`, { method: "DELETE" });
+
+/** The other write: removes the note of a deleted drive for good. The page asks first. */
+export const removeNote = (uid: string) =>
+  request<{ removed: boolean }>(`/deleted-drives/${enc(uid)}`, { method: "DELETE" });
 
 // --- the hook -----------------------------------------------------------------------------
 

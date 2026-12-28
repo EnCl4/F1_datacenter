@@ -164,6 +164,8 @@ class RecordingPart:
     captured_at: datetime
     packets: int = 0
     last_offset: float = 0.0
+    """Seconds from the log's first record to the last one of this session."""
+
     loss: LossMeter = field(default_factory=LossMeter)
     """One meter per log: a single one would read the time between logs as a burst of loss."""
 
@@ -186,6 +188,8 @@ class RawSession:
     last_time: float | None = None
     captured_at: datetime | None = None
     first_offset: float = 0.0
+    """Seconds from the log's first record to the first one of this session."""
+
 
     parts: list[RecordingPart] = field(default_factory=list)
     """One per raw log this session appears in, in capture order."""
@@ -260,11 +264,13 @@ class Sessionizer:
         self.menu_records = 0
         self._safety_car = 0
         self._recording = 0
+        self._recording_began: float | None = None
 
     def start_recording(self, captured_at: datetime) -> None:
         """The records that follow come from the next raw log, captured from this moment."""
         self.captured_at = captured_at
         self._recording += 1
+        self._recording_began = None
 
     # ------------------------------------------------------------------ scanning
 
@@ -278,6 +284,11 @@ class Sessionizer:
 
     def _feed_one(self, record: Record) -> None:
         payload = record.payload
+        # Timestamps count from the recorder's start, but `captured_at` is when this log was
+        # opened, at its first record. A recorder left open for hours makes them differ.
+        if self._recording_began is None:
+            self._recording_began = record.timestamp
+        offset = record.timestamp - self._recording_began
         try:
             header = decode_header(payload)
         except Exception:
@@ -306,7 +317,7 @@ class Sessionizer:
                 session_uid=header.session_uid,
                 player_index=header.player_car_index,
                 captured_at=self.captured_at,
-                first_offset=record.timestamp,
+                first_offset=offset,
                 packet_format=header.packet_format,
                 game_version=header.game_version,
             )
@@ -318,7 +329,7 @@ class Sessionizer:
             session.parts.append(RecordingPart(self._recording, self.captured_at))
         part = session.parts[-1]
         part.packets += 1
-        part.last_offset = record.timestamp
+        part.last_offset = offset
         # The session clock is read only from packets that carry a frame counter. The packets
         # the game sends as a session closes have zeroed counters, and in One-Shot Qualifying
         # they also report sessionTime as FLT_MAX (3.4e38) -- the owner's three OSQ sessions

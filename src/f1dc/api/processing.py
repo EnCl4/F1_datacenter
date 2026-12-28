@@ -7,6 +7,10 @@ for new recordings. Nothing of ingest is imported: it would slow the start of th
 It also opens the summary after a drive (feature 008, design 5.1). A second thread watches the
 recorder, because the first one is busy for as long as a run takes, and a whole drive can
 start and end meanwhile.
+
+While the driver chooses which drives to keep, nothing here starts (feature 009, design 5.4).
+Drives that a run left out for the recorder window are not remembered as seen, so a later run
+processes them.
 """
 
 from __future__ import annotations
@@ -19,11 +23,12 @@ import sys
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
 
-from f1dc.capture.status import STATE_STOPPED, read_status
+from f1dc.capture.status import STATE_STOPPED
 from f1dc.config import Paths
 from f1dc.store import layout
+from f1dc.store.recorder import recorder_status
+from f1dc.store.window import STATE_CHOOSING, started_at
 
 log = logging.getLogger("f1dc.api.processing")
 
@@ -32,6 +37,9 @@ EXIT_BUSY = 8
 
 FIRST_RUN_AFTER_S = 0.3
 """Once the server has started, so that the browser's first requests are answered first."""
+
+CHOICE_EVERY_S = 0.5
+"""How often the first run looks whether the driver has chosen."""
 
 STOP_WAIT_S = 2.0
 
@@ -93,6 +101,8 @@ class Processing:
         self._child_lock = threading.Lock()  # stop() and the thread both reach the child
         self._stopping = threading.Event()
         self._thread: threading.Thread | None = None
+        #: Recordings that the current run left for a later one.
+        self._left_out: set[str] = set()
         self._open_summary = open_summary
         self._nothing_to_show = nothing_to_show
         #: When the earliest recorder started whose summary is still to come, or None.
@@ -159,12 +169,17 @@ class Processing:
             self._change(running=False)
 
     def _first_run(self) -> frozenset[str] | None:
-        """Always runs. Returns the recordings it has seen, or None to run again."""
-        seen = self._recording_ids()
+        """Always runs, once the driver isn't choosing. Returns the recordings it has seen, or
+        None to run again."""
+        while self._recorder_state() == STATE_CHOOSING:
+            self._change(running=False)
+            if self._stopping.wait(min(self._check_every_s, CHOICE_EVERY_S)):
+                return None
+        ids = self._recording_ids()
         recorder_open = self._recorder_open()
-        code = self._run()
+        seen = self._run_for(ids)
         # The session being recorded was left out: one more run when the recorder stops.
-        return None if recorder_open or code == EXIT_BUSY else seen
+        return None if recorder_open else seen
 
     def _check(self, seen: frozenset[str] | None) -> frozenset[str] | None:
         """Run if there is something new and the recorder is stopped."""
@@ -176,22 +191,36 @@ class Processing:
             return ids  # nothing was added; a deleted recording needs no work
         if self._recorder_open():
             return seen
-        return None if self._run() == EXIT_BUSY else ids
+        return self._run_for(ids)
+
+    def _run_for(self, ids: frozenset[str] | None) -> frozenset[str] | None:
+        """One run. Returns those of ``ids`` that need no other run, or None to run again."""
+        code = self._run()
+        # A status that was too old can come back to life, for example when the PC wakes up:
+        # the child may have seen an open recorder although none was open before.
+        if ids is None or code == EXIT_BUSY or self._recorder_open():
+            return None
+        return ids - self._left_out
 
     def _recorder_open(self) -> bool:
-        """Also remembers the earliest start of a recorder that is open. A status that is too
+        return self._recorder_state() != STATE_STOPPED
+
+    def _recorder_state(self) -> str | None:
+        """None if it isn't known, which counts as open.
+
+        Also remembers the earliest start of a recorder that is open. A status that is too
         old counts as stopped: that is what a recorder that was ended by force leaves."""
         with self._since_lock:
             try:
-                status = read_status(self._paths.status_path)
-                is_open = status["state"] != STATE_STOPPED
+                status = recorder_status(self._paths.status_path)
+                state = status["state"]
                 since = status.get("since")
-                if is_open and isinstance(since, int | float):
+                if state != STATE_STOPPED and isinstance(since, int | float):
                     self._since = since if self._since is None else min(since, self._since)
-            except Exception:  # not knowing counts as open
+            except Exception:
                 log.warning("could not read the recorder status", exc_info=True)
-                return True
-            return is_open
+                return None
+            return state
 
     def _watch(self) -> None:
         self._recorder_open()
@@ -228,7 +257,7 @@ class Processing:
         if since is None or (ids := self._recording_ids()) is None:
             return
         # The name holds the time in whole seconds.
-        times = ((name, _started_at(name)) for name in ids)
+        times = ((name, started_at(name)) for name in ids)
         recorded = {name: at for name, at in times if at is not None and at >= math.floor(since)}
         final = handled is not None and recorded.keys() <= handled
         if not final and not recorded:
@@ -285,6 +314,7 @@ class Processing:
 
     def _run(self) -> int | None:
         """One child, from start to end. Returns its exit code, or None if there was none."""
+        self._left_out = set()
         self._change(running=True, done=0, total=0, problems=())
         try:
             return self._follow_child()
@@ -335,11 +365,15 @@ class Processing:
         except (ValueError, RecursionError):
             event = None
         kind = event.get("event") if isinstance(event, dict) else None
-        if kind not in ("start", "session", "skipped", "problem", "end"):
+        if kind not in ("start", "session", "skipped", "left_out", "problem", "end"):
             log.warning("ignored a line from the processing: %.200r", line)
             return False
         if kind == "end":
             return True
+        if kind == "left_out":
+            names = event.get("recordings")
+            if isinstance(names, list):
+                self._left_out.update(name for name in names if isinstance(name, str))
 
         changes: dict = {}
         if kind == "start":
@@ -369,15 +403,6 @@ class Processing:
         with self._state_lock:
             problems = (*self._state.problems, Problem(NO_RECORDING, message))
             self._state = replace(self._state, problems=problems)
-
-
-def _started_at(name: str) -> float | None:
-    """The Unix time in a recording's name (see `capture/recorder.py`), or None."""
-    try:
-        stamp = datetime.strptime(name.split("_")[0], "%Y-%m-%dT%H-%M-%S")
-    except ValueError:
-        return None
-    return stamp.replace(tzinfo=UTC).timestamp()
 
 
 def _count(value: object) -> int | None:

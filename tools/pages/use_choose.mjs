@@ -287,7 +287,7 @@ async function walk(k) {
   return { ...rest, faint: [...new Set(faint)].slice(0, 8) };
 }
 
-async function reach(k) {
+export async function reach(k) {
   const all = await walk(k);
   if (all.missed.length) fail(`not reached with Tab: ${all.missed.join("; ")}`);
   if (all.mouseOnly.length) fail(`only the mouse can click: ${all.mouseOnly.join("; ")}`);

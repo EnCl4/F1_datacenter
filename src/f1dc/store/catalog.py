@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 import os
 import time
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -178,7 +178,10 @@ def set_starred(paths: Paths, session_uid: str, starred: bool) -> None:
         current.discard(session_uid)
     path = layout.starred_path(paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(sorted(current), indent=2), encoding="utf-8")
+    # Whole or not at all: a process ended here must not lose every other star.
+    temp = path.with_name(path.name + layout.TEMP_SUFFIX)
+    temp.write_text(json.dumps(sorted(current), indent=2), encoding="utf-8")
+    layout.when_free(lambda: os.replace(temp, path))
 
 
 # ---------------------------------------------------------------------------- queries
@@ -329,14 +332,20 @@ def stored_ingest_versions(paths: Paths) -> dict[str, str]:
     return read_retrying(read)
 
 
-def stored_recording_ids(paths: Paths) -> dict[str, set[str]]:
-    """Session uid -> the recordings its library entry was built from."""
+def stored_recording_ids(
+    paths: Paths, session_uids: Collection[str] | None = None
+) -> dict[str, set[str]]:
+    """Session uid -> the recordings its library entry was built from.
+
+    ``session_uids``: read only these, which is much quicker than the whole library.
+    """
 
     def read() -> dict[str, set[str]]:
         return {
             uid: ids
             for uid, folder in layout.readable_session_dirs(paths).items()
-            if (ids := _recording_ids(paths, uid, folder))
+            if (session_uids is None or uid in session_uids)
+            and (ids := _recording_ids(paths, uid, folder))
         }
 
     return read_retrying(read)
@@ -352,7 +361,9 @@ def _column(paths: Paths, session_uid: str, folder: Path, filename: str, name: s
     if file is None:
         return []
     try:
-        return _read_table(file, columns=[name]).column(name).to_pylist()
+        # Not `read_table`: its first use loads pandas, which takes longer than all the rest.
+        with pq.ParquetFile(file) as parquet:
+            return parquet.read(columns=[name]).column(name).to_pylist()
     except (FileNotFoundError, PermissionError):
         raise  # replaced meanwhile: the caller reads again
     except (OSError, KeyError, pa.ArrowException):

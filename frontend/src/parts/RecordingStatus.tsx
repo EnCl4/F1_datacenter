@@ -7,6 +7,18 @@ import type { RecorderState } from "../api";
 export function RecordingStatus({ status }: { status: RecorderState | null }) {
   if (!status) return null;
 
+  // The recorder window is closing: nothing is processed until it has its answer.
+  if (status.state === "choosing") {
+    return (
+      <div className="rec">
+        <span className="dot" aria-hidden="true" />
+        <span>
+          <strong>Waiting for your choice in the recorder window.</strong>
+        </span>
+      </div>
+    );
+  }
+
   if (!status.recording) {
     return (
       <div className="rec idle">

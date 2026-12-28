@@ -199,61 +199,81 @@ async function summary(k) {
   });
 }
 
+/**
+ * What Month has to show, from the drives with a full lap and the notes of deleted drives
+ * (feature 009): the notes count in everything but the new best laps.
+ */
+export function expectedMonth(full, notes, m) {
+  const before = new Map();
+  const bests = new Set();
+  for (const d of [...newestFirst(full)].reverse()) {
+    if (!d.best_lap_ms) continue;
+    const old = before.get(comparable(d));
+    if (old !== undefined && d.best_lap_ms < old && localMonth(d.started_at) === m) bests.add(d.session_uid);
+    before.set(comparable(d), Math.min(old ?? Infinity, d.best_lap_ms));
+  }
+  const inMonth = (list) => newestFirst(list.filter((d) => localMonth(d.started_at) === m)).reverse();
+  const list = inMonth(full);
+  const gone = inMonth(notes);
+  const all = [...list, ...gone];
+  // One button for each day, circuit and kind, in the order driven.
+  const buttons = new Map();
+  for (const d of newestFirst(all).reverse()) {
+    const day = Number(localDay(d.started_at).slice(8));
+    const key = `${day} ${d.track_id} ${d.full_laps === undefined}`;
+    if (!buttons.has(key)) buttons.set(key, { day, here: [] });
+    buttons.get(key).here.push(d);
+  }
+  const lapsOf = (here) => here.reduce((sum, d) => sum + (d.full_laps ?? d.num_full_laps), 0);
+  const cells = [...buttons.values()]
+    .sort((a, b) => a.day - b.day || Date.parse(a.here[0].started_at) - Date.parse(b.here[0].started_at))
+    .map(({ day, here }) => {
+      const several = here.length > 1 ? `, ${here.length} drives` : "";
+      const end = here[0].full_laps !== undefined ? ", deleted"
+        : here.some((d) => bests.has(d.session_uid)) ? " new best" : "";
+      return [day, `${here[0].track_name} ${plural(lapsOf(here), "lap")}${several}${end}`];
+    });
+  const better = list.filter((d) => bests.has(d.session_uid));
+  const word = plural(new Set(all.map((d) => localDay(d.started_at))).size, "day");
+  return {
+    title: !all.length ? "No driving in this month." : better.length ? `${plural(better.length, "new best lap")} in ${word} of driving.` : `${word} of driving.`,
+    totals: !all.length ? [] : [
+      `Driving ${minutes(all.reduce((sum, d) => sum + d.duration_s, 0))}`,
+      `Drives ${all.length}`,
+      `Full laps ${lapsOf(all)}`,
+      `Circuits ${new Set(all.map((d) => d.track_id)).size}`,
+    ],
+    cells,
+    better: better.map((d) => [d.track_name, dayShort(d.started_at), sessionType(d.session_type_name), d.car_type_name, String(d.num_full_laps), lapTime(d.best_lap_ms), "Open"].join(" ")),
+  };
+}
+
+/** What Month shows now, in the same words. */
+export async function shownMonth(k) {
+  return {
+    title: await k.text("main h1"),
+    totals: await k.texts(".stats.totals > div"),
+    cells: await k.tab.run(() => window.$$(".cal > div.on").flatMap((cell) =>
+      [...cell.querySelectorAll("button")].map((b) => [Number(cell.firstElementChild.textContent), b.innerText.replace(/\s+/g, " ").trim()]))),
+    better: await k.texts("main section.rule tbody tr"),
+  };
+}
+
+export function sameMonth(got, want, what) {
+  for (const part of ["title", "totals", "cells", "better"]) same(got[part], want[part], `${what}: ${part}`);
+}
+
 async function month(k) {
   const { tab, drives, api } = k;
   const full = drives.full; // the month hides drives without a full lap, as the list does
 
-  const expected = (m) => {
-    const before = new Map();
-    const bests = new Set();
-    for (const d of [...newestFirst(full)].reverse()) {
-      if (!d.best_lap_ms) continue;
-      const old = before.get(comparable(d));
-      if (old !== undefined && d.best_lap_ms < old && localMonth(d.started_at) === m) bests.add(d.session_uid);
-      before.set(comparable(d), Math.min(old ?? Infinity, d.best_lap_ms));
-    }
-    const list = newestFirst(full.filter((d) => localMonth(d.started_at) === m)).reverse();
-    const days = new Map();
-    for (const d of list) {
-      const day = Number(localDay(d.started_at).slice(8));
-      const circuits = days.get(day) ?? new Map();
-      circuits.set(d.track_id, [...(circuits.get(d.track_id) ?? []), d]);
-      days.set(day, circuits);
-    }
-    const cells = [...days].sort((a, b) => a[0] - b[0]).flatMap(([day, circuits]) => [...circuits.values()].map((here) => {
-      const laps = plural(here.reduce((sum, d) => sum + d.num_full_laps, 0), "lap");
-      const mark = here.some((d) => bests.has(d.session_uid)) ? "new best" : "";
-      return [day, `${here[0].track_name} ${laps}${here.length > 1 ? `, ${here.length} drives` : ""} ${mark}`.trim()];
-    }));
-    const better = list.filter((d) => bests.has(d.session_uid));
-    const word = plural(days.size, "day");
-    return {
-      title: !list.length ? "No driving in this month." : better.length ? `${plural(better.length, "new best lap")} in ${word} of driving.` : `${word} of driving.`,
-      totals: !list.length ? [] : [
-        `Driving ${minutes(list.reduce((sum, d) => sum + d.duration_s, 0))}`,
-        `Drives ${list.length}`,
-        `Full laps ${list.reduce((sum, d) => sum + d.num_full_laps, 0)}`,
-        `Circuits ${new Set(list.map((d) => d.track_id)).size}`,
-      ],
-      cells,
-      better: better.map((d) => [d.track_name, dayShort(d.started_at), sessionType(d.session_type_name), d.car_type_name, String(d.num_full_laps), lapTime(d.best_lap_ms), "Open"].join(" ")),
-    };
-  };
-
   await k.check("R9.1,R9.2", "4 months: totals, days and new best laps as the session answers give them", async () => {
+    const notes = (await api.once("deleted-drives")).items;
     const months = [...new Set(full.map((d) => localMonth(d.started_at)))].sort();
     const four = [...months.slice(-3), "2000-01"];
     for (const m of four) {
       await k.go(`#/month/${m}`);
-      const want = expected(m);
-      const got = {
-        title: await k.text("main h1"),
-        totals: await k.texts(".stats.totals > div"),
-        cells: await tab.run(() => window.$$(".cal > div.on").flatMap((cell) =>
-          [...cell.querySelectorAll("button")].map((b) => [Number(cell.firstElementChild.textContent), b.innerText.replace(/\s+/g, " ").trim()]))),
-        better: await k.texts("main section.rule tbody tr"),
-      };
-      for (const part of ["title", "totals", "cells", "better"]) same(got[part], want[part], `${monthName(m)}: ${part}`);
+      sameMonth(await shownMonth(k), expectedMonth(full, notes, m), monthName(m));
     }
     return four.join(", ");
   });
@@ -270,7 +290,7 @@ async function month(k) {
       await k.go(`#/month/${localMonth(d.started_at)}`);
       await tab.click((day, track) => {
         const cell = window.$$(".cal > div.on").find((c) => Number(c.firstElementChild.textContent) === day);
-        return [...cell.querySelectorAll("button")].find((b) => b.innerText.startsWith(track));
+        return [...cell.querySelectorAll("button.daydrive")].find((b) => b.innerText.startsWith(track));
       }, Number(localDay(d.started_at).slice(8)), d.track_name);
       await tab.settle(2);
     };

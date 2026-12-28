@@ -9,7 +9,7 @@ import { asApiError, deleteDrive, forgetAnswers, type ApiError, type Drive } fro
 import * as format from "../format";
 
 /** For the code `busy` (design 5.2). */
-const BUSY = "New recordings are being processed. Try again when they are done.";
+export const BUSY = "New recordings are being processed. Try again when they are done.";
 
 /** Case and spaces at the ends don't count: the server's rule. */
 function matchesCircuit(typed: string, circuit: string): boolean {
@@ -90,7 +90,12 @@ export function DeleteDrive({
           {format.plural(drive.num_full_laps, "lap")}
           {best}.
         </p>
-        <p>The drive and its original recording are removed for good. You cannot get them back.</p>
+        <p>
+          The drive and its original recording are removed for good.
+          {drive.num_full_laps > 0
+            ? " Only a note stays in the Month page: circuit, type, time and number of laps."
+            : ""}
+        </p>
         {drive.starred ? (
           <p className="notice">
             This drive is marked as <strong>kept</strong>. That protects it from automatic clean-up,

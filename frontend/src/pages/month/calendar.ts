@@ -1,5 +1,5 @@
 /** The days of one month and the drives in them. No JSX: `npm test` loads this file. */
-import type { Drive } from "../../api.ts";
+import type { DeletedDrive, Drive } from "../../api.ts";
 import { localDay } from "../../format.ts";
 
 /** The month's days in rows of 7, Monday first; `null` outside the month. */
@@ -16,8 +16,11 @@ export function calendarCells(month: string): (number | null)[] {
 export const dayKey = (month: string, day: number) => `${month}-${String(day).padStart(2, "0")}`;
 
 /** The drives of one day by circuit: circuits and drives both in the order driven. */
-export function circuitsOfDay(drives: readonly Drive[], day: string): Drive[][] {
-  const circuits = new Map<number, Drive[]>();
+export function circuitsOfDay<T extends { track_id: number; started_at: string }>(
+  drives: readonly T[],
+  day: string,
+): T[][] {
+  const circuits = new Map<number, T[]>();
   // The list is newest first.
   for (const d of [...drives].reverse()) {
     if (localDay(d.started_at) !== day) continue;
@@ -26,6 +29,25 @@ export function circuitsOfDay(drives: readonly Drive[], day: string): Drive[][] 
     else circuits.set(d.track_id, [d]);
   }
   return [...circuits.values()];
+}
+
+/** One button of a day: the drives at a circuit, or the notes of deleted ones there. */
+export type DayEntry =
+  | { gone: false; list: Drive[] }
+  | { gone: true; list: DeletedDrive[] };
+
+/** The buttons of one day, in the order driven. */
+export function entriesOfDay(
+  drives: readonly Drive[],
+  notes: readonly DeletedDrive[],
+  day: string,
+): DayEntry[] {
+  const entries: DayEntry[] = [
+    ...circuitsOfDay(drives, day).map((list) => ({ gone: false as const, list })),
+    ...circuitsOfDay(notes, day).map((list) => ({ gone: true as const, list })),
+  ];
+  const start = (e: DayEntry) => Date.parse(e.list[0].started_at);
+  return entries.sort((a, b) => start(a) - start(b));
 }
 
 /** The nearest months with drives before and after this one. `months` is oldest first. */

@@ -250,3 +250,19 @@ def test_a_flashback_keeps_what_the_lap_gathered(feed: Feed) -> None:
     feed.lap(60_000, 13_000, current_lap_invalid=1)
     feed.lap(40_000, 12_000)
     assert feed.context().invalid is True
+
+
+def test_the_start_does_not_depend_on_how_long_the_recorder_was_open(fixture_path) -> None:
+    """Packet timestamps count from the recorder's start, the file name from the file's.
+    Adding both put drives up to four hours late."""
+    records = list(iter_records(fixture_path))
+    opened = datetime(2026, 9, 4, 11, 4, 12, tzinfo=UTC)
+    late = [replace(r, timestamp=r.timestamp + 4 * 3600) for r in records]
+
+    session, after_hours = scan(records, opened)[0], scan(late, opened)[0]
+
+    length = records[-1].timestamp - records[0].timestamp
+    for found in (session, after_hours):
+        assert 0 <= (found.started_at() - opened).total_seconds() < 1
+        # The log may go on for a few seconds in the menus.
+        assert found.duration_s <= (found.ended_at() - opened).total_seconds() <= length
