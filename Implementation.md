@@ -4,7 +4,7 @@ The only place in this repo that says what comes next. Finished work is in [`CHA
 
 ## Next version (v0.2)
 
-1. **Live page**: its own spec.
+1. **010 Live page** (part of #1): approved on 2026-12-28, being built.
 2. **The last seconds of a recording** (#19): a bug, small.
 3. **Time difference on the wheel**: `live/reference.py` picks the best past lap at the circuit without looking at the car type, so it can compare with a lap of another car. It also takes the row of a trace for its metre. Found while building 008, which doesn't change `live/`.
 
