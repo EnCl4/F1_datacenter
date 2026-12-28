@@ -21,13 +21,13 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, replace
 from datetime import datetime, timedelta
 
 from f1dc.capture.loss import LossMeter
 from f1dc.capture.rawlog import Record
 from f1dc.ingest.car import OFF_TRACK, CarDataBuilder
-from f1dc.ingest.traces import TraceBuilder
+from f1dc.ingest.traces import RestartWatch, TraceBuilder
 from f1dc.wire.f1_2023 import UNDECODED_PACKET_IDS
 from f1dc.wire.f1_2023.car_damage import CarDamageCodec, CarDamageData
 from f1dc.wire.f1_2023.car_setups import CarSetupData, CarSetupsCodec
@@ -49,6 +49,45 @@ from f1dc.wire.registry import Registry, default_registry
 
 LATE_START_LAP = 1
 LATE_START_SECONDS = 30.0
+
+SAFETY_CAR_OUT = (1, 2)
+"""Full and virtual. Status 3, the formation lap, isn't a safety car."""
+
+NO_SETUP = CarSetupData(*[0] * len(fields(CarSetupData)))
+"""Every value 0: not a setup, so it isn't counted (design 008, 4.4)."""
+
+
+class SetupCounter:
+    """The setups sent during one lap.
+
+    The game sends a wrong setup briefly, mostly at the start and at pit stops, so the lap's
+    setup is the one sent most often (feature 008). The fuel load doesn't make a setup
+    another one.
+    """
+
+    def __init__(self) -> None:
+        self.clear()
+
+    def clear(self) -> None:
+        self._first: dict[CarSetupData, CarSetupData] = {}
+        """Setup without its fuel load -> the first one received, which has it."""
+        self._count: Counter[CarSetupData] = Counter()
+        self._received_at: dict[CarSetupData, int] = {}
+
+    def add(self, setup: CarSetupData) -> None:
+        key = replace(setup, fuel_load=0.0)
+        if key == NO_SETUP:
+            return
+        self._first.setdefault(key, setup)
+        self._count[key] += 1
+        self._received_at[key] = self._count.total()
+
+    def most_frequent(self) -> CarSetupData | None:
+        """The setup sent most often. Of two sent equally often, the one received last."""
+        if not self._count:
+            return None
+        key = max(self._count, key=lambda k: (self._count[k], self._received_at[k]))
+        return self._first[key]
 
 
 @dataclass
@@ -92,6 +131,28 @@ class LapContext:
     wear_fl: float | None = None
     wear_fr: float | None = None
 
+    setups: SetupCounter = field(default_factory=SetupCounter)
+
+    restarts: RestartWatch = field(default_factory=RestartWatch)
+    _status_before_restart: bool = False
+
+    def start_again(self) -> None:
+        """Drop what belongs to an abandoned try of this lap (``RestartWatch``).
+
+        Kept: what the game counts over the whole session (pit stops, penalties, warnings),
+        and what the next packet replaces (position, tyres, fuel, wear), so that nothing is
+        missing if that packet was lost.
+        """
+        self.pit_status = 0
+        self.invalid = False
+        self.saw_in_lap = False
+        self.saw_out_lap = False
+        self.under_safety_car = False
+        self.sector1_from_lapdata = None
+        self.sector2_from_lapdata = None
+        self._status_before_restart = True
+        self.setups.clear()
+
 
 @dataclass
 class RecordingPart:
@@ -115,7 +176,6 @@ class RawSession:
     player_index: int
 
     session_data: SessionData | None = None
-    setup: CarSetupData | None = None
     history: SessionHistoryData | None = None
     classification: FinalClassificationData | None = None
 
@@ -355,12 +415,14 @@ class Sessionizer:
 
     def _accumulate_lap(self, ctx: LapContext, lap: LapData, session_time: float) -> None:
         ctx.last_seen = session_time
+        if ctx.restarts.drops(lap.current_lap_time_ms, lap.total_distance):
+            ctx.start_again()
         ctx.pit_status = max(ctx.pit_status, lap.pit_status)
         ctx.num_pit_stops = max(ctx.num_pit_stops, lap.num_pit_stops)
         ctx.invalid = ctx.invalid or lap.is_invalid
         ctx.saw_in_lap = ctx.saw_in_lap or lap.is_in_lap
         ctx.saw_out_lap = ctx.saw_out_lap or lap.is_out_lap
-        ctx.under_safety_car = ctx.under_safety_car or self._safety_car != 0
+        ctx.under_safety_car = ctx.under_safety_car or self._safety_car in SAFETY_CAR_OUT
         ctx.car_position = lap.car_position or ctx.car_position
         ctx.penalties_s = max(ctx.penalties_s, lap.penalties)
         ctx.corner_cutting_warnings = max(
@@ -408,8 +470,9 @@ class Sessionizer:
         ctx = self._current_lap(session)
         if ctx is None:
             return
-        if not ctx._status_seen:
+        if not ctx._status_seen or ctx._status_before_restart:
             ctx._status_seen = True
+            ctx._status_before_restart = False
             ctx.tyre_actual = status.actual_tyre_compound
             ctx.tyre_visual = status.visual_tyre_compound
             ctx.tyre_age = status.tyres_age_laps
@@ -429,7 +492,9 @@ class Sessionizer:
         ctx.wear_fr = damage.tyre_wear_fr
 
     def _on_setup(self, session: RawSession, payload: bytes) -> None:
-        session.setup = CarSetupsCodec.decode_car(payload, session.player_index)
+        ctx = self._current_lap(session)
+        if ctx is not None:
+            ctx.setups.add(CarSetupsCodec.decode_car(payload, session.player_index))
 
     def _on_history(self, session: RawSession, payload: bytes) -> None:
         history: SessionHistoryData = SessionHistoryCodec.decode(payload)

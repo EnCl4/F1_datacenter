@@ -32,7 +32,7 @@ from tests.conftest import FIXTURE_LOG_NAME, REFERENCE_LAPS, REFERENCE_UID
 RESULT_FILES = (
     layout.SESSION_FILE, layout.LAPS_FILE, layout.STINTS_FILE, layout.TRACES_FILE,
     layout.LAP_CAR_FILE, layout.EXCURSIONS_FILE, layout.FIELD_FILE, layout.FIELD_LAPS_FILE,
-    layout.TIMELINE_FILE, layout.EVENTS_FILE, layout.TYRE_SETS_FILE,
+    layout.TIMELINE_FILE, layout.EVENTS_FILE, layout.TYRE_SETS_FILE, layout.SETUP_FILE,
 )
 
 

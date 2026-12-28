@@ -13,5 +13,6 @@ One folder per feature. From 007 on, each has `requirements.md`, `design.md`, `v
 | [005](005-wheelbase-port-detection/spec.md) | Wheelbase port detection | The Wheelbase is found by its USB ID | Implemented |
 | [006](006-split-session-recordings/spec.md) | Split session recordings | A session recorded in several files is one session | Implemented |
 | [007](007-fast-start/requirements.md) | Fast start | The library opens at once, and new sessions appear when ready | Implemented |
+| [008](008-new-pages/requirements.md) | New pages | Pages that start with the answer: where the time went and what to work on | Implemented |
 
 Pending checks and what comes next: [`Implementation.md`](../Implementation.md).

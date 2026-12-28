@@ -4,8 +4,8 @@ The only place in this repo that says what comes next. Finished work is in [`CHA
 
 ## Next version (v0.2)
 
-1. **008 New pages**: requirements approved on 2026-12-27; the design comes next. It includes *Progression across sessions* (#2) and needs an amendment of the constitution.
-2. **Live page**: its own spec, right after 008.
+1. **Live page**: its own spec.
+2. **Time difference on the wheel**: `live/reference.py` picks the best past lap at the circuit without looking at the car type, so it can compare with a lap of another car. It also takes the row of a trace for its metre. Found while building 008, which doesn't change `live/`.
 
 ## Pending checks (v0.1)
 
@@ -43,9 +43,8 @@ Everything below is out of the scope of v0.1:
 | # | Feature | Area | Deferred in |
 |---|---|---|---|
 | 1 | Live data API / live web page | live | spec 004 assumptions |
-| 2 | Progression across sessions | analysis | README roadmap |
 | 3 | Race and strategy analysis | analysis | README roadmap; overlaps with Strategists |
-| 4 | Setup notebook | data + analysis | README roadmap |
+| 4 | Setup notebook: own names and notes | data + analysis | README roadmap; the setups themselves are in 008 |
 | 5 | Rivals' telemetry and analysis | data + analysis | specs 001, 002, 003 |
 | 6 | Joining the sessions of a race weekend | data | spec 006 |
 | 7 | Saved comparisons | analysis | spec 002 |
@@ -69,12 +68,6 @@ Everything below is out of the scope of v0.1:
 - **Why deferred**: spec 004 kept the live service to the wheel only. Strategists, its main consumer, is still at its speed test and needs live data only from its live-race step on.
 - **How it integrates**: `FrameScheduler` (`live/service.py`) takes any `sink`, and `LiveService.status()` already writes `live-status.json` once a second. A live endpoint would be a read-only route next to `api/routes/`, reading from the live service rather than the derived store. The UI stays read-only (constitution, *Technology Constraints*).
 
-## 2. Progression across sessions
-
-- **What**: how the driver's best and typical lap times at a circuit change over weeks, only between comparable sessions.
-- **Why deferred**: v0.1 analyses one session or one pair of laps; progression needed enough history first.
-- **How it integrates**: `analysis/compare.py` `laps_at_track()` already lists every lap at a circuit; filter by `assists_summary` and tyre family exactly as `live/reference.py` `make_provider()` does (constitution VI). Expose it as a new route in `api/routes/analysis.py`.
-
 ## 3. Race and strategy analysis
 
 - **What**: tyre degradation per stint, pit-stop timing and undercut / overcut checks, and the game's pit window against what the driver did.
@@ -83,9 +76,9 @@ Everything below is out of the scope of v0.1:
 
 ## 4. Setup notebook
 
-- **What**: the car setup used in each session, kept with the session, so lap times can be read against setup changes.
-- **Why deferred**: out of v0.1 scope.
-- **How it integrates**: the CarSetups packet is already decoded during ingest (`Sessionizer._on_setup` in `ingest/sessionizer.py` fills `RawSession.setup`) but never written. Add a `SETUP_FILE` to `store/layout.py`, write it in `ingest/pipeline.py`, bump `INGEST_VERSION` so existing sessions gain it, and show it in the session page.
+- **What**: your own notes and names for setups, and setups of other games. The setup of each lap is stored and compared since 008.
+- **Why deferred**: 008 shows what the game sends; writing notes needs a place for the driver's own text, which the library doesn't have.
+- **How it integrates**: `analysis/library.py` lists the setups with the `setup_id` made from their values, and `frontend/src/pages/car/setups.ts` names them A, B, C. A note would be kept by `setup_id`, outside `derived/`, because that folder can be rebuilt.
 
 ## 5. Rivals' telemetry and analysis
 

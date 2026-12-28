@@ -90,7 +90,7 @@ The new pages start with the answer (what happened, where the time went, what to
 |---|---|
 | R3.1 | Home SHALL show the newest drive with a counting lap, its best lap and the zone with the largest usual loss |
 | R3.2 | WHEN the driver opens that zone, the app SHALL show the counting lap whose loss there is closest to the usual loss |
-| R3.3 | Home SHALL show every driven circuit at one common scale, with its best lap, number of drives and last date |
+| R3.3 | Home SHALL show every circuit with a full lap at one common scale, with its best lap, number of drives and last date |
 | R3.4 | WHEN a circuit is opened, Home SHALL show the best lap of each drive over time, and SHALL join with a line only drives with the same type, assists and car type |
 | R3.5 | WHEN a circuit is opened, its drives SHALL be openable from there |
 
@@ -102,7 +102,7 @@ The new pages start with the answer (what happened, where the time went, what to
 | R4.1 | The page SHALL show the best lap, the best zones joined, the number of counting laps and the length of the drive |
 | R4.2 | Best zones joined SHALL be labelled as an estimate |
 | R4.3 | The page SHALL show every full lap, and SHALL tell counting laps from the others without using colour alone |
-| R4.4 | The page SHALL rank the zones by usual loss, and SHALL show how much the braking point varies in each (standard deviation, in metres) |
+| R4.4 | The page SHALL rank the zones by usual loss, and SHALL show how much the braking point varies in each (standard deviation, in metres), over the full laps without safety car laps and real pit laps |
 | R4.5 | IF a drive has fewer than 3 full laps, the page SHALL say that there are too few laps instead of showing the usual loss, the braking variation and the best zones joined |
 | R4.6 | WHEN the recording is stopped, the app SHALL open the summary of the newest drive with a counting lap from that recording, in ≤ 60 s for a drive of one hour |
 | R4.7 | WHILE a recording is running, the app SHALL NOT open a summary, change the page by itself or take the focus away from the game |
@@ -224,7 +224,7 @@ The new pages start with the answer (what happened, where the time went, what to
 ## 7. Risks and open points
 | # | Point | Impact | Action |
 |---|---|---|---|
-| 1 | The Race page isn't in the prototype yet | Its look is unknown | Enzo sees it in the prototype before `design.md` is approved |
+| 1 | The Race page wasn't in the prototype when this was approved | Its look was unknown | Done: Enzo saw it on 2026-12-27 and kept the rival it starts with |
 | 2 | Decisions 13 and 14 change the constitution | They can't be built before the rules allow them | Constitution amendment, approved by Enzo together with `design.md` |
 | 3 | The name of car type 8 isn't confirmed. All 20 cars have team number 41, which the public tables don't list. It may be the car of the F1 World mode | The app would show a number | Enzo records one short F1 World drive; if it is type 8, the name is confirmed |
 | 4 | Zone results need every lap of a drive. Reading one lap takes about 0.08 s today, so 57 laps would take about 5 s | Q1 fails | Design must prepare these results when a drive is processed |

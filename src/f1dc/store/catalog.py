@@ -41,6 +41,10 @@ REPLACED = (FileNotFoundError, PermissionError, duckdb.IOException)
 RETRIES = 20
 RETRY_AFTER_SECONDS = 0.02
 
+#: The names of the game's ``formula`` numbers. The others keep their number, because nobody
+#: has confirmed their name yet (feature 008, D16).
+CAR_TYPES = {0: "F1 2023", 5: "Supercar"}
+
 
 def has_data(paths: Paths) -> bool:
     return bool(layout.readable_session_dirs(paths))
@@ -147,7 +151,9 @@ def connect(paths: Paths) -> duckdb.DuckDBPyConnection:
     return con
 
 
-def _rows(con: duckdb.DuckDBPyConnection, sql: str, params: list | None = None) -> list[dict]:
+def query_rows(
+    con: duckdb.DuckDBPyConnection, sql: str, params: list | None = None
+) -> list[dict[str, Any]]:
     cursor = con.execute(sql, params or [])
     columns = [d[0] for d in cursor.description]
     return [dict(zip(columns, row, strict=True)) for row in cursor.fetchall()]
@@ -176,6 +182,11 @@ def set_starred(paths: Paths, session_uid: str, starred: bool) -> None:
 
 
 # ---------------------------------------------------------------------------- queries
+
+
+def car_type_name(formula: int | None) -> str | None:
+    """What the app calls a car type, or None if the session doesn't say which it was."""
+    return None if formula is None else CAR_TYPES.get(formula, f"Car type {formula}")
 
 
 def list_sessions(
@@ -221,9 +232,11 @@ def list_sessions(
             total = con.execute(
                 f"SELECT count(*) FROM {SESSION_VIEW} {clause}", params
             ).fetchone()[0]
-            items = _rows(
+            items = query_rows(
                 con,
-                f"SELECT * FROM {SESSION_VIEW} {clause} "
+                f"SELECT s.*, coalesce(full_laps, 0) AS num_full_laps FROM {SESSION_VIEW} s "
+                f"LEFT JOIN (SELECT session_uid, count(*) AS full_laps FROM {LAP_VIEW} "
+                f"WHERE lap_time_ms > 0 GROUP BY session_uid) USING (session_uid) {clause} "
                 f"ORDER BY started_at DESC LIMIT ? OFFSET ?",
                 [*params, limit, offset],
             )
@@ -233,22 +246,30 @@ def list_sessions(
     starred = get_starred(paths)
     for item in items:
         item["starred"] = item["session_uid"] in starred
+        item["car_type_name"] = car_type_name(item["formula"])
     return total, items
 
 
 def get_session(paths: Paths, session_uid: str) -> dict[str, Any] | None:
-    def read() -> tuple[list[dict[str, Any]], set[str]]:
+    def read() -> tuple[list[dict[str, Any]], set[str], list[int | None]]:
         folder = layout.readable_session_dir(paths, session_uid)
         file = folder and file_in(paths, session_uid, folder, layout.SESSION_FILE)
         if not file:
-            return [], set()
-        return _read_table(file).to_pylist(), _recording_ids(paths, session_uid, folder)
+            return [], set(), []
+        return (
+            _read_table(file).to_pylist(),
+            _recording_ids(paths, session_uid, folder),
+            _column(paths, session_uid, folder, layout.LAPS_FILE, "lap_time_ms"),
+        )
 
-    rows, recording_ids = read_retrying(read)
+    rows, recording_ids, lap_times = read_retrying(read)
     if not rows:
         return None
     session = rows[0]
     session["starred"] = session_uid in get_starred(paths)
+    session["car_type_name"] = car_type_name(session["formula"])
+    # `num_laps` also counts an unfinished lap.
+    session["num_full_laps"] = sum(bool(ms) for ms in lap_times)
     # More than one when the recorder was restarted during the session (feature 006).
     session["recording_parts"] = max(1, len(recording_ids))
     return session
@@ -274,7 +295,7 @@ def list_tracks(paths: Paths) -> list[dict[str, Any]]:
 
     def read() -> list[dict[str, Any]]:
         with connect(paths) as con:
-            return _rows(
+            return query_rows(
                 con,
                 f"SELECT track_id, any_value(track_name) AS track_name, "
                 f"count(*) AS session_count FROM {SESSION_VIEW} "
@@ -370,6 +391,39 @@ def get_trace(paths: Paths, session_uid: str, lap_number: int) -> dict[str, list
         for name in table.column_names
         if name not in _TRACE_KEY_COLUMNS
     }
+
+
+def get_lap_channels(
+    paths: Paths, session_uid: str, channels: Iterable[str], lap_number: int | None = None
+) -> dict[int, dict[str, np.ndarray]]:
+    """Some channels of every lap of a drive, or of one lap: lap number -> channel -> values.
+
+    Index ``i`` is metre ``i`` of the lap, for every lap. A metre without a value is NaN: a
+    recording gap, the metres after the end of a trace, and the metre or two that many laps
+    have no row for just before the line. Laps without a trace aren't in the answer.
+    """
+    channels = list(channels)
+    filters = None if lap_number is None else [("lap_number", "==", lap_number)]
+
+    def read() -> pa.Table | None:
+        file = session_file(paths, session_uid, layout.TRACES_FILE)
+        if file is None:
+            return None
+        return _read_table(file, columns=["lap_number", "distance_m", *channels], filters=filters)
+
+    table = read_retrying(read)
+    if table is None or not table.num_rows:
+        return {}
+    laps, row = np.unique(table.column("lap_number").to_numpy(), return_inverse=True)
+    metre = table.column("distance_m").to_numpy()
+    shape = (len(laps), int(metre.max()) + 1)
+    found: dict[int, dict[str, np.ndarray]] = {int(lap): {} for lap in laps}
+    for name in channels:
+        values = np.full(shape, np.nan, dtype=np.float32)
+        values[row, metre] = table.column(name).to_numpy()
+        for lap, of_lap in zip(found.values(), values, strict=True):
+            lap[name] = of_lap
+    return found
 
 
 def column_to_list(column: pa.ChunkedArray) -> list:

@@ -3,17 +3,23 @@
 The work is done by `f1dc ingest --child`, a process of its own, so the server stays quick and
 the work can be ended at any moment. One thread here starts it, reads its progress and looks
 for new recordings. Nothing of ingest is imported: it would slow the start of the library.
+
+It also opens the summary after a drive (feature 008, design 5.1). A second thread watches the
+recorder, because the first one is busy for as long as a run takes, and a whole drive can
+start and end meanwhile.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import math
 import subprocess
 import sys
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from datetime import UTC, datetime
 
 from f1dc.capture.status import STATE_STOPPED, read_status
 from f1dc.config import Paths
@@ -28,6 +34,10 @@ FIRST_RUN_AFTER_S = 0.3
 """Once the server has started, so that the browser's first requests are answered first."""
 
 STOP_WAIT_S = 2.0
+
+SMALL_RECORDING_BYTES = 100_000
+"""`f1dc.ingest.pipeline.SMALL_SESSION_BYTES`: the recorder writes such files in the game's
+menus, and they hold no session."""
 
 NO_RECORDING = "new recordings"
 """The name of a problem that isn't about one recording. The page says "Couldn't process
@@ -58,7 +68,15 @@ class Processing:
         allow_sync_root: bool = False,
         command: list[str] | None = None,
         check_every_s: float = 5.0,
+        open_summary: Callable[[str], None] | None = None,
+        after_drive: float | None = None,
+        nothing_to_show: Callable[[], None] | None = None,
     ) -> None:
+        """``open_summary`` gets the uid of the drive to show after the recorder has stopped;
+        without it, no summary is looked for. ``after_drive`` is when a recorder that has
+        already stopped had started. ``nothing_to_show`` is called when a recorder has stopped
+        and none of its recordings gave a drive with a counting lap.
+        """
         if command is None:
             command = [
                 sys.executable, "-m", "f1dc.cli.main", "ingest", "--child",
@@ -75,6 +93,12 @@ class Processing:
         self._child_lock = threading.Lock()  # stop() and the thread both reach the child
         self._stopping = threading.Event()
         self._thread: threading.Thread | None = None
+        self._open_summary = open_summary
+        self._nothing_to_show = nothing_to_show
+        #: When the earliest recorder started whose summary is still to come, or None.
+        self._since = after_drive
+        self._since_lock = threading.RLock()  # the watcher and the thread both write it
+        self._watcher: threading.Thread | None = None
 
     def start(self, ready: Callable[[], bool]) -> None:
         """Start the thread. The first run begins shortly after ``ready()`` becomes true."""
@@ -83,6 +107,9 @@ class Processing:
             target=self._work, args=(ready,), name="processing", daemon=True
         )
         self._thread.start()
+        if self._open_summary is not None:
+            self._watcher = threading.Thread(target=self._watch, name="recorder", daemon=True)
+            self._watcher.start()
 
     def stop(self) -> None:
         """End the processing and its child. Safe at any moment, also more than once."""
@@ -98,8 +125,9 @@ class Processing:
                 log.warning("the processing didn't end by itself, so it was killed")
                 child.kill()
                 child.wait()
-        if self._thread is not None:
-            self._thread.join(timeout=STOP_WAIT_S)
+        for thread in (self._thread, self._watcher):
+            if thread is not None:
+                thread.join(timeout=STOP_WAIT_S)
         self._change(running=False)
 
     def state(self) -> ProcessingState:
@@ -120,11 +148,13 @@ class Processing:
             if self._stopping.wait(FIRST_RUN_AFTER_S):
                 return
             seen = self._first_run()
+            self._summarise(seen)
             while not self._stopping.wait(self._check_every_s):
                 try:
                     seen = self._check(seen)
                 except Exception:
                     log.exception("could not look for new recordings")
+                self._summarise(seen)
         finally:
             self._change(running=False)
 
@@ -149,11 +179,24 @@ class Processing:
         return None if self._run() == EXIT_BUSY else ids
 
     def _recorder_open(self) -> bool:
-        try:
-            return read_status(self._paths.status_path)["state"] != STATE_STOPPED
-        except Exception:  # not knowing counts as open
-            log.warning("could not read the recorder status", exc_info=True)
-            return True
+        """Also remembers the earliest start of a recorder that is open. A status that is too
+        old counts as stopped: that is what a recorder that was ended by force leaves."""
+        with self._since_lock:
+            try:
+                status = read_status(self._paths.status_path)
+                is_open = status["state"] != STATE_STOPPED
+                since = status.get("since")
+                if is_open and isinstance(since, int | float):
+                    self._since = since if self._since is None else min(since, self._since)
+            except Exception:  # not knowing counts as open
+                log.warning("could not read the recorder status", exc_info=True)
+                return True
+            return is_open
+
+    def _watch(self) -> None:
+        self._recorder_open()
+        while not self._stopping.wait(self._check_every_s):
+            self._recorder_open()
 
     def _recording_ids(self) -> frozenset[str] | None:
         """From the file names, so compressing a recording changes nothing. None: try later."""
@@ -163,6 +206,80 @@ class Processing:
             log.warning("could not list the recordings: %s", exc)
             return None
         return frozenset(path.name.split(".f1raw")[0] for path in logs)
+
+    # ------------------------------------------------------------------ the summary
+
+    def _summarise(self, handled: frozenset[str] | None) -> None:
+        """Open the summary of the drive, if it is time (R4.6 to R4.8).
+
+        ``handled``: the recordings that a run which has ended has seen, or None while there
+        is no such run. Once it covers all of the recorder's recordings, there is nothing
+        more to wait for.
+        """
+        try:
+            self._try_summary(handled)
+        except Exception:  # it is tried again at the next look
+            log.exception("could not look for the drive to show")
+
+    def _try_summary(self, handled: frozenset[str] | None) -> None:
+        if self._open_summary is None or self._stopping.is_set() or self._recorder_open():
+            return
+        since = self._since
+        if since is None or (ids := self._recording_ids()) is None:
+            return
+        # The name holds the time in whole seconds.
+        times = ((name, _started_at(name)) for name in ids)
+        recorded = {name: at for name, at in times if at is not None and at >= math.floor(since)}
+        final = handled is not None and recorded.keys() <= handled
+        if not final and not recorded:
+            return
+        best, in_place = self._drives(recorded)
+        if not final and (best is None or self._newer_to_come(recorded, in_place, best[0])):
+            return
+
+        with self._since_lock:
+            if self._recorder_open():  # R4.7: asked last
+                return
+            self._since = None  # once for each recorder that was closed
+        if best is not None:
+            log.info("opening the summary of session %s", best[1])
+            self._open_summary(best[1])
+        elif self._nothing_to_show is not None:
+            self._nothing_to_show()
+
+    def _drives(self, recorded: dict[str, float]) -> tuple[tuple[float, str] | None, set[str]]:
+        """The newest drive with a counting lap built from ``recorded`` (name -> start), as
+        (start, uid), and the names that are part of a session in the library."""
+        if not recorded:
+            return None, set()
+        from f1dc.store import catalog  # not at the top: it is slow to load
+
+        best: tuple[float, str] | None = None
+        in_place: set[str] = set()
+        for uid, names in catalog.stored_recording_ids(self._paths).items():
+            mine = names & recorded.keys()
+            if not mine:
+                continue
+            in_place |= mine
+            session = catalog.get_session(self._paths, uid)
+            if session is not None and session["best_lap_number"] is not None:
+                found = (max(recorded[name] for name in mine), uid)
+                best = found if best is None else max(best, found)
+        return best, in_place
+
+    def _newer_to_come(self, recorded: dict[str, float], in_place: set[str], than: float) -> bool:
+        """True if a recording as new as ``than`` may still become a session."""
+        return any(
+            at >= than and self._size(name) >= SMALL_RECORDING_BYTES
+            for name, at in recorded.items()
+            if name not in in_place
+        )
+
+    def _size(self, name: str) -> int:
+        try:
+            return (self._paths.raw_dir / f"{name}.f1raw").stat().st_size
+        except OSError:
+            return 0  # compressed, so it has been processed, or gone
 
     # ------------------------------------------------------------------ one run
 
@@ -241,6 +358,9 @@ class Processing:
                 else:
                     log.warning("ignored a problem without its texts: %.200r", line)
             self._state = replace(self._state, **changes)
+        if kind == "session":
+            # Its drive may be the one to show, and the compression can take a while.
+            self._summarise(None)
         return False
 
     def _fail(self, message: str) -> None:
@@ -249,6 +369,15 @@ class Processing:
         with self._state_lock:
             problems = (*self._state.problems, Problem(NO_RECORDING, message))
             self._state = replace(self._state, problems=problems)
+
+
+def _started_at(name: str) -> float | None:
+    """The Unix time in a recording's name (see `capture/recorder.py`), or None."""
+    try:
+        stamp = datetime.strptime(name.split("_")[0], "%Y-%m-%dT%H-%M-%S")
+    except ValueError:
+        return None
+    return stamp.replace(tzinfo=UTC).timestamp()
 
 
 def _count(value: object) -> int | None:

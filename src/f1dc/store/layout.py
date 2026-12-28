@@ -29,6 +29,7 @@ FIELD_LAPS_FILE = "field_laps.parquet"
 TIMELINE_FILE = "timeline.parquet"
 EVENTS_FILE = "events.parquet"
 TYRE_SETS_FILE = "tyre_sets.parquet"
+SETUP_FILE = "setup.parquet"
 RECORDINGS_FILE = "recordings.parquet"
 STARRED_FILE = "starred.json"
 

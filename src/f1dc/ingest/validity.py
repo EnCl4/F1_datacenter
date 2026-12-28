@@ -55,7 +55,9 @@ def evaluate(
     # "out lap" would describe it wrongly; it is the pit lap.
     if pit_status != 0:
         return False, EXCLUSION_PIT
-    if is_in_lap:
+    # In a race the game also marks laps as in laps while the driver stays out (measured: 20
+    # laps in 4 races that never entered the pit lane), so there only pit_status counts.
+    if is_in_lap and session_category != RACE:
         return False, EXCLUSION_IN_LAP
     if is_out_lap:
         return False, EXCLUSION_OUT_LAP

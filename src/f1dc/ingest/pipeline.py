@@ -21,7 +21,7 @@ import logging
 import shutil
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -48,6 +48,7 @@ from f1dc.store.schema import (
     LAP_SCHEMA,
     RECORDING_SCHEMA,
     SESSION_SCHEMA,
+    SETUP_SCHEMA,
     STINT_SCHEMA,
     TIMELINE_SCHEMA,
     TRACE_SCHEMA,
@@ -219,6 +220,8 @@ def ingest_recordings(
         result = build(raw, recordings[0].recording_id)
         result.traces = build_traces(raw, result)
         result.tables = car_tables(raw, result.session.session_uid, result.stints)
+        if setups := setup_rows(raw, result):
+            result.tables[layout.SETUP_FILE] = (setups, SETUP_SCHEMA)
         result.recordings = recordings
         _write_session(paths, result)
         written.append(result.session.session_uid)
@@ -299,6 +302,26 @@ def car_tables(raw: RawSession, uid: str, player_stints: list | None = None) -> 
         layout.EVENTS_FILE: (car.event_rows(uid), EVENT_SCHEMA),
         layout.TYRE_SETS_FILE: (car.tyre_set_rows(uid), TYRE_SET_SCHEMA),
     }
+
+
+def setup_rows(raw: RawSession, result) -> list[dict]:
+    """The setup of each lap that has a lap time (feature 008).
+
+    Unlike the feature 003 tables, no rows means no file.
+    """
+    rows = []
+    for lap in result.laps:
+        ctx = raw.laps.get(lap.lap_number)
+        setup = ctx.setups.most_frequent() if ctx and lap.lap_time_ms else None
+        if setup is not None:
+            rows.append(
+                {
+                    "session_uid": result.session.session_uid,
+                    "lap_number": lap.lap_number,
+                    **asdict(setup),
+                }
+            )
+    return rows
 
 
 def _write_session(paths: Paths, result) -> None:

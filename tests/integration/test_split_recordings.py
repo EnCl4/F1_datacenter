@@ -31,7 +31,7 @@ STAMP = "%Y-%m-%dT%H-%M-%S"
 CONTENT_FILES = (
     layout.LAPS_FILE, layout.STINTS_FILE, layout.TRACES_FILE, layout.LAP_CAR_FILE,
     layout.EXCURSIONS_FILE, layout.FIELD_FILE, layout.FIELD_LAPS_FILE, layout.TIMELINE_FILE,
-    layout.EVENTS_FILE, layout.TYRE_SETS_FILE,
+    layout.EVENTS_FILE, layout.TYRE_SETS_FILE, layout.SETUP_FILE,
 )
 
 

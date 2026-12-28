@@ -10,26 +10,38 @@ rather than cosmetic:
 
 This runs in its own process and only polls the status file. It never touches the socket,
 which is what keeps constitution principle II structurally true rather than argued.
+
+When the window is closed after a drive, it starts the library, which opens the drive's
+summary (feature 008, design 5.1). The one thing it writes is that the recorder has stopped,
+and only after the recorder has ended.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import subprocess
 import sys
 import time
 import tkinter as tk
+from pathlib import Path
 from tkinter import font as tkfont
 
 from f1dc.capture.status import (
     STATE_ERROR,
     STATE_LISTENING,
     STATE_RECORDING,
+    clear_status,
     read_status,
 )
 from f1dc.config import Paths, load_paths
 from f1dc.live.config import STATUS_FILE as LIVE_STATUS_FILE
 from f1dc.wire.f1_2023 import enums
+
+log = logging.getLogger("f1dc.launcher")
+
+SW_SHOWMINNOACTIVE = 7
+"""Windows: show the window minimised and leave the focus where it is."""
 
 POLL_MS = 500
 RESTART_BACKOFF = 3.0
@@ -99,19 +111,63 @@ def _creationflags() -> int:
     return 0
 
 
-def _stop_process(proc: subprocess.Popen | None) -> None:
+def _stop_process(proc: subprocess.Popen | None) -> bool:
+    """End ``proc`` and wait for it. True once it has really ended."""
     if proc is not None and proc.poll() is None:
         proc.terminate()
         try:
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             proc.kill()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                return False
+    return True
+
+
+def library_command(data_dir: Path, since: float) -> list[str]:
+    """`f1dc open --after-drive`. The window runs under pythonw.exe, which has no console;
+    the library needs one, to show its messages and to be closed."""
+    python = Path(sys.executable).with_name("python.exe")
+    return [
+        str(python) if python.exists() else sys.executable,
+        "-m",
+        "f1dc.cli.main",
+        "open",
+        "--after-drive",
+        repr(since),
+        "--data-dir",
+        str(data_dir),
+    ]
+
+
+def library_start_options() -> dict:
+    """A console of its own, minimised, that never takes the focus from the game (R4.7)."""
+    if sys.platform != "win32":
+        return {}
+    startup = subprocess.STARTUPINFO()
+    startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    startup.wShowWindow = SW_SHOWMINNOACTIVE
+    return {"startupinfo": startup, "creationflags": subprocess.CREATE_NEW_CONSOLE}
+
+
+def start_library(data_dir: Path, since: float) -> subprocess.Popen:
+    """It keeps running when this window is gone."""
+    return subprocess.Popen(library_command(data_dir, since), **library_start_options())
 
 
 class LauncherApp:
+    _since: float | None = None
+    """The earliest start of a recorder seen while the window was open: it restarts one that
+    failed."""
+    _recorded = False
+    _opened_at = 0.0
+
     def __init__(self, paths: Paths, port: int) -> None:
         self.paths = paths
         self.port = port
+        self._opened_at = time.time()
         self._proc: subprocess.Popen | None = None
         self._stopping = False
         self._last_restart = 0.0
@@ -120,7 +176,7 @@ class LauncherApp:
         self._live_prev_t = 0.0
 
         self.root = tk.Tk()
-        self.root.title("F1 Data Center")
+        self.root.title("Racing Data Center")
         self.root.configure(bg=BG)
         self.root.geometry("460x300")
         self.root.minsize(420, 280)
@@ -201,8 +257,34 @@ class LauncherApp:
     def on_close(self) -> None:
         self._stopping = True
         self.stop_live()
-        _stop_process(self._proc)
-        self.root.destroy()
+        try:
+            if _stop_process(self._proc):
+                self._after_recording()
+        except Exception:  # the drive is processed at the next opening of the library
+            log.exception("could not start the library")
+        finally:
+            self.root.destroy()
+
+    def _after_recording(self) -> None:
+        """Only once the recorder has ended: it writes the status until then."""
+        self._note(read_status(self.paths.status_path))
+        if self._since is None:
+            return  # no recorder of this window was seen: the status isn't ours to change
+        # Ended this way, the recorder doesn't say that it stopped, and it would count as
+        # recording for 10 s more.
+        clear_status(self.paths.status_path)
+        if self._recorded:
+            start_library(self.paths.data_dir, self._since)
+
+    def _note(self, status: dict) -> None:
+        since = status.get("since")
+        # A recorder that started before this window is another window's.
+        if since is None or since < self._opened_at:
+            return
+        if self._since is None or since < self._since:
+            self._since = since
+        if status.get("sessions_recorded"):
+            self._recorded = True
 
     # ------------------------------------------------------------------ polling
 
@@ -210,11 +292,14 @@ class LauncherApp:
         if self._stopping:
             return
 
-        if self._proc is not None and self._proc.poll() is not None:
+        exited = self._proc is not None and self._proc.poll() is not None
+        status = read_status(self.paths.status_path)
+        self._note(status)  # before a restart overwrites it
+        if exited:
             self.stop_live()
             self._handle_exit()
         else:
-            self._render(read_status(self.paths.status_path))
+            self._render(status)
         self._render_wheel()
 
         self.root.after(POLL_MS, self.poll)

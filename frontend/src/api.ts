@@ -1,4 +1,24 @@
-/** Typed client for the read-only API. Mirrors contracts/http-api.md. */
+/**
+ * The calls to the library: design 4.1 to 4.5 and the routes of 5.6.
+ * In the last step this file becomes `api.ts`.
+ *
+ * Times are whole milliseconds, distances are metres from the start line, and `null`
+ * means "not known".
+ *
+ * How a page reads data:
+ *
+ *   const zones = useAnswer(ask.zones(drive.session_uid));
+ *   zones.data     // the answer, or null while there is none
+ *   zones.error    // an ApiError with the server's text, or null
+ *   zones.loading  // true while an answer is on the way
+ *
+ * Answers are kept in memory until `library_revision` changes or a drive is deleted
+ * (`forgetAnswers`). After that, each page reads again and keeps the old answer on the
+ * screen meanwhile. An answer for an older question is never shown.
+ */
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+
+// --- the recorder and the processing (/status) ------------------------------------------
 
 /** The library processing new recordings while it is open. */
 export interface Processing {
@@ -28,15 +48,28 @@ export interface RecorderState {
   processing?: Processing;
 }
 
-export interface SessionRow {
+// --- drives (/sessions) ----------------------------------------------------------------
+
+/** One row of the list of drives. */
+export interface Drive {
   session_uid: string;
   started_at: string;
   track_id: number;
   track_name: string;
+  track_length_m: number;
+  session_type: number;
   session_type_name: string;
+  /** "race", "qualifying", "practice", "time_trial" or "unknown". */
   session_category: string;
+  formula: number;
+  /** Design 4.5. Show it with every best lap (R11.3). */
+  car_type_name: string;
   duration_s: number;
+  total_laps: number;
+  /** Rows of the lap table, with the unfinished lap. */
   num_laps: number;
+  /** Laps with a lap time. */
+  num_full_laps: number;
   num_counting_laps: number;
   best_lap_ms: number | null;
   best_lap_number: number | null;
@@ -53,9 +86,7 @@ export interface SessionRow {
   starred: boolean;
 }
 
-export interface SessionDetail extends SessionRow {
-  track_length_m: number;
-  total_laps: number;
+export interface DriveDetail extends Drive {
   assists: Record<string, number>;
   conditions: { weather_name: string; air_temp_c: number; track_temp_c: number };
   /** More than 1 when the recorder was restarted during the session. */
@@ -84,6 +115,8 @@ export interface LapRow {
   car_position: number;
   penalties_s: number;
   corner_cutting_warnings: number;
+  /** Without one, the lap has no charts. */
+  has_trace: boolean;
 }
 
 export interface StintRow {
@@ -95,49 +128,47 @@ export interface StintRow {
   num_laps: number;
 }
 
-export interface TrackRow {
-  track_id: number;
-  track_name: string;
-  session_count: number;
+// --- laps, traces and comparing --------------------------------------------------------
+
+export interface LapKey {
+  session_uid: string;
+  lap_number: number;
 }
 
-/** One column per channel; null marks a recording gap (never interpolated). */
-export interface TraceChannels {
-  distance_m: number[];
-  time_ms: (number | null)[];
-  speed_kph: (number | null)[];
-  throttle: (number | null)[];
-  brake: (number | null)[];
-  steer: (number | null)[];
-  gear: (number | null)[];
-  rpm: (number | null)[];
-  drs: (number | null)[];
-  g_lat: (number | null)[];
-  g_lon: (number | null)[];
-  x: (number | null)[];
-  z: (number | null)[];
-}
+type Column = (number | null)[];
 
 export type Wheel = "fl" | "fr" | "rl" | "rr";
 export const WHEELS: readonly Wheel[] = ["fl", "fr", "rl", "rr"];
 export const WHEEL_NAMES: Record<Wheel, string> = {
-  fl: "Front-left",
-  fr: "Front-right",
-  rl: "Rear-left",
-  rr: "Rear-right",
+  fl: "Front left",
+  fr: "Front right",
+  rl: "Rear left",
+  rr: "Rear right",
 };
 
-type Column = (number | null)[];
+/** One column per channel, one value per metre; `null` marks a recording gap. */
+export interface TraceChannels {
+  distance_m: number[];
+  time_ms: Column;
+  speed_kph: Column;
+  throttle: Column;
+  brake: Column;
+  steer: Column;
+  gear: Column;
+  rpm: Column;
+  drs: Column;
+  g_lat: Column;
+  g_lon: Column;
+  x: Column;
+  z: Column;
+}
 
-/**
- * Channels added by feature 003. Optional: a session ingested before they existed
- * returns traces without them, and the charts then say so instead of drawing nothing.
- */
+/** Missing from the traces of a session that was processed before they existed. */
 export type ExtraTraceChannels = {
   [W in Wheel as `tyre_surface_${W}` | `tyre_inner_${W}` | `brake_${W}` | `pressure_${W}`]?: Column;
 } & {
   gap_ahead_ms?: Column;
-  /** 1 while any wheel is off the track, else 0 (step-held). */
+  /** 1 while any wheel is off the track, else 0. */
   off_track?: Column;
 };
 
@@ -147,6 +178,7 @@ export interface LapTrace {
   session_uid: string;
   lap_number: number;
   track_id: number;
+  track_name: string;
   track_length_m: number;
   lap_time_ms: number | null;
   counts: boolean;
@@ -156,20 +188,22 @@ export interface LapTrace {
   channels: TraceChannels & ExtraTraceChannels;
 }
 
-export interface GapSeries {
-  distance_m: number[];
-  /** Positive = the compared lap is behind the reference at that distance. */
-  gap_ms: (number | null)[];
-}
-
 export interface LapContext {
+  session_uid: string;
+  lap_number: number;
+  started_at: string;
+  session_type_name: string;
+  car_type_name: string;
+  formula: number;
   assists_summary: string | null;
   tyre: string | null;
   tyre_age_laps: number | null;
+  fuel_in_tank_start: number | null;
   weather_name: string | null;
   track_temp_c: number | null;
   ai_difficulty: number | null;
-  fuel_in_tank_start: number | null;
+  counts: boolean;
+  exclusion_reason: string | null;
 }
 
 export interface CompareContext {
@@ -182,35 +216,17 @@ export interface CompareContext {
 export interface CompareResult {
   lap: LapTrace;
   reference: LapTrace;
-  gap: GapSeries;
+  /** Positive: the lap is behind the reference at that distance. */
+  gap: { distance_m: number[]; gap_ms: Column };
   context: CompareContext;
 }
 
-export interface PaceLap {
-  lap_number: number;
-  lap_time_ms: number | null;
-  counts: boolean;
-  exclusion_reason: string | null;
-  stint_index: number | null;
-  tyre_visual_compound_name: string;
-}
-
-export interface PaceStint {
-  stint_index: number;
-  start_lap: number;
-  end_lap: number | null;
-  tyre_visual_compound_name: string;
-}
-
-export interface PaceData {
-  laps: PaceLap[];
-  stints: PaceStint[];
-}
-
+/** `/laps?track_id=`: every lap at a circuit, for "Compare with…". */
 export interface TrackLapRow {
   session_uid: string;
   started_at: string;
   session_type_name: string;
+  car_type_name: string;
   lap_number: number;
   lap_time_ms: number | null;
   counts: boolean;
@@ -218,11 +234,154 @@ export interface TrackLapRow {
   has_trace: boolean;
 }
 
-// --- feature 003: car and race data (contracts/http-api.md, data-model.md) ----------
+// --- zones (design 4.1) -----------------------------------------------------------------
+
+export interface Zone {
+  number: number;
+  start_m: number;
+  slowest_m: number;
+  end_m: number;
+  /** `null` with fewer than 3 full laps, as are the next two. */
+  usual_loss_ms: number | null;
+  brake_spread_m: number | null;
+  typical_lap: number | null;
+}
+
+/** What one lap did in one zone. */
+export interface ZoneValues {
+  number: number;
+  brake_start_m: number | null;
+  slowest_kph: number | null;
+  slowest_at_m: number | null;
+  full_throttle_m: number | null;
+  later_kph: number | null;
+}
+
+export interface ZoneLapValues extends ZoneValues {
+  loss_ms: number | null;
+  sentence: string | null;
+}
+
+export interface ZoneLap {
+  lap_number: number;
+  counts: boolean;
+  zones: ZoneLapValues[];
+}
+
+export interface ZonesResult {
+  /** The lap that defines the zones of this circuit and car type. `null`: no lap counts there,
+      and there are no zones. */
+  defined_by: LapKey | null;
+  /** `null` if the drive has no full lap with a trace. */
+  reference: (LapKey & { lap_time_ms: number }) | null;
+  full_laps: number;
+  /** `false` with fewer than 3 full laps (R4.5). */
+  enough_laps: boolean;
+  best_zones_joined_ms: number | null;
+  /** How much faster that is than the best lap. */
+  best_zones_gain_ms: number | null;
+  zones: Zone[];
+  /** Every full lap with a trace. */
+  laps: ZoneLap[];
+  reference_zones: ZoneValues[];
+}
+
+// --- the race (design 4.2) ----------------------------------------------------------------
+
+export interface RaceCar {
+  car_idx: number;
+  name: string;
+  is_player: boolean;
+  place: number | null;
+  best_lap_ms: number | null;
+  fastest_of_race: boolean;
+  stints: string;
+  out_on_lap: number | null;
+  /** `null` if it isn't known; minus means the car is ahead by laps. */
+  laps_behind: number | null;
+  gap_ms: number | null;
+  lap_ms: Column;
+  position: Column;
+  /** Minus: ahead of you. */
+  to_you_ms: Column;
+  usual_pace_ms: number | null;
+  you_faster_laps: number;
+  laps_compared: number;
+}
+
+export interface RaceEvent {
+  lap_number: number;
+  kind: "overtake" | "penalty" | "fastest" | "retired" | "winner";
+  car_idx: number | null;
+  other_idx: number | null;
+  about_you: "gained" | "lost" | "other" | null;
+  text: string;
+}
+
+export interface RaceResult {
+  finished: boolean;
+  laps_recorded: number;
+  total_laps: number;
+  line_position: number | null;
+  final_position: number | null;
+  penalties_s: number | null;
+  pit_laps: number[];
+  /** `null` when no lap was finished. */
+  start_rival: number | null;
+  cars: RaceCar[];
+  tyres: { from_lap: number; to_lap: number; tyre: string }[];
+  conditions: { from_lap: number; weather: string; track_temp_c: number; air_temp_c: number }[];
+  safety_car_laps: number[];
+  events: RaceEvent[];
+}
+
+// --- circuits (design 4.3) ------------------------------------------------------------------
+
+export interface CircuitBest {
+  session_uid: string;
+  lap_number: number;
+  lap_time_ms: number;
+  session_type_name: string;
+  car_type_name: string;
+}
+
+export interface Circuit {
+  track_id: number;
+  track_name: string;
+  length_m: number;
+  /** Drives with a full lap. */
+  drives: number;
+  last_at: string;
+  /** One `[x, z]` point every 32 m. North up: x goes right, z goes down. */
+  outline: [number, number][];
+  /** One row for each session type and car type. */
+  best: CircuitBest[];
+}
+
+// --- setups (design 4.4) -----------------------------------------------------------------
+
+/** A run of laps with the same setup. */
+export interface SetupRun {
+  session_uid: string;
+  /** The same for equal setups in the whole library. */
+  setup_id: string;
+  from_lap: number;
+  to_lap: number;
+  /** The fields of the game's CarSetupData, by name. */
+  values: Record<string, number>;
+}
+
+export interface Setups {
+  items: SetupRun[];
+  /** Drives that haven't been processed again yet. */
+  waiting: number;
+}
+
+// --- the car (today's routes) ------------------------------------------------------------
 
 type PerWheel<P extends string> = { [W in Wheel as `${P}_${W}`]: number | null };
 
-/** One row per lap of lap_car.parquet. Wheel columns are always suffixed, never positional. */
+/** One row per lap. Wheel columns are always suffixed, never positional. */
 export type LapCarRow = PerWheel<"tyre_surface_avg"> &
   PerWheel<"tyre_surface_max"> &
   PerWheel<"tyre_inner_avg"> &
@@ -276,59 +435,6 @@ export interface ExcursionRow {
   session_time_s: number;
 }
 
-export interface FieldCar {
-  car_idx: number;
-  name: string;
-  team_id: number;
-  race_number: number;
-  ai_controlled: boolean;
-  is_player: boolean;
-  best_lap_ms: number | null;
-  best_lap_number: number | null;
-  num_laps: number;
-  finish_position: number | null;
-  result_status: string;
-  /** e.g. "Soft 1-4 · Soft 5-5" */
-  stints: string;
-}
-
-export interface FieldLap {
-  car_idx: number;
-  lap_number: number;
-  lap_time_ms: number | null;
-  valid: boolean;
-}
-
-export interface FieldData {
-  cars: FieldCar[];
-  player_rank: number | null;
-  laps: FieldLap[];
-}
-
-export interface ConditionRow {
-  session_time_s: number;
-  lap_number: number;
-  weather: string;
-  track_temp_c: number;
-  air_temp_c: number;
-}
-
-export interface EventRow {
-  session_time_s: number;
-  lap_number: number;
-  code: string;
-  vehicle_idx: number;
-  other_vehicle_idx: number;
-  value: number | null;
-  involves_player: boolean;
-  description: string;
-}
-
-export interface TimelineData {
-  conditions: ConditionRow[];
-  events: EventRow[];
-}
-
 export interface TyreSetRow {
   set_index: number;
   actual_compound: string;
@@ -349,10 +455,13 @@ export interface DeleteResult {
   left_behind: string[];
 }
 
+// --- errors ---------------------------------------------------------------------------
+
+export const NOT_RUNNING = "The library isn't running. Open it from the desktop.";
+
 /**
  * An API error. `message` is the server's own text, verbatim (it is written for the
- * user: which circuits differ, why a 409 happened, to run ingest again, ...). `code`
- * is the machine code, e.g. data_unavailable, busy, partial_delete.
+ * driver). `code` is the machine code, e.g. trace_unavailable, busy, partial_delete.
  */
 export class ApiError extends Error {
   readonly code: string | null;
@@ -376,6 +485,11 @@ export class ApiError extends Error {
   }
 }
 
+export const asApiError = (error: unknown): ApiError =>
+  error instanceof ApiError
+    ? error
+    : new ApiError(error instanceof Error ? error.message : String(error), 0, null);
+
 function stringList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
 }
@@ -386,111 +500,182 @@ interface ErrorBody {
   left_behind?: unknown;
 }
 
-/**
- * Errors arrive as {error:{code,message}}. The message is already written for the
- * user (e.g. which two circuits differ, or why a trace is missing), so it is surfaced
- * verbatim rather than being reworded here.
- *
- * partial_delete also lists `removed` and `left_behind`; the contract does not say
- * whether they sit beside or inside `error`, so both places are read.
- */
+/** Errors arrive as {error:{code,message}}; partial_delete also lists what went and stayed. */
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/api${path}`, init);
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, init);
+  } catch {
+    throw new ApiError(NOT_RUNNING, 0, "no_library");
+  }
+  const failed = () => `request failed: ${response.status}`;
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as ErrorBody | null;
     throw new ApiError(
-      body?.error?.message ?? `request failed: ${response.status}`,
+      body?.error?.message ?? failed(),
       response.status,
       body?.error?.code ?? null,
       stringList(body?.error?.removed ?? body?.removed),
       stringList(body?.error?.left_behind ?? body?.left_behind),
     );
   }
-  return response.json() as Promise<T>;
-}
-
-const get = <T,>(path: string): Promise<T> => request<T>(path);
-
-export const api = {
-  status: () => get<RecorderState>("/status"),
-  tracks: () => get<{ items: TrackRow[] }>("/tracks"),
-  sessions: (params: Record<string, string>) => {
-    const query = new URLSearchParams(params).toString();
-    return get<{ total: number; items: SessionRow[] }>(`/sessions${query ? `?${query}` : ""}`);
-  },
-  session: (uid: string) => get<SessionDetail>(`/sessions/${uid}`),
-  laps: (uid: string) => get<{ items: LapRow[] }>(`/sessions/${uid}/laps`),
-  stints: (uid: string) => get<{ items: StintRow[] }>(`/sessions/${uid}/stints`),
-  trace: (uid: string, lap: number) => get<LapTrace>(`/sessions/${uid}/laps/${lap}/trace`),
-  /** Refs use the "sessionUid:lapNumber" form. Omit the reference for the session's best counting lap. */
-  compare: (lapRef: string, referenceRef?: string) => {
-    const params = new URLSearchParams({ lap: lapRef });
-    if (referenceRef) params.set("reference", referenceRef);
-    return get<CompareResult>(`/compare?${params.toString()}`);
-  },
-  pace: (uid: string) => get<PaceData>(`/sessions/${uid}/pace`),
-  lapsAtTrack: (trackId: number) =>
-    get<{ items: TrackLapRow[] }>(`/laps?track_id=${encodeURIComponent(String(trackId))}`),
-
-  // Feature 003. A session ingested before 1.2.0 answers 409 data_unavailable.
-  car: (uid: string) => get<{ laps: LapCarRow[] }>(`/sessions/${uid}/car`),
-  excursions: (uid: string) => get<{ items: ExcursionRow[] }>(`/sessions/${uid}/excursions`),
-  field: (uid: string) => get<FieldData>(`/sessions/${uid}/field`),
-  timeline: (uid: string) => get<TimelineData>(`/sessions/${uid}/timeline`),
-  tyreSets: (uid: string) => get<{ items: TyreSetRow[] }>(`/sessions/${uid}/tyre-sets`),
-};
-
-/**
- * The only write in the app: permanently deletes a session AND its original recording.
- * `confirm` is the circuit name as the driver typed it; the server verifies it itself
- * (case-insensitive, trimmed) and refuses otherwise.
- */
-export function deleteSession(uid: string, confirm: string): Promise<DeleteResult> {
-  return request<DeleteResult>(
-    `/sessions/${encodeURIComponent(uid)}?confirm=${encodeURIComponent(confirm)}`,
-    { method: "DELETE" },
-  );
-}
-
-/** Lap times are read constantly and compared by eye, so format them consistently. */
-export function formatLapTime(ms: number | null | undefined): string {
-  if (ms === null || ms === undefined || ms <= 0) return "—";
-  const minutes = Math.floor(ms / 60000);
-  const seconds = ((ms % 60000) / 1000).toFixed(3).padStart(6, "0");
-  return minutes > 0 ? `${minutes}:${seconds}` : seconds;
-}
-
-export function formatSector(ms: number | null | undefined): string {
-  if (ms === null || ms === undefined || ms <= 0) return "—";
-  return (ms / 1000).toFixed(3);
-}
-
-export function formatDuration(seconds: number): string {
-  const m = Math.floor(seconds / 60);
-  const s = Math.round(seconds % 60);
-  return `${m}m ${s.toString().padStart(2, "0")}s`;
-}
-
-export function formatDate(iso: string): string {
-  if (!iso) return "unknown";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
+  return (response.json() as Promise<T>).catch(() => {
+    throw new ApiError(failed(), response.status, null);
   });
 }
 
-/** Human label for why a lap does not count. Shown verbatim from the API's reason code. */
-export const EXCLUSION_LABELS: Record<string, string> = {
-  invalidated: "Invalidated",
-  in_lap: "In lap",
-  out_lap: "Out lap",
-  pit: "Pit lap",
-  safety_car: "Safety car",
-  first_lap: "First lap",
-  incomplete: "Incomplete",
+// --- memory ------------------------------------------------------------------------------
+
+interface Kept {
+  answer: Promise<unknown>;
+  value?: unknown;
+}
+
+const memory = new Map<string, Kept>();
+
+/** One lap with its values at every metre is up to 4 MB, and a race can have 71 of them. */
+const LAPS_KEPT = 12;
+const isLap = (path: string) => /\/trace$|^\/compare/.test(path);
+let generation = 0;
+const forgetListeners = new Set<() => void>();
+
+/** Empty the memory. Everything that is on the screen is read again. */
+export function forgetAnswers(): void {
+  memory.clear();
+  generation += 1;
+  for (const listener of forgetListeners) listener();
+}
+
+function remembered<T>(path: string): Promise<T> {
+  let entry = memory.get(path);
+  if (!entry) {
+    const made: Kept = { answer: request<T>(path) };
+    memory.set(path, made);
+    if (isLap(path)) {
+      const laps = [...memory.keys()].filter(isLap);
+      for (const old of laps.slice(0, -LAPS_KEPT)) memory.delete(old);
+    }
+    made.answer.then(
+      (value) => {
+        made.value = value;
+      },
+      () => {
+        // A failure isn't kept: the next one who asks tries again.
+        if (memory.get(path) === made) memory.delete(path);
+      },
+    );
+    entry = made;
+  }
+  return entry.answer as Promise<T>;
+}
+
+/** Something a page can ask. `key` names it; two different questions need different keys. */
+export interface Question<T> {
+  key: string;
+  load: () => Promise<T>;
+}
+
+function question<T>(path: string): Question<T> {
+  return { key: path, load: () => remembered<T>(path) };
+}
+
+const enc = encodeURIComponent;
+const drive = (uid: string) => `/sessions/${enc(uid)}`;
+const ref = (lap: LapKey) => `${lap.session_uid}:${lap.lap_number}`;
+
+/**
+ * Every question the pages ask. For several at once, make a `Question` of your own:
+ * `{ key: "tyres " + …, load: () => Promise.all([ask.trace(a).load(), …]) }`.
+ */
+export const ask = {
+  /** All drives, newest first. The shell asks this and hands the list to the pages. */
+  drives: () => question<{ total: number; items: Drive[] }>("/sessions?limit=5000"),
+  drive: (uid: string) => question<DriveDetail>(drive(uid)),
+  laps: (uid: string) => question<{ items: LapRow[] }>(`${drive(uid)}/laps`),
+  stints: (uid: string) => question<{ items: StintRow[] }>(`${drive(uid)}/stints`),
+  trace: (lap: LapKey) =>
+    question<LapTrace>(`${drive(lap.session_uid)}/laps/${lap.lap_number}/trace`),
+  /** Without a reference: the best counting lap of the lap's drive. */
+  compare: (lap: LapKey, reference?: LapKey) =>
+    question<CompareResult>(
+      `/compare?lap=${ref(lap)}${reference ? `&reference=${ref(reference)}` : ""}`,
+    ),
+  lapsAtTrack: (trackId: number) =>
+    question<{ items: TrackLapRow[] }>(`/laps?track_id=${trackId}`),
+  /** Without a reference: the best lap of the drive. */
+  zones: (uid: string, reference?: LapKey) =>
+    question<ZonesResult>(`${drive(uid)}/zones${reference ? `?reference=${ref(reference)}` : ""}`),
+  excursions: (uid: string) => question<{ items: ExcursionRow[] }>(`${drive(uid)}/excursions`),
+  car: (uid: string) => question<{ laps: LapCarRow[] }>(`${drive(uid)}/car`),
+  tyreSets: (uid: string) => question<{ items: TyreSetRow[] }>(`${drive(uid)}/tyre-sets`),
+  race: (uid: string) => question<RaceResult>(`${drive(uid)}/race`),
+  circuits: () => question<{ items: Circuit[] }>("/circuits"),
+  setups: () => question<Setups>("/setups"),
 };
+
+/** Never kept: it is asked again and again. */
+export const getStatus = () => request<RecorderState>("/status");
+
+/**
+ * The only write in the app: permanently deletes a drive AND its original recording.
+ * `confirm` is the circuit name as the driver typed it; the server checks it itself.
+ * The window that calls this empties the memory, after it has left the drive.
+ */
+export const deleteDrive = (uid: string, confirm: string) =>
+  request<DeleteResult>(`${drive(uid)}?confirm=${enc(confirm)}`, { method: "DELETE" });
+
+// --- the hook -----------------------------------------------------------------------------
+
+export interface Answer<T> {
+  data: T | null;
+  error: ApiError | null;
+  loading: boolean;
+}
+
+function onForget(listener: () => void): () => void {
+  forgetListeners.add(listener);
+  return () => forgetListeners.delete(listener);
+}
+
+/** The answer to a question. `null` asks nothing. */
+export function useAnswer<T>(asked: Question<T> | null): Answer<T> {
+  const now = useSyncExternalStore(onForget, () => generation);
+  const key = asked?.key ?? null;
+  const latest = useRef(asked);
+  latest.current = asked;
+  const [state, setState] = useState<{
+    key: string;
+    generation: number;
+    data: T | null;
+    error: ApiError | null;
+  } | null>(null);
+
+  useEffect(() => {
+    if (key === null) return;
+    let replaced = false;
+    latest.current!.load().then(
+      (data) => {
+        if (!replaced) setState({ key, generation: now, data, error: null });
+      },
+      (error: unknown) => {
+        if (replaced) return;
+        setState((before) => {
+          // Reading the same thing again failed: what is on the screen stays.
+          const data = before?.key === key ? before.data : null;
+          return { key, generation: now, data, error: data === null ? asApiError(error) : null };
+        });
+      },
+    );
+    return () => {
+      replaced = true;
+    };
+  }, [key, now]);
+
+  const kept = key === null ? undefined : (memory.get(key)?.value as T | undefined);
+  const mine = state !== null && state.key === key ? state : null;
+  return {
+    data: kept ?? mine?.data ?? null,
+    error: kept === undefined ? (mine?.error ?? null) : null,
+    loading: key !== null && kept === undefined && mine?.generation !== now,
+  };
+}
