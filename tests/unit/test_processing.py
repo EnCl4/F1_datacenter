@@ -372,6 +372,49 @@ def test_a_first_run_while_the_recorder_is_open_is_repeated_when_it_stops(
     stays(lambda: fake.runs == 2)
 
 
+@pytest.mark.parametrize("state", [STATE_LISTENING, STATE_RECORDING, STATE_ERROR])
+def test_waiting_for_the_recorder_also_holds_the_first_run(make, fake, paths, state: str) -> None:
+    """Feature 010, D6: the library that the recorder window starts for the live page."""
+    add(paths, "2026-01-01T10-00-00_1.f1raw")
+    recorder(paths, state)
+    processing = started(make(wait_for_recorder=True))
+
+    stays(lambda: fake.runs == 0)
+    until(lambda: not processing.state().running)  # the page shows no processing
+    add(paths, "2026-01-01T11-00-00_2.f1raw")
+    stays(lambda: fake.runs == 0)
+
+    recorder(paths, STATE_STOPPED)
+    until(lambda: fake.runs == 1)
+    stays(lambda: fake.runs == 1)
+
+
+def test_waiting_for_the_recorder_changes_nothing_without_one(make, fake) -> None:
+    processing = started(make(wait_for_recorder=True))
+    first_run_done(processing, fake)
+    assert fake.runs == 1
+
+
+def test_a_recorder_that_opens_later_holds_the_runs_too(make, fake, paths) -> None:
+    processing = started(make(wait_for_recorder=True))
+    first_run_done(processing, fake)
+    recorder(paths, STATE_RECORDING)
+    add(paths, "2026-01-01T10-00-00_1.f1raw")
+    stays(lambda: fake.runs == 1)
+    recorder(paths, STATE_STOPPED)
+    until(lambda: fake.runs == 2)
+
+
+def test_stop_while_it_waits_for_the_recorder(make, fake, paths) -> None:
+    recorder(paths, STATE_RECORDING)
+    processing = started(make(wait_for_recorder=True))
+    stays(lambda: fake.runs == 0)
+    begun = time.monotonic()
+    processing.stop()
+    assert time.monotonic() - begun < module.STOP_WAIT_S
+    assert fake.runs == 0 and not processing.state().running
+
+
 def test_a_busy_writer_is_tried_again(make, fake, paths) -> None:
     add(paths, "2026-01-01T10-00-00_1.f1raw")
     fake.plan(lines=[START, event("end", exit_code=8)], code=8)

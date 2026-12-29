@@ -16,6 +16,9 @@ here (``marks``): the recorder writes everything. When the window is closed afte
 ends the recorder, asks which drives to keep (``question``), has ``f1dc window`` delete the
 others, and starts the library, which opens the drive's summary (feature 008, design 5.1).
 
+"Live page" starts the library on that page, as a process of its own (feature 010, D5). It
+has no part in recording: the window only says if it couldn't be started.
+
 In doubt a drive is kept: any error while closing ends with every drive kept.
 
 In the status file it writes only "choosing" and "stopped", and only after the recorder has
@@ -76,6 +79,13 @@ SW_SHOWMINNOACTIVE = 7
 POLL_MS = 500
 RESTART_BACKOFF = 3.0
 LIVE_STALE_S = 3.0
+
+# "Live page" (feature 010).
+PAGE_AGAIN_S = 5.0
+"""A press this soon after the last one is the same wish: the library is still loading."""
+PAGE_FAILED_CODES = frozenset({1, 2, 4})
+"""The ends of `f1dc open` that are errors. Closing its console gives another code."""
+PAGE_FAILED = "Couldn't open the live page"
 
 # Closing (feature 009, design 5.2).
 CHILD_POLL_MS = 100
@@ -306,20 +316,24 @@ def _say_stopped(path: Path) -> None:
     log.warning("could not write that the recorder has stopped")
 
 
-def library_command(data_dir: Path, since: float) -> list[str]:
-    """`f1dc open --after-drive`. The window runs under pythonw.exe, which has no console;
-    the library needs one, to show its messages and to be closed."""
+def _open_command(data_dir: Path, *args: str) -> list[str]:
+    """`f1dc open`. The window runs under pythonw.exe, which has no console; the library
+    needs one, to show its messages and to be closed."""
     python = Path(sys.executable).with_name("python.exe")
     return [
         str(python) if python.exists() else sys.executable,
         "-m",
         "f1dc.cli.main",
         "open",
-        "--after-drive",
-        repr(since),
+        *args,
         "--data-dir",
         str(data_dir),
     ]
+
+
+def library_command(data_dir: Path, since: float) -> list[str]:
+    """`f1dc open --after-drive`."""
+    return _open_command(data_dir, "--after-drive", repr(since))
 
 
 def library_start_options() -> dict:
@@ -335,6 +349,13 @@ def library_start_options() -> dict:
 def start_library(data_dir: Path, since: float) -> subprocess.Popen:
     """It keeps running when this window is gone."""
     return subprocess.Popen(library_command(data_dir, since), **library_start_options())
+
+
+def start_live_page(data_dir: Path) -> subprocess.Popen:
+    """`f1dc open --page live`: it starts the library, or only opens the page of the one that
+    runs. Like after a drive, it keeps running when this window is gone."""
+    command = _open_command(data_dir, "--page", "live")
+    return subprocess.Popen(command, **library_start_options())
 
 
 class LauncherApp:
@@ -359,6 +380,9 @@ class LauncherApp:
     _poll_id = _beat_id = _child_id = None
     _quiet_until = 0.0
     _last_status: dict | None = None
+    _pages: tuple[subprocess.Popen, ...] = ()
+    """What "Live page" started and hasn't ended yet. One of them may be the library."""
+    _page_quiet_until = 0.0
 
     def __init__(self, paths: Paths, port: int) -> None:
         self.paths = paths
@@ -408,9 +432,25 @@ class LauncherApp:
         )
         self.saving_label.pack(pady=(px(4), 0))
 
+        # The two buttons side by side. Neither is a default: Enter needs the focus on it.
+        self._buttons = tk.Frame(self._main, bg=BG)
         self.toggle = ringed(
-            self._main, tk.Button, command=self.toggle_saving, width=18, pady=px(3)
+            self._buttons, tk.Button, command=self.toggle_saving, width=18, pady=px(3)
         )
+        self.toggle.master.pack(side="left", padx=px(3))
+        self.page_button = ringed(
+            self._buttons,
+            tk.Button,
+            text="Live page",
+            command=self.open_live_page,
+            width=10,
+            pady=px(3),
+            state="disabled",
+            disabledforeground=DIM,
+        )
+        self.page_button.master.pack(side="left", padx=px(3))
+        # Shown only after a failure, at the bottom, so that nothing above it moves.
+        self.page_label = tk.Label(self._main, text=PAGE_FAILED, font=small, bg=BG, fg=AMBER)
         self.warning_label = tk.Label(
             self._main, text="", font=mid, bg=BG, fg=AMBER, wraplength=px(420), justify="center"
         )
@@ -806,6 +846,7 @@ class LauncherApp:
             self._last_status = status
             self._render(status)
         self._render_wheel()
+        _quietly(self._watch_pages)
 
         self._poll_id = self.root.after(POLL_MS, self.poll)
 
@@ -852,12 +893,41 @@ class LauncherApp:
         return "This drive will not be saved. If you drive on, it will be saved"
 
     def _show_button(self, shown: bool) -> None:
-        ring = self.toggle.master
+        """Both buttons."""
         if shown:
             self.toggle.configure(text="Turn saving off" if self.marks.saving else "Turn saving on")
-            ring.pack(before=self.warning_label, pady=(self._px(6), 0))
+            self._buttons.pack(before=self.warning_label, pady=(self._px(6), 0))
         else:
-            ring.pack_forget()
+            self._buttons.pack_forget()
+
+    # ------------------------------------------------------------------ the live page
+
+    def open_live_page(self) -> None:
+        """Nothing here may disturb recording: a failure only says one line."""
+        if self._stopping or time.monotonic() < self._page_quiet_until:
+            return
+        self.page_label.pack_forget()
+        try:
+            self._pages = (*self._pages, start_live_page(self.paths.data_dir))
+        except Exception:
+            log.warning("could not open the live page", exc_info=True)
+            self._say_page_failed()
+            return
+        self._page_quiet_until = time.monotonic() + PAGE_AGAIN_S
+
+    def _watch_pages(self) -> None:
+        """An error after the start, for example another program on the library's port."""
+        if not self._pages:
+            return
+        codes = [page.poll() for page in self._pages]
+        self._pages = tuple(p for p, code in zip(self._pages, codes, strict=True) if code is None)
+        # While one runs, it may be the library: a second start that gave up doesn't matter.
+        if not self._pages and PAGE_FAILED_CODES.intersection(codes):
+            self._page_quiet_until = 0.0
+            self._say_page_failed()
+
+    def _say_page_failed(self) -> None:
+        self.page_label.pack(side="bottom", pady=(0, 2))
 
     def _render_wheel(self) -> None:
         running = self._live is not None and self._live.poll() is None
@@ -895,6 +965,10 @@ class LauncherApp:
 
     def _render(self, status: dict) -> None:
         state = status.get("state")
+        # Only once the recorder has said that it runs: before, the library would not know
+        # that it must leave the recordings alone.
+        running = state in (STATE_LISTENING, STATE_RECORDING)
+        self.page_button.configure(state="normal" if running else "disabled")
 
         if state == STATE_RECORDING and (session := status.get("session")):
             track = enums.track_name(session.get("track_id", -1))

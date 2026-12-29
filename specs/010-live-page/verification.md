@@ -51,10 +51,10 @@ Result: ⬜ not run · ✅ pass · ❌ fail · ⚠️ exception accepted by Enzo
 | R4.1, R4.2, R4.13, R4.14 | T | Page check: mouse, arrow keys, boxes, tyre; reload | The plan changes each time in ≤ 0.1 s and is there after the reload | ⬜ | | |
 | R4.3, R4.6 | T | Forecast of the wear at every lap for 5 and 10 laps later, 3 dry races | Middle of the error ≤ 3 points, 95 % ≤ 8 points | ⬜ | | |
 | R4.4 | T | Every stop of the real races: time lost against the forecast at the moment of entering | Middle of the error ≤ 1 s for the driver's stops; the source is named | ⬜ | | |
-| R4.4 | T | A circuit without earlier races, before any stop | "Not known", and the game's position | ⬜ | | |
+| R4.4 | T | A circuit without a published value and without earlier races, before any stop | "Not known", and the game's position | ⬜ | | |
 | R4.5, R4.7, R4.15 | T | The driver's 10 stops of the real races: forecast at the moment of entering | Position right in ≥ 8 of 10, and the ring shows the same neighbours as the forecast | ⬜ | | |
 | R4.8 | T | `forecast.test.ts`: one type, two types, rain tyre used | Warns only in the first case | ⬜ | | |
-| R4.9 | T | Position with penalties in the Bahrain race, on the last lap | Equal to the final result of the game | ⬜ | | |
+| R4.9 | T | Position with penalties in the wet Interlagos race, on the last lap (Bahrain has no final result) | Equal to the final result of the game | ⬜ | | |
 | R4.10 | T | A real recording with a safety car | "Not known" while it is out, in both views | ⬜ | | |
 | R4.11, R4.12 | T | Bahrain race: plan lap 16, stop there; plan lap 10, stop on 16 | The comparison and an empty plan; "passed" from lap 11, never in the pits | ⬜ | | |
 

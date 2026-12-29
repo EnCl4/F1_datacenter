@@ -94,3 +94,13 @@ test("a reference lap", () => {
   assert.deepEqual(parseLapRef(`${UID}:4`), { session_uid: UID, lap_number: 4 });
   for (const no of ["best", "none", "4", "a:4", "", undefined]) assert.equal(parseLapRef(no), null);
 });
+
+test("the live page holds its view, and no drive", () => {
+  assert.equal(at("#/live").page, "live");
+  assert.equal(at("#/live").drive, null);
+  assert.deepEqual(at("#/live?view=drive").params, { view: "drive" });
+  assert.equal(formatAddress(at("#/live?view=all")), "#/live?view=all");
+  assert.equal(formatAddress({ ...at("#/live"), drive: UID }), "#/live");
+  assert.equal(nextAddress(at(`#/lap/${UID}/3`), { page: "live" }).push, true);
+  assert.equal(nextAddress(at("#/live?view=all"), { params: { view: "drive" } }).push, false);
+});

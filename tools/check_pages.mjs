@@ -1,8 +1,12 @@
 // Checks of the new pages (specs/008-new-pages/verification.md, section 1). Needs Node 22.
 //
+//   node tools/check_pages.mjs live
 //   node tools/check_pages.mjs views|use|times|replay|look --data <a copy of the library>
 //        [--only <text>] [--out <folder>] [--url <address of the pages>]
 //        [--app <folder with src/ and frontend/dist>] [--debug-port <n>] [--headless]
+//
+// `live` checks the live page with made-up messages from a server of its own: no library.
+// It is also the last part of `use`.
 //
 // It starts the library on the copy with `f1dc serve` and opens it in an Edge of its own.
 // It builds nothing: run `npm run build` first. It never takes the real library, and drives
@@ -23,6 +27,7 @@ import { startEdge } from "./pages/browser.mjs";
 import { checkCopy, drivesOf, pageIsNew, readText, reader, serve } from "./pages/library.mjs";
 import { look, replay, times } from "./pages/speed.mjs";
 import { use } from "./pages/use.mjs";
+import { liveChecks } from "./pages/use_live.mjs";
 import { endAll, Report } from "./pages/util.mjs";
 import { views } from "./pages/views.mjs";
 
@@ -37,8 +42,8 @@ function options() {
     },
   });
   const command = positionals[0];
-  if (!COMMANDS[command] || positionals.length !== 1 || !values.data) {
-    console.error("usage: node tools/check_pages.mjs views|use|times|replay|look --data <a copy of the library>");
+  if (positionals.length !== 1 || (command !== "live" && (!COMMANDS[command] || !values.data))) {
+    console.error("usage: node tools/check_pages.mjs live | views|use|times|replay|look --data <a copy of the library>");
     process.exit(2);
   }
   return { command, ...values };
@@ -49,14 +54,31 @@ const stop = (message) => {
   process.exit(2);
 };
 
+/** The live page needs no library. */
+async function live({ app, out, only }) {
+  const index = join(app, "frontend", "dist", "index.html");
+  if (!existsSync(index)) stop(`no built pages at ${index}: run "npm run build" in frontend/`);
+  const report = new Report(only);
+  let edge;
+  try {
+    edge = await startEdge();
+    await liveChecks({ app, report, edge });
+    process.exitCode = report.finish(out);
+  } finally {
+    await edge?.close();
+    endAll();
+  }
+}
+
 async function main() {
   const args = options();
-  const data = resolve(args.data);
-  const refused = checkCopy(data);
-  if (refused) stop(`refused: ${refused}`);
   const app = resolve(args.app ?? join(dirname(fileURLToPath(import.meta.url)), ".."));
   const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, "-");
   const out = resolve(args.out ?? join(tmpdir(), "rdc-check", `${args.command}-${stamp}`));
+  if (args.command === "live") return live({ app, out, only: args.only });
+  const data = resolve(args.data);
+  const refused = checkCopy(data);
+  if (refused) stop(`refused: ${refused}`);
   mkdirSync(out, { recursive: true });
 
   if (!args.url) {

@@ -294,6 +294,6 @@ def test_trace_columns_become_the_same_lists_as_to_pylist() -> None:
 def test_the_live_feed_still_finds_a_past_best(two: Paths, caplog) -> None:
     session = catalog.get_session(two, REFERENCE_UID)
     with caplog.at_level(logging.ERROR):
-        best = make_provider(two)(TRACK, session["assists_summary"], "dry", OTHER_UID)
+        best = make_provider(two)(TRACK, session["formula"], session["assists_summary"], "dry", OTHER_UID)
     assert best is not None, caplog.text
     assert best.lap_time_ms == session["best_lap_ms"]

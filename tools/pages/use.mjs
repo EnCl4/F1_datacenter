@@ -7,6 +7,7 @@ import { deleteChecks } from "./use_delete.mjs";
 import { homeChecks } from "./use_home.mjs";
 import { notesChecks } from "./use_notes.mjs";
 import { lapChecks, replayChecks } from "./use_lap.mjs";
+import { liveChecks } from "./use_live.mjs";
 
 export async function use(context) {
   context.started = Date.now();
@@ -27,4 +28,6 @@ export async function use(context) {
   ]);
   // Alone: it times a page, and starts library servers of its own.
   await notesChecks(context);
+  // Alone too: it counts the pictures per second.
+  await liveChecks(context);
 }

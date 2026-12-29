@@ -3,13 +3,14 @@
  * shown, so that reload, "back" and the summary after a drive work.
  *
  *   #/   #/drive/<uid>   #/lap/<uid>/<lap>?…   #/car/<uid>/<lap>?…   #/race/<uid>?…   #/month/2026-12
+ *   #/live?view=drive|all
  *
  * Changing page, drive, lap or month adds a step to the browser's history. Changing
  * anything after "?" replaces the current one. No JSX here: `npm test` loads this file.
  */
 import { useMemo, useSyncExternalStore } from "react";
 
-export type Page = "home" | "drive" | "lap" | "car" | "race" | "month";
+export type Page = "home" | "drive" | "lap" | "car" | "race" | "month" | "live";
 
 /** Everything that can stand after "?". */
 export const PARAMS = ["view", "against", "zone", "from", "to", "rival", "show"] as const;
@@ -47,7 +48,7 @@ export function parseAddress(hash: string): Address {
   const text = hash.replace(/^#\/?/, "");
   const cut = text.indexOf("?");
   const [head = "", first = "", second = ""] = (cut < 0 ? text : text.slice(0, cut)).split("/");
-  const page = [...WITH_DRIVE, "month" as const].find((p) => p === head) ?? "home";
+  const page = [...WITH_DRIVE, "month" as const, "live" as const].find((p) => p === head) ?? "home";
 
   const query = new URLSearchParams(cut < 0 ? "" : text.slice(cut + 1));
   const params: Params = {};
@@ -67,6 +68,7 @@ export function parseAddress(hash: string): Address {
 
 function pathOf({ page, drive, lap, month }: Address): string {
   if (page === "home") return "#/";
+  if (page === "live") return "#/live";
   if (page === "month") return month ? `#/month/${month}` : "#/month";
   if (!drive) return `#/${page}`;
   return WITH_LAP.includes(page) && lap ? `#/${page}/${drive}/${lap}` : `#/${page}/${drive}`;

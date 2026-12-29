@@ -45,6 +45,7 @@ Decided after trying the interactive version, 2026-12-28:
 | 11 | The page counts track-limit warnings and warns before the one that gives a penalty | Every third one gave 3 s (section 5) |
 | 12 | The place after a stop is also shown on a ring of one lap of time, as F1 strategists do | Enzo's wish. It shows the gap to land in, and lapped cars too |
 | 13 | The strategy decision comes from Strategists, and on the live page the engineer can overwrite it. Until Strategists has live advice, every plan is the engineer's | Enzo, 2026-12-28 |
+| 14 | Before this race has shown what a stop costs, the page uses the value that is published for real F1 | Enzo, 2026-12-28 |
 
 ## 4. Glossary
 | Term | Meaning |
@@ -123,7 +124,7 @@ Seven real races of 29 to 71 laps, 2026-12-28.
 | R4.1 | The driver SHALL be able to choose the lap of the next stop, from the current lap to the last one, and to change it at any time |
 | R4.2 | The driver SHALL be able to choose the tyre from the sets that are still available, with the wear and laps left of each |
 | R4.3 | The plan SHALL show whether the chosen set lasts to the end of the race, or by how many laps it is short |
-| R4.4 | The plan SHALL show the time lost in the stop, from the stops of this race. IF there are none yet, from earlier races at the same circuit, and it SHALL say which. IF there is neither, it SHALL say that it isn't known, and show the position that the game gives |
+| R4.4 | The plan SHALL show the time lost in the stop, from the stops of this race. IF there are none yet, the published value of real F1 for the circuit; IF there is none, from earlier races at the same circuit. It SHALL say which. IF there is neither, it SHALL say that it isn't known, and show the position that the game gives |
 | R4.5 | The plan SHALL show the expected rejoin position, and the cars directly ahead and behind there with their gaps |
 | R4.6 | The plan SHALL show the wear that the fitted tyres will have on the chosen lap |
 | R4.7 | The plan SHALL show the same forecast for the laps around the chosen one, so that they can be compared |

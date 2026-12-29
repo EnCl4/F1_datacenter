@@ -24,6 +24,7 @@ from f1dc.analysis.compare import CompareError
 from f1dc.api.processing import Processing
 from f1dc.api.routes import analysis as analysis_routes
 from f1dc.api.routes import car as car_routes
+from f1dc.api.routes import live as live_routes
 from f1dc.api.routes import pages as pages_routes
 from f1dc.api.routes import sessions as sessions_routes
 from f1dc.config import Paths
@@ -48,6 +49,10 @@ mimetypes.add_type("text/css", ".css")
 mimetypes.add_type("image/svg+xml", ".svg")
 
 
+LAST_ANSWERS_S = 2
+"""How long the library waits for its last answers when it ends."""
+
+
 class ApiError(Exception):
     def __init__(self, code: str, message: str, status: int = 400) -> None:
         super().__init__(message)
@@ -66,6 +71,7 @@ def create_app(paths: Paths) -> FastAPI:
     )
     app.state.paths = paths
     app.state.processing = None  # nothing is processed unless `serve` is asked to
+    app.state.live_hub = None  # it starts with the first live page
 
     @app.exception_handler(ApiError)
     async def _api_error(_request: Request, exc: ApiError) -> JSONResponse:
@@ -86,6 +92,7 @@ def create_app(paths: Paths) -> FastAPI:
     app.include_router(analysis_routes.router, prefix="/api")
     app.include_router(car_routes.router, prefix="/api")
     app.include_router(pages_routes.router, prefix="/api")
+    app.include_router(live_routes.router, prefix="/api")
 
     @app.exception_handler(DeleteError)
     async def _delete_error(_request: Request, exc: DeleteError) -> JSONResponse:
@@ -148,13 +155,15 @@ def serve(
     allow_sync_root: bool = False,
     open_summary: Callable[[str], None] | None = None,
     after_drive: float | None = None,
+    wait_for_recorder: bool = False,
 ) -> int:
     """Serve the library on *sock*, which `f1dc.cli.port.take_port` already has listening.
 
     With ``process_new``, new recordings are processed while it serves (feature 007), and
     ``open_summary`` is called with the drive to show when a recorder has stopped. With
     ``after_drive``, the library was started for that summary: it ends by itself if there is
-    none and nobody has asked for the page (feature 008, design 5.1).
+    none and nobody has asked for the page (feature 008, design 5.1). With
+    ``wait_for_recorder``, nothing is processed while the recorder is open (feature 010, D6).
     """
     sys.meta_path.insert(0, _WithoutPandas())
 
@@ -172,7 +181,15 @@ def serve(
     page_asked = threading.Event()
     if after_drive is not None:
         app.add_middleware(_NotePage, asked=page_asked)
-    server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+
+    class Server(uvicorn.Server):
+        async def shutdown(self, sockets: list[socket.socket] | None = None) -> None:
+            if app.state.live_hub is not None:
+                app.state.live_hub.end_pages()  # it would wait for an open live page
+            await super().shutdown(sockets)
+
+    # The limit is for a live page that hangs: what was sent to it never arrives.
+    server = Server(uvicorn.Config(app, log_level="warning", timeout_graceful_shutdown=LAST_ANSWERS_S))
 
     def nothing_to_show() -> None:
         if after_drive is not None and not page_asked.is_set():
@@ -186,11 +203,14 @@ def serve(
             open_summary=open_summary,
             after_drive=after_drive,
             nothing_to_show=nothing_to_show,
+            wait_for_recorder=wait_for_recorder,
         )
         processing.start(lambda: server.started)
     try:
         server.run(sockets=[sock])
     finally:
+        if app.state.live_hub is not None:
+            app.state.live_hub.stop()
         if processing is not None:
             processing.stop()
     return 0

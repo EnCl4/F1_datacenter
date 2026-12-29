@@ -19,6 +19,10 @@
  *              `setParams({ from: 2100, to: 2600 })`; `null` removes one.
  *   askDelete  Open the window that deletes a drive: `askDelete(drive)`.
  *
+ * Live is the exception: it is about what is driven now, so it takes only `view` and needs no
+ * drive. Its choice of view stands in the header, and it shows the state of the recorder
+ * itself.
+ *
  * What the shell does, so the pages don't:
  * - It draws the choice of a drive above After the drive, Lap, Car and Race.
  * - On those four, a page starts again (new `key`) when another drive is chosen.
@@ -77,6 +81,7 @@ import { AfterDrive } from "./pages/AfterDrive";
 import { Car } from "./pages/Car";
 import { Home } from "./pages/Home";
 import { Lap } from "./pages/Lap";
+import { Live, type LiveView } from "./pages/Live";
 import { Month } from "./pages/Month";
 import { Race } from "./pages/Race";
 import { DeleteDrive } from "./parts/DeleteDrive";
@@ -84,6 +89,7 @@ import { DrivePicker } from "./parts/DrivePicker";
 import { Logo } from "./parts/Logo";
 import { ProcessingLine } from "./parts/ProcessingLine";
 import { RecordingStatus } from "./parts/RecordingStatus";
+import { Toggles } from "./parts/Toggles";
 import { useTheme } from "./theme";
 
 export interface PageProps {
@@ -102,6 +108,16 @@ const PAGES: readonly [Page, string, (props: PageProps) => ReactElement][] = [
   ["car", "Car", Car],
   ["race", "Race", Race],
   ["month", "Month", Month],
+];
+
+/** The links, in their order: Live, which is no page of a drive, is the last. */
+const LINKS: readonly (readonly [Page, string])[] = [
+  ...PAGES.map(([name, text]) => [name, text] as const),
+  ["live", "Live"],
+];
+const VIEWS: readonly (readonly [LiveView, string])[] = [
+  ["all", "Everything"],
+  ["drive", "While driving"],
 ];
 
 /** The pages that are about one drive. */
@@ -242,9 +258,13 @@ export function App() {
   };
 
   const processing = status?.processing;
+  const live = address.page === "live";
+  const view: LiveView = address.params.view === "drive" ? "drive" : "all";
 
   let page: ReactElement | null;
-  if (!drives) {
+  if (live) {
+    page = <Live view={view} />;
+  } else if (!drives) {
     page = list.error ? (
       <p className="error" role="alert">
         {list.error.message}
@@ -311,10 +331,10 @@ export function App() {
 
   return (
     <>
-      <header>
+      <header className={live ? "onlive" : undefined}>
         <Logo />
         <nav aria-label="Pages">
-          {PAGES.map(([name, text]) => {
+          {LINKS.map(([name, text]) => {
             // Month opens on the month of the chosen drive.
             const to: Target =
               name === "month" && address.page !== "month" && drive
@@ -334,16 +354,21 @@ export function App() {
           })}
         </nav>
         <div className="right">
-          <RecordingStatus status={status} />
+          {live ? (
+            <Toggles label="View" options={VIEWS} value={view} onChange={(v) => setParams({ view: v })} small />
+          ) : (
+            <RecordingStatus status={status} />
+          )}
           <button type="button" onClick={changeTheme}>
             {theme === "dark" ? "Light mode" : "Dark mode"}
           </button>
         </div>
       </header>
 
-      <ProcessingLine processing={processing} reachable={reachable} />
+      {/* The live page says itself what it lacks, and a line more would move its values. */}
+      {live ? null : <ProcessingLine processing={processing} reachable={reachable} />}
 
-      <main>{page}</main>
+      <main className={live ? "onlive" : undefined}>{page}</main>
 
       {deleting ? (
         <DeleteDrive drive={deleting} onGone={gone} onClose={closeDelete} />

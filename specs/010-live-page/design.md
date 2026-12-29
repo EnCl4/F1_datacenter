@@ -51,7 +51,7 @@ On copies of real recordings, 2026-12-28.
 | D9 | Rain comes from the forecast's weather, not from its percentage | From a chance above 50 % | The weather was exact in both races; the percentage was misleading | R3.8, R5.1 |
 | D10 | The engine is "hot" at 10 °C above the usual one. Usual is the middle of the highest temperature of each lap, in the last 5 drives with the same circuit, car type and type of session | One fixed limit | In 12 races, no lap was that far above its own race, so a normal drive gives no warning | R5.3 |
 | D11 | Silence has one state for both causes: "No data for 12 s: paused, or the game stopped sending". The values stay, but greyed | Two states | They can't be told apart. This corrects R1.4 and R1.5 | R1.4, R1.5 |
-| D12 | The time lost comes from this race after 3 stops of any car. Before that, from the driver's own stops in the newest race with the same circuit and car type. Else it isn't known, and the position is the game's own | A fixed 23 s | A number without a source would be made up | R4.4, decision 7 |
+| D12 | The time lost comes from this race after 3 stops of any car. Before that, the published value of real F1 (`live/stop_loss.py`, 24 circuits). Where there is none, from the driver's own stops in the newest race with the same circuit and car type. Else it isn't known, and the position is the game's own | A fixed 23 s; own stops first | A number without a source would be made up. Enzo chose the published values: on 13 real stops they forecast the place as often as the own stops (9 of 13) | R4.4, decision 7 |
 | D13 | The best earlier lap must have the same car type, and its times are read by metre, not by row. **This also changes the time difference on the wheel** | Only on the page | The page and the wheel must not show different gaps. Closes point 3 of the next version in `Implementation.md` | R7.1, R7.2, risk 3 |
 | D14 | The shape of the circuit comes from the newest drive there. On a new circuit it is drawn from the driver's first full lap | A list of circuits | Works for every game | R3.3 |
 
@@ -65,12 +65,14 @@ On copies of real recordings, 2026-12-28.
 | `src/f1dc/live/board.py` | new | `Board`: every car's place, gap, laps, tyres and stops, and the driver's laps and events. No network, no clock of its own |
 | `src/f1dc/live/messages.py` | new | Turns `LiveEngine` and `Board` into the messages of 4.3 |
 | `src/f1dc/live/hub.py` | new | `Hub`: receives, reads the drive so far, sends to every open page |
+| `src/f1dc/live/catch_up.py` | new | Reads the drive so far from the recording that is being written (5.1) |
 | `src/f1dc/live/earlier.py` | new | From the library: usual engine temperature, own stop loss, shape of the circuit |
+| `src/f1dc/live/stop_loss.py` | new | The published time lost in a stop, for 24 circuits (D12) |
 | `src/f1dc/wire/f1_2023/session.py` | changed | `decode_forecast(buf)`: the forecast samples. Tested on bytes of a real recording (principle IV) |
 | `src/f1dc/api/routes/live.py` | new | `GET /api/live` |
 | `src/f1dc/api/main.py` | changed | Creates the hub, ends it with the library |
 | `src/f1dc/api/processing.py` | changed | D6 |
-| `src/f1dc/cli/main.py` | changed | `f1dc open --page live` |
+| `src/f1dc/cli/main.py` | changed | `f1dc open --page live`. The library sets aside less memory (Q4) |
 | `src/f1dc/launcher/app.py` | changed | The button "Live page" |
 | `frontend/src/live/stream.ts` | new | Connects, keeps the last state, tells the parts what changed |
 | `frontend/src/live/forecast.ts` | new | Formulas of 5.3. No page code, tested alone |
@@ -100,11 +102,11 @@ Times in ms, gaps in s, distances in m, temperatures in °C, pressure in psi, sh
 
 | Event | When | Holds |
 |---|---|---|
-| `state` | On change, and every 1 s in silence | `state`: `no_recorder`, `waiting`, `live`, `silent`, `ended`; `silent_s`; `reading`: true while the drive so far is read |
+| `state` | On change, and every 1 s | `state`: `no_recorder`, `waiting`, `live`, `silent`, `ended`; `silent_s`; `reading`: true while the drive so far is read; `problem`: `null`, `port`, `live_service`, `recorder`, `unsupported`, `incomplete` or `error`; `port`: the one that another program has |
 | `drive` | New drive, or something new in it | `uid`, `kind` (`race`, `practice`, `qualifying`, `trial`), `track`, `length_m`, `laps_total`, `me`, `cars`: `[{name, number}]`, `shape`: `[[x, z], …]`, `earlier`: `{engine_c, engine_from, stop_loss_s, stop_from}` |
-| `fast` | 20 per s | `t`, `lap`, `lap_ms`, `dist`, `pos`, `sector`, `s1`, `s2`, `counts`, `pit`, `gap` (to the reference lap), `expect_ms`, `cars`: `[[x, z, gap, pit], …]` |
-| `car` | 5 per s | `tyres`: 4 × `{c, psi, wear, brake_c}`, `tyre`, `tyre_age`, `battery`, `mode`, `used`, `gained`, `fuel_laps`, `engine_c`, `limiter`, `damage`, `wear_parts` |
-| `race` | 2 per s | `cars`: `[{pos, lap, last_ms, best_ms, pace_ms, tyre, age, stops, penalty_s, out}]`, `ahead` and `behind`: `{car, gap, change, line}`, `loss`: `{s, from, stops}`, `safety_car`, `yellow_m`, `yellow_parts`, `weather`, `forecast`: `[{min, weather, rain_pct}]`, `air_c`, `track_c`, `window`, `game_rejoin`, `sets`: `[{key, type, wear, laps, faster_s, count}]`, `cuts`, `penalty_s`, `reference`: `{lap_ms, from, differs}` |
+| `fast` | 20 per s | `t`, `lap`, `lap_ms`, `dist`, `pos`, `sector`, `s1`, `s2`, `counts`, `why_not`, `pit`, `gap` (to the reference lap), `expect_ms`, `cars`: `[[x, z, gap, pit], …]` |
+| `car` | 5 per s | `tyres`: 4 × `{c, psi, wear, brake_c}`, `tyre`, `tyre_age`, `tyre_laps`, `battery`, `mode`, `used`, `gained`, `fuel_laps`, `engine_c`, `limiter`, `damage`, `faults`, `wear_parts` |
+| `race` | 2 per s | `cars`: `[{pos, lap, last_ms, best_ms, pace_ms, tyre, age, stops, penalty_s, out}]`, `ahead` and `behind`: `{car, gap, change, line}`, `loss`: `{s, from, stops}`, `safety_car`, `yellow_m`, `yellow_parts`, `weather`, `forecast`: `[{min, weather, rain_pct}]`, `forecast_approx`, `air_c`, `track_c`, `window`, `game_rejoin`, `sets`: `[{key, type, wear, laps, faster_s, count}]`, `cuts`, `penalty_s`, `reference`: `{lap_ms, from, differs}` |
 | `laps` | A lap ends, or time goes back | The driver's laps: `[{lap, ms, s1, s2, s3, counts, why_not, tyre, age, wear, pos, stop}]` |
 | `log` | Something happened | The newest 60: `[{t, kind, a, b, value}]` |
 

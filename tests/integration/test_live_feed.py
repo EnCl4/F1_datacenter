@@ -113,15 +113,56 @@ def test_past_reference_is_used_until_a_lap_counts(fixture_path: Path) -> None:
 
     asked = []
 
-    def provider(track_id, summary, family, exclude):
-        asked.append((track_id, summary, family))
+    def provider(track_id, formula, summary, family, exclude):
+        asked.append((track_id, formula, summary, family))
         return ReferenceLap(REF_PAST, 70000, np.arange(0, 4295, dtype=float) * (70000 / 4294))
 
     frames = run(fixture_path, LiveEngine(past_reference=provider))
     kinds = {f.reference for _, t, f, s in frames if t == TYPE_FAST and f.session_active
              and f.lap_distance_m is not None}
     assert REF_PAST in kinds
-    assert asked[0] == (REFERENCE["track_id"], "TC full, ABS, manual gearbox", "dry")
+    assert asked[0] == (REFERENCE["track_id"], 0, "TC full, ABS, manual gearbox", "dry")
+
+
+@pytest.mark.parametrize("in_background", [False, True])
+def test_a_wrong_first_status_does_not_choose_the_reference(
+    fixture_path: Path, in_background: bool
+) -> None:
+    """The first CarStatus of a drive said "no assists" in a real race. The lap found with
+    that must not stay for the rest of the lap. (The fixture's first full lap is lap 2.)"""
+    import time
+
+    import numpy as np
+
+    from f1dc.wire.f1_2023.car_status import CarStatusCodec
+    from f1dc.wire.header import HEADER_SIZE, decode_header
+
+    def provider(_track, _formula, summary, _family, _exclude):
+        lap_time = 60_000 if summary.startswith("TC") else 50_000
+        return ReferenceLap(REF_PAST, lap_time, np.arange(4295.0) * (lap_time / 4294))
+
+    engine = LiveEngine(past_reference=provider, lookup_in_background=in_background)
+    statuses, seen = 0, []
+    with open_raw(fixture_path) as fh:
+        for record in iter_records(fh):
+            payload = bytearray(record.payload)
+            if payload[6] == CarStatusCodec.packet_id:
+                statuses += 1
+                if statuses <= 90:  # traction control and ABS, the first two bytes of the car
+                    at = HEADER_SIZE + (decode_header(payload).player_car_index
+                                        * CarStatusCodec.ITEM.size)
+                    payload[at:at + 2] = b"\0\0"
+            if engine.feed(bytes(payload), record.timestamp):
+                engine.fast_frame(record.timestamp)
+                if in_background and engine.reference is None:
+                    time.sleep(0.001)
+                if engine.reference is not None:
+                    seen.append((statuses, engine.reference.lap_time_ms, engine.lap.current_lap_num))
+            if engine.lap is not None and engine.lap.current_lap_num > 2:
+                break
+    assert any(ms == 50_000 for n, ms, lap in seen if n <= 90 and lap == 2)  # the wrong one was really found
+    late = [ms for n, ms, lap in seen if n > 91 and lap == 2]
+    assert late and set(late) == {60_000}
 
 
 # ------------------------------------------------------------------ full capture
@@ -185,6 +226,49 @@ def test_car_frames_carry_plausible_tyres_fuel_and_gaps(full_frames) -> None:
     assert sum(f.gap_ahead_ms is not None for f in on_track) > 0.95 * len(on_track)
     assert any(f.gap_ahead_trend in (1, 2, 3) for f in on_track)
 
+
+def test_a_faster_lap_of_another_car_type_is_never_the_reference(
+    fixture_path: Path, ingested, tmp_path: Path
+) -> None:
+    """D13, through the whole way: library, engine, and what the wheel is sent."""
+    from f1dc.config import Paths
+    from f1dc.live.reference import make_provider
+
+    paths = Paths(tmp_path / "library")
+    for uid, formula, lap_ms in (("1", 0, 80_000), ("2", 8, 60_000)):
+        copy_session(ingested, paths, uid, formula, lap_ms)
+    engine = LiveEngine(make_provider(paths))
+    frames = run(fixture_path, engine)
+    past = [f for _, t, f, _ in frames if t == TYPE_FAST and f.reference == REF_PAST]
+    shown = [f for f in past if f.delta_ms is not None]
+    assert shown and all(f.predicted_ms - f.delta_ms == 80_000 for f in shown)
+
+
+def copy_session(ingested, paths, uid: str, formula: int, lap_ms: int) -> None:
+    """The reference race under another uid and car type, with another time for its counting
+    lap. Its trace is a car at a steady speed: the fixture's own has a gap at every metre."""
+    import pyarrow.parquet as pq
+
+    from f1dc.store import layout, schema
+    from tests.conftest import REFERENCE_UID
+
+    old, new = layout.session_dir(ingested, REFERENCE_UID), layout.session_dir(paths, uid)
+    new.mkdir(parents=True)
+    for name, table in ((layout.SESSION_FILE, schema.SESSION_SCHEMA),
+                        (layout.LAPS_FILE, schema.LAP_SCHEMA),
+                        (layout.STINTS_FILE, schema.STINT_SCHEMA)):
+        rows = pq.read_table(old / name).to_pylist()
+        for row in rows:
+            row["session_uid"] = uid
+            if "formula" in row:
+                row["formula"] = formula
+            if row.get("counts"):
+                row["lap_time_ms"] = lap_ms
+        pq.write_table(schema.table_from_rows(rows, table), new / name)
+    length = REFERENCE["track_length"]
+    trace = [{"session_uid": uid, "lap_number": 2, "distance_m": m, "time_ms": lap_ms * m / length}
+             for m in range(length + 1)]
+    pq.write_table(schema.table_from_rows(trace, schema.TRACE_SCHEMA), new / layout.TRACES_FILE)
 
 
 def test_a_slow_library_lookup_never_stalls_the_feed(fixture_path: Path) -> None:

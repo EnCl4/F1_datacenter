@@ -17,14 +17,14 @@ export function audit({ bests, chosen }) {
     return `<${tag}${name ? ` ${name.slice(0, 30)}` : ""}> "${squeeze(element.textContent).slice(0, 50)}"`;
   };
 
-  // --- name, logo and the six links ------------------------------------------------------
+  // --- name, logo and the seven links ------------------------------------------------------
   const header = document.querySelector("header");
   if (!header || !squeeze(header.innerText).includes("Racing Data Center")) found.header.push("no name in the header");
   const logo = header?.querySelector("svg path")?.closest("svg");
   if (!logo || logo.getBoundingClientRect().width < 16) found.header.push("no logo in the header");
   const links = [...(header?.querySelectorAll("nav a") ?? [])];
   const names = links.map((a) => squeeze(a.textContent)).join(", ");
-  if (names !== "Home, After the drive, Lap, Car, Race, Month") found.header.push(`the links are: ${names || "none"}`);
+  if (names !== "Home, After the drive, Lap, Car, Race, Month, Live") found.header.push(`the links are: ${names || "none"}`);
   if (links.some((a) => !a.getBoundingClientRect().width)) found.header.push("a link isn't visible");
 
   // --- NaN, undefined, null, Infinity, [object -------------------------------------------
