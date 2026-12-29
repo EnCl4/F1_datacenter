@@ -156,15 +156,15 @@ def test_the_reference_race_excludes_what_it_should(ingested) -> None:
     assert laps[2]["counts"] is True
     assert laps[3]["exclusion_reason"] == EXCLUSION_PIT
     assert laps[4]["exclusion_reason"] == EXCLUSION_PIT
-    assert laps[5]["exclusion_reason"] == EXCLUSION_OUT_LAP
+    assert laps[5]["counts"] is True
 
 
-def test_the_reference_best_lap_is_the_only_counting_lap(ingested) -> None:
+def test_the_reference_best_lap_is_a_counting_lap(ingested) -> None:
     _total, items = catalog.list_sessions(ingested)
     session = items[0]
     assert session["best_lap_ms"] == 71_439
     assert session["best_lap_number"] == 2
-    assert session["num_counting_laps"] == 1
+    assert session["num_counting_laps"] == 2
 
 
 def test_no_lap_was_invalidated_in_the_reference_race(ingested) -> None:

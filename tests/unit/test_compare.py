@@ -110,10 +110,10 @@ def test_an_unknown_lap_is_a_404(ingested: Paths) -> None:
 
 
 def test_a_non_counting_lap_can_be_compared_but_is_marked(ingested: Paths) -> None:
-    """FR-015: lap 5 is an out lap."""
-    result = compare(ingested, f"{REFERENCE_UID}:5", f"{REFERENCE_UID}:2")
+    """FR-015: the first lap has a standing start."""
+    result = compare(ingested, f"{REFERENCE_UID}:1", f"{REFERENCE_UID}:2")
     assert result["lap"]["counts"] is False
-    assert result["lap"]["exclusion_reason"] == "out_lap"
+    assert result["lap"]["exclusion_reason"] == "first_lap"
     assert result["context"]["lap"]["counts"] is False
 
 
@@ -211,7 +211,7 @@ def test_pace_lists_every_lap_and_stint(ingested: Paths) -> None:
     assert [lap["lap_number"] for lap in data["laps"]] == [1, 2, 3, 4, 5]
     assert {lap["lap_number"]: lap["lap_time_ms"] for lap in data["laps"]} == REFERENCE_LAPS
     assert [(s["start_lap"], s["end_lap"]) for s in data["stints"]] == [(1, 4), (5, 5)]
-    assert [lap["counts"] for lap in data["laps"]] == [False, True, False, False, False]
+    assert [lap["counts"] for lap in data["laps"]] == [False, True, False, False, True]
 
 
 def test_laps_at_track_mark_which_have_traces(ingested: Paths) -> None:

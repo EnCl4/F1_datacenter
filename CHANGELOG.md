@@ -21,7 +21,8 @@ All notable changes to this project. Format based on [Keep a Changelog](https://
 - The app is called Racing Data Center in everything it shows, and `tools/install_shortcut.ps1` gives the shortcuts the new name (008). The project keeps its name for now.
 - Laps with another session type or car type say so when they are compared (008, constitution 1.3.0).
 - Race laps that the game marks as "in lap" count unless the car was really in the pit lane (008).
-- The library processes all sessions once more, in the background, at the first start after this change (ingest 1.4.0).
+- The first normal lap after a lap out of the pits counts again. One late packet had marked it as a lap out of the pits.
+- The library processes all sessions once more, in the background, at the first start after this change (ingest 1.5.0).
 - Comparing two laps and opening a session are 2 to 5 times faster (007).
 - Opening the library twice shows the one that is already running instead of an error (007).
 

@@ -90,7 +90,11 @@ class LapData:
 
     @property
     def is_out_lap(self) -> bool:
-        return self.driver_status == 3
+        """The first packet of the lap after an out lap can still have the old status. Measured
+        in 6 of 9 such laps: always one packet, at lap time 0 and within 1 m of the line. A real
+        out lap has thousands more."""
+        first_packet = self.current_lap_time_ms == 0 and 0 <= self.lap_distance < 10
+        return self.driver_status == 3 and not first_packet
 
     @property
     def is_in_lap(self) -> bool:

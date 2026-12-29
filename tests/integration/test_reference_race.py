@@ -21,7 +21,7 @@ EXPECTED_EXCLUSIONS = {
     2: None,
     3: "pit",
     4: "pit",
-    5: "out_lap",
+    5: None,  # its first packet still has the status of the out lap
 }
 
 
@@ -56,10 +56,10 @@ def test_exclusion_reasons(ingested) -> None:
     assert {n: laps[n]["exclusion_reason"] for n in laps} == EXPECTED_EXCLUSIONS
 
 
-def test_only_lap_two_counts(ingested) -> None:
+def test_laps_two_and_five_count(ingested) -> None:
     session = catalog.get_session(ingested, REFERENCE_UID)
     assert session["num_laps"] == 5
-    assert session["num_counting_laps"] == 1
+    assert session["num_counting_laps"] == 2
     assert session["best_lap_ms"] == 71_439
     assert session["best_lap_number"] == 2
 
