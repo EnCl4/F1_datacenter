@@ -39,7 +39,7 @@
 **Gate:** Enzo approves the commit. Then the branch waits for `ped-fw-v1`. If `dev` moved, run T2 and T3 again.
 
 ## Step B: the switch
-### [ ] T4. The switch (Enzo, about 15 minutes)
+### [x] T4. The switch (Enzo, about 15 minutes)
 Not right before a race. Claude checks `ped-fw-v1` and saves the list of branches, tags and hashes (R4.1, R4.2) first, and gives these steps in the chat.
 
 **1. Close** the recorder, the library, Obsidian and the wheel's tools.
@@ -99,11 +99,11 @@ Check: it answers with the rows of `verification.md` 2.2.
 ## Step C: the other projects
 Each on its own branch, which Enzo confirms, reviews and merges.
 
-### [ ] T5. Vault
+### [x] T5. Vault
 - **Do:** design §6, first row; `redraw`, `check`, and every link to this repo. Prepared before the switch, because `CLAUDE.md` names the new note
 - **Req:** R5.1, R5.2
 
-### [ ] T6. Wheel's tools (right after the switch)
+### [x] T6. Wheel's tools (right after the switch)
 - **Do:** design §6, second row, and D8
 - **Req:** R5.3
 
@@ -111,7 +111,7 @@ Each on its own branch, which Enzo confirms, reviews and merges.
 - **Do:** design §6, third row
 - **Req:** R5.4
 
-### [ ] T8. Close
+### [x] T8. Close
 - **Do:** the last rows of `verification.md`, `specs/README.md`, `Implementation.md`, the vault proposal
 - **Done when:** all rows ✅ or ⚠️
 
