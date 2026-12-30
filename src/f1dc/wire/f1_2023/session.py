@@ -5,10 +5,9 @@ circuit, session type, weather, temperatures, difficulty and -- critically -- th
 assist configuration. Assists change achievable lap times outright, so a progression
 chart that ignores them will show a "breakthrough" that was really a settings change.
 
-Weather forecast samples are skipped rather than decoded; their bytes remain in the raw
-log (principle I). Marshal zones are decoded separately by ``decode_marshal_zones`` for
-the live wheel (feature 004), so ``SessionData`` -- and everything ingest stores from
-it -- is unchanged.
+Marshal zones and weather forecast samples are decoded separately, by
+``decode_marshal_zones`` for the live wheel (feature 004) and ``decode_forecast`` for the live
+page (feature 010), so ``SessionData`` -- and everything ingest stores from it -- is unchanged.
 """
 
 from __future__ import annotations
@@ -156,3 +155,36 @@ def decode_marshal_zones(buf: bytes | memoryview) -> tuple[tuple[float, int], ..
     return tuple(
         _ZONE.unpack_from(buf, MARSHAL_ZONES_OFFSET + _ZONE.size * i) for i in range(count)
     )
+
+
+#: Forecast samples follow the safety car, network and sample-count bytes: up to 56 x (session
+#: type, minutes from now, weather, track temperature and its change, air temperature and its
+#: change, chance of rain in %). After the samples of this session come those of the weekend's
+#: other sessions. Checked against two real races in which rain began (2026-12-28): the weather
+#: was right to the minute 5, 10, 15 and 30 minutes ahead, its percentage was not (32 to 35 %).
+FORECAST_OFFSET = MARSHAL_ZONES_OFFSET + MAX_MARSHAL_ZONES * _ZONE.size + 3
+MAX_FORECAST_SAMPLES = 56
+_FORECAST = struct.Struct("<BBBbbbbB")
+
+
+@dataclass(frozen=True, slots=True)
+class ForecastSample:
+    session_type: int
+    time_offset_min: int
+    weather: int
+    track_temperature: int
+    track_temperature_change: int
+    air_temperature: int
+    air_temperature_change: int
+    rain_percentage: int
+
+
+def decode_forecast(buf: bytes | memoryview) -> tuple[ForecastSample, ...]:
+    """The forecast of the session being driven, soonest first."""
+    count = min(buf[FORECAST_OFFSET - 1], MAX_FORECAST_SAMPLES)
+    now = SessionCodec.decode(buf).session_type
+    samples = (
+        ForecastSample(*_FORECAST.unpack_from(buf, FORECAST_OFFSET + _FORECAST.size * i))
+        for i in range(count)
+    )
+    return tuple(sample for sample in samples if sample.session_type == now)

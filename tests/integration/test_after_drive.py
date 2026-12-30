@@ -894,3 +894,28 @@ def test_after_drive_with_the_port_used_by_another_program(launcher) -> None:
 
     assert code == 1, output
     assert launcher.browser_calls() == []
+
+
+def test_window_closes_with_the_library_of_the_live_page(launcher, drive, records) -> None:
+    """Feature 010: "Live page" starts the library while the recorder is already open."""
+    it = drive()
+    uid = it.record(records[:SESSION_RECORDS])
+    running = launcher.start(
+        "open", "--page", "live",
+        "--data-dir", str(it.paths.data_dir), "--port", str(it.port),
+    )  # fmt: skip
+    until(lambda: answers(it.port) and len(launcher.browser_calls()) == 1)
+    time.sleep(5.5)  # the library has looked at the recorder again
+    assert len(launcher.browser_calls()) == 1, "nothing while it records"
+    assert catalog.get_session(it.paths, uid) is None, "and nothing is processed"
+
+    it.close_window()
+
+    [second] = it.libraries
+    assert second.wait(timeout=60) == 0, it.output.read_text(errors="replace")
+    until(lambda: len(launcher.browser_calls()) == 2, timeout_s=60)
+    assert [call["url"] for call in launcher.browser_calls()] == [
+        f"http://{HOST}:{it.port}/#/live",
+        summary_of(it.port, uid),
+    ]
+    stays(lambda: running.poll() is None and len(launcher.browser_calls()) == 2, for_s=6.0)

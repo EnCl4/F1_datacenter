@@ -842,3 +842,78 @@ def test_the_server_does_not_load_pandas(launcher: Launcher) -> None:
         env=launcher.env, capture_output=True, text=True, timeout=60,
     )
     assert done.returncode == 0, done.stderr
+
+
+# ---------------------------------------------------------------------------
+# f1dc open --page live (feature 010, design 4.5 and D6)
+# ---------------------------------------------------------------------------
+
+
+def opened(launcher: Launcher) -> list[str]:
+    return [call["url"] for call in launcher.browser_calls()]
+
+
+@pytest.mark.parametrize("args", [["open", "--page", "drive"], ["serve", "--page", "live"]])
+def test_live_is_the_only_page_and_only_for_open(launcher: Launcher, args: list[str]) -> None:
+    code, output = launcher.run(*args, "--data-dir", str(launcher.data_dir()))
+    assert code == 2, output
+    assert opened(launcher) == []
+
+
+def test_two_starts_at_once_give_one_library_and_both_open_the_live_page(
+    launcher: Launcher,
+) -> None:
+    port, data_dir = free_port(), launcher.data_dir()
+    args = ("open", "--page", "live", "--data-dir", str(data_dir), "--port", str(port))
+    both = [launcher.start(*args), launcher.start(*args)]
+
+    until(lambda: any(p.poll() is not None for p in both))
+    until(lambda: answers(port))
+
+    [ended] = [p for p in both if p.poll() is not None]
+    assert ended.returncode == 0, output_of(ended)
+    until(lambda: len(opened(launcher)) == 2)
+    assert opened(launcher) == [f"http://{HOST}:{port}/#/live"] * 2
+
+
+def test_a_library_already_running_only_opens_the_live_page(launcher: Launcher) -> None:
+    port, data_dir = free_port(), launcher.data_dir()
+    first = launcher.library(port, data_dir)
+    before = len(opened(launcher))
+
+    code, output = launcher.run(
+        "open", "--page", "live", "--data-dir", str(data_dir), "--port", str(port)
+    )
+
+    assert code == 0, output
+    assert opened(launcher)[before:] == [f"http://{HOST}:{port}/#/live"]
+    assert first.poll() is None
+
+
+def test_with_the_live_page_nothing_is_processed_while_the_recorder_is_open(
+    launcher: Launcher, records: list[Record]
+) -> None:
+    paths = library_paths(launcher)
+    write_log(paths, A, 10, records[:SESSION_RECORDS])
+
+    def recorder(state: str) -> None:
+        write_status(paths.status_path, RecorderStatus(state=state))
+
+    recorder(STATE_LISTENING)
+    port = free_port()
+    launcher.start("open", "--page", "live", "--data-dir", str(paths.data_dir), "--port", str(port))
+    until(lambda: answers(port))
+    until(lambda: not processing_of(port)["running"])
+
+    open_until = time.monotonic() + 3  # the first run would have begun after 0.3 s
+    while time.monotonic() < open_until:
+        recorder(STATE_LISTENING)
+        assert processing_of(port) == NOTHING
+        time.sleep(0.25)
+    assert session_uids(port) == []
+
+    recorder(STATE_STOPPED)
+    until(lambda: processing_of(port)["library_revision"] == 1)
+    until(lambda: not processing_of(port)["running"])
+    assert session_uids(port) == [A]
+    assert opened(launcher)[0] == f"http://{HOST}:{port}/#/live"

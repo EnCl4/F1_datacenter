@@ -81,8 +81,14 @@ def build_parser() -> argparse.ArgumentParser:
     _add_common(p_open)
     p_open.add_argument("--host", default="127.0.0.1")
     p_open.add_argument("--port", type=int, default=8420)
-    # How the recorder window starts it (feature 008).
-    p_open.add_argument(
+    # How the recorder window starts it (features 008 and 010): after a drive, or on a page.
+    how = p_open.add_mutually_exclusive_group()
+    how.add_argument(
+        "--page",
+        choices=["live"],
+        help="open this page; nothing is processed while the recorder is open",
+    )
+    how.add_argument(
         "--after-drive",
         type=float,
         metavar="TIME",
@@ -409,6 +415,7 @@ def _serve_library(
     open_browser: bool,
     process_new: bool = False,
     after_drive: float | None = None,
+    page: str | None = None,
 ) -> int:
     """Take the port, open the browser, and only then load the server.
 
@@ -418,6 +425,7 @@ def _serve_library(
     from f1dc.cli.port import is_our_library, take_port
 
     url = f"http://{args.host}:{args.port}/"
+    first_page = f"{url}#/{page}" if page else url
     sock = take_port(args.host, args.port)
     if sock is None:
         # Opening the library twice is normal: show the one that is running.
@@ -428,11 +436,15 @@ def _serve_library(
             )
             return 1
         if open_browser:
-            _open_browser(url)
+            _open_browser(first_page)
         return 0
 
     if open_browser:
-        _open_browser(url)
+        _open_browser(first_page)
+
+    # numpy's OpenBLAS sets aside about 170 MB for matrix work on every core. The library does
+    # none, and it runs beside the game (feature 010, Q4).
+    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
     from f1dc.api.main import serve
 
@@ -446,6 +458,7 @@ def _serve_library(
         allow_sync_root=args.allow_sync_root,
         open_summary=open_summary if process_new else None,
         after_drive=after_drive,
+        wait_for_recorder=page == "live",
     )
 
 
@@ -461,7 +474,8 @@ def cmd_open(args: argparse.Namespace) -> int:
     that interpreting and viewing are two separate steps.
 
     With ``--after-drive`` the recorder window runs it: no page is opened now, only the
-    summary of the drive once it is ready (feature 008).
+    summary of the drive once it is ready (feature 008). With ``--page live`` the live page is
+    opened, and nothing is processed while the recorder is open (feature 010).
     """
     from f1dc.store import layout
 
@@ -475,6 +489,7 @@ def cmd_open(args: argparse.Namespace) -> int:
         open_browser=args.after_drive is None,
         process_new=True,
         after_drive=args.after_drive,
+        page=args.page,
     )
 
 

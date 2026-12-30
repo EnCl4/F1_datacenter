@@ -117,6 +117,15 @@ class Recorder:
         return 1
 
 
+class PageProcess:
+    """What "Live page" started, as ``Popen`` shows it: running until ``code`` is set."""
+
+    code: int | None = None
+
+    def poll(self):
+        return self.code
+
+
 def make_app(paths: Paths) -> launcher_app.LauncherApp:
     """Now and then Tk can't read one of its own scripts while it starts, so try again."""
     for _ in range(3):
@@ -135,6 +144,9 @@ class Window:
         self.paths = Paths(tmp_path / "data")
         self.paths.ensure()
         self.libraries: list[tuple] = []
+        #: The processes that "Live page" started (feature 010). None of them is real.
+        self.pages: list[PageProcess] = []
+        self.page_data_dirs: list[Path] = []
         self.children: list[launcher_app.Child] = []
         self.plan: dict = {
             "drives": [],
@@ -156,6 +168,13 @@ class Window:
         monkeypatch.setattr(
             launcher_app, "start_library", lambda *args: self.libraries.append(args)
         )
+
+        def start_live_page(data_dir: Path) -> PageProcess:
+            self.page_data_dirs.append(data_dir)
+            self.pages.append(PageProcess())
+            return self.pages[-1]
+
+        monkeypatch.setattr(launcher_app, "start_live_page", start_live_page)
         child = launcher_app.Child
 
         def kept_child(command):
@@ -1021,3 +1040,174 @@ def test_a_command_ends_with_the_window_however_it_ends(tmp_path: Path) -> None:
         proc.stdout.close()
     time.sleep(4)
     assert not mark.exists()
+
+
+# ---------------------------------------------------------------- the live page (feature 010)
+
+
+def page_button_is_on(window: Window) -> bool:
+    button = window.app.page_button
+    return bool(button.winfo_ismapped()) and str(button.cget("state")) == "normal"
+
+
+def press_page(window: Window, *, later: bool = True) -> None:
+    """``later``: as if the pause after the last press were over."""
+    if later:
+        window.app._page_quiet_until = 0.0
+    window.app.page_button.invoke()
+    window.update()
+
+
+def failure_line(window: Window) -> str:
+    label = window.app.page_label
+    return label.cget("text") if label.winfo_ismapped() else ""
+
+
+def test_the_live_page_button_is_there_while_listening_and_recording(window) -> None:
+    assert window.app.page_button.cget("text") == "Live page"
+    assert not page_button_is_on(window)  # the recorder hasn't said anything yet
+    press_page(window)
+    assert window.pages == []
+
+    window.status(None, 0)
+    assert page_button_is_on(window)
+    window.drive(A)
+    assert page_button_is_on(window)
+
+
+def test_the_live_page_button_stands_next_to_the_saving_button(window) -> None:
+    window.status(None, 0)
+    window.root.update_idletasks()
+    saving, page = window.app.toggle, window.app.page_button
+    assert page.winfo_rooty() == saving.winfo_rooty()
+    assert page.winfo_rootx() >= saving.winfo_rootx() + saving.winfo_width()
+    assert page.winfo_rootx() + page.winfo_width() <= (
+        window.root.winfo_rootx() + window.root.winfo_width()
+    )
+
+    before = (saving.winfo_rootx(), page.winfo_rootx(), window.root.winfo_geometry())
+    window.press()
+    window.drive(A)
+    assert (saving.winfo_rootx(), page.winfo_rootx(), window.root.winfo_geometry()) == before
+
+
+def test_pressing_it_opens_the_page_and_changes_nothing_else(window, monkeypatch) -> None:
+    window.drive(A)
+    touched: list[str] = []
+    for name in ("start_recorder", "start_live", "stop_live"):
+        monkeypatch.setattr(window.app, name, lambda name=name: touched.append(name))
+    before = (window.title, window.line, window.window_json(), window.state())
+
+    press_page(window)
+
+    assert window.page_data_dirs == [window.paths.data_dir]
+    assert (window.title, window.line, window.window_json(), window.state()) == before
+    assert touched == [] and failure_line(window) == ""
+
+
+def test_the_live_page_button_works_with_the_keyboard_and_only_with_its_focus(window) -> None:
+    window.status(None, 0)
+    window.root.event_generate("<Return>")
+    window.root.event_generate("<space>")
+    window.update()
+    assert window.pages == []  # no button is the default one
+
+    assert window.app.toggle.tk_focusNext() == window.app.page_button
+    assert_ring(window, window.app.page_button)
+    window.key(window.app.page_button, "<space>")
+    window.until(lambda: len(window.pages) == 1, 2)
+    window.app._page_quiet_until = 0.0
+    window.key(window.app.page_button, "<Return>")
+    assert len(window.pages) == 2
+    assert window.app.marks.saving  # neither key reached the saving button
+
+
+def test_two_quick_presses_start_one_library(window) -> None:
+    window.status(None, 0)
+    press_page(window)
+    press_page(window, later=False)
+    assert len(window.pages) == 1
+    press_page(window)  # later, the page can be opened again
+    assert len(window.pages) == 2
+
+
+def test_a_start_that_fails_is_said_in_one_line(window, monkeypatch) -> None:
+    window.drive(A)
+
+    def fails(_data_dir):
+        raise OSError("no more memory")
+
+    works = launcher_app.start_live_page
+    monkeypatch.setattr(launcher_app, "start_live_page", fails)
+    window.root.update_idletasks()
+    top = window.app.toggle.winfo_rooty()
+    press_page(window)
+    assert failure_line(window) == "Couldn't open the live page"
+    assert window.title == "Recording" and window.alive
+    assert window.app.toggle.winfo_rooty() == top
+    window.status(A, 350)
+    assert failure_line(window) == "Couldn't open the live page"  # until the next press
+
+    monkeypatch.setattr(launcher_app, "start_live_page", works)
+    press_page(window, later=False)  # nothing was started, so nothing to wait for
+    assert failure_line(window) == "" and len(window.pages) == 1
+
+
+@pytest.mark.parametrize("code", [1, 2, 4])
+def test_a_process_that_ends_with_an_error_is_said(window, code: int) -> None:
+    """For example: another program has the library's port."""
+    window.status(None, 0)
+    press_page(window)
+    window.status(None, 0)
+    assert failure_line(window) == ""
+    window.pages[0].code = code
+    window.status(None, 0)
+    assert failure_line(window) == "Couldn't open the live page"
+
+
+@pytest.mark.parametrize("code", [0, 0xC000013A])
+def test_an_ordinary_end_of_it_is_not_a_failure(window, code: int) -> None:
+    """0: the library was already running. The other: its console was closed."""
+    window.status(None, 0)
+    press_page(window)
+    window.pages[0].code = code
+    window.status(None, 0)
+    assert failure_line(window) == ""
+
+
+def test_no_failure_is_said_while_a_library_runs(window) -> None:
+    """A second start gives up after 5 s if the first library is still loading."""
+    window.status(None, 0)
+    press_page(window)
+    press_page(window)
+    window.pages[1].code = 1
+    window.status(None, 0)
+    assert failure_line(window) == ""
+
+
+def test_closing_leaves_the_live_page_running_and_starts_the_library(window) -> None:
+    window.drive(A)
+    press_page(window)
+    window.press()  # not saved, so there is a question
+    window.ask(a_drive(A))
+    assert not window.app.page_button.winfo_ismapped()  # not in the question
+    window.app._screen.confirm.invoke()
+    window.until(lambda: not window.alive)
+    assert window.pages[0].code is None
+
+
+def test_the_command_of_the_live_page(tmp_path: Path, monkeypatch) -> None:
+    started: list[tuple] = []
+    monkeypatch.setattr(
+        launcher_app.subprocess, "Popen", lambda command, **options: started.append((command, options))
+    )
+    monkeypatch.setattr(launcher_app, "library_start_options", lambda: {"creationflags": 7})
+
+    launcher_app.start_live_page(tmp_path)
+
+    [(command, options)] = started
+    assert command[1:] == [
+        "-m", "f1dc.cli.main", "open", "--page", "live", "--data-dir", str(tmp_path)
+    ]
+    assert command[0] == launcher_app.library_command(tmp_path, 1.0)[0]
+    assert options == {"creationflags": 7}

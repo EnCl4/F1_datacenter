@@ -16,7 +16,7 @@ from f1dc.wire.f1_2023.enums import ACTUAL_TYRE_COMPOUNDS, EVENT_CODES, VISUAL_T
 from f1dc.wire.f1_2023.event import EventCodec
 from f1dc.wire.f1_2023.final_classification import FinalClassificationCodec
 from f1dc.wire.f1_2023.lap_data import LapDataCodec, combine_sector
-from f1dc.wire.f1_2023.session import SessionCodec
+from f1dc.wire.f1_2023.session import FORECAST_OFFSET, SessionCodec, decode_forecast
 from f1dc.wire.f1_2023.session_history import SessionHistoryCodec
 from f1dc.wire.f1_2023.tyre_sets import TyreSetsCodec
 from tests.conftest import REFERENCE, first_of
@@ -85,6 +85,27 @@ def test_session_marshal_zone_and_forecast_counts_are_plausible(by_packet_id) ->
     assert 0 <= s.num_weather_forecast_samples <= 56
     assert 0 <= s.safety_car_status <= 3
     assert s.network_game in (0, 1)
+
+
+def test_forecast_of_the_reference_race(by_packet_id) -> None:
+    """A short race: overcast and dry, now and for the next 10 minutes."""
+    samples = decode_forecast(first_of(by_packet_id, 1))
+    assert [s.time_offset_min for s in samples] == [0, 5, 10]
+    assert [s.weather for s in samples] == [2, 2, 2]
+    assert [s.rain_percentage for s in samples] == [24, 24, 24]
+    assert [s.track_temperature for s in samples] == [32, 31, 31]
+    assert [s.air_temperature for s in samples] == [24, 24, 24]
+    for record in by_packet_id[1]:
+        s = SessionCodec.decode(record.payload)
+        samples = decode_forecast(record.payload)
+        assert 0 < len(samples) <= s.num_weather_forecast_samples
+        assert all(f.session_type == s.session_type for f in samples)
+
+
+def test_forecast_leaves_out_the_other_sessions_of_the_weekend(by_packet_id) -> None:
+    changed = bytearray(first_of(by_packet_id, 1))
+    changed[FORECAST_OFFSET + 8 * 1] = 5  # the second sample is now of a qualifying
+    assert [s.time_offset_min for s in decode_forecast(changed)] == [0, 10]
 
 
 # --------------------------------------------------------------------------------------

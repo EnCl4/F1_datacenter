@@ -9,6 +9,8 @@ recorder, because the first one is busy for as long as a run takes, and a whole 
 start and end meanwhile.
 
 While the driver chooses which drives to keep, nothing here starts (feature 009, design 5.4).
+A library started for the live page also holds its first run while the recorder is open
+(feature 010, D6), so that nothing takes power from the game.
 Drives that a run left out for the recorder window are not remembered as seen, so a later run
 processes them.
 """
@@ -79,11 +81,13 @@ class Processing:
         open_summary: Callable[[str], None] | None = None,
         after_drive: float | None = None,
         nothing_to_show: Callable[[], None] | None = None,
+        wait_for_recorder: bool = False,
     ) -> None:
         """``open_summary`` gets the uid of the drive to show after the recorder has stopped;
         without it, no summary is looked for. ``after_drive`` is when a recorder that has
         already stopped had started. ``nothing_to_show`` is called when a recorder has stopped
-        and none of its recordings gave a drive with a counting lap.
+        and none of its recordings gave a drive with a counting lap. With ``wait_for_recorder``,
+        the first run waits until the recorder is closed; the later ones always do.
         """
         if command is None:
             command = [
@@ -105,6 +109,7 @@ class Processing:
         self._left_out: set[str] = set()
         self._open_summary = open_summary
         self._nothing_to_show = nothing_to_show
+        self._wait_for_recorder = wait_for_recorder
         #: When the earliest recorder started whose summary is still to come, or None.
         self._since = after_drive
         self._since_lock = threading.RLock()  # the watcher and the thread both write it
@@ -169,9 +174,9 @@ class Processing:
             self._change(running=False)
 
     def _first_run(self) -> frozenset[str] | None:
-        """Always runs, once the driver isn't choosing. Returns the recordings it has seen, or
-        None to run again."""
-        while self._recorder_state() == STATE_CHOOSING:
+        """Always runs, once the driver isn't choosing, or with ``wait_for_recorder`` once the
+        recorder is closed. Returns the recordings it has seen, or None to run again."""
+        while self._holds_first_run():
             self._change(running=False)
             if self._stopping.wait(min(self._check_every_s, CHOICE_EVERY_S)):
                 return None
@@ -180,6 +185,10 @@ class Processing:
         seen = self._run_for(ids)
         # The session being recorded was left out: one more run when the recorder stops.
         return None if recorder_open else seen
+
+    def _holds_first_run(self) -> bool:
+        state = self._recorder_state()
+        return state == STATE_CHOOSING or (self._wait_for_recorder and state != STATE_STOPPED)
 
     def _check(self, seen: frozenset[str] | None) -> frozenset[str] | None:
         """Run if there is something new and the recorder is stopped."""

@@ -18,21 +18,23 @@ import math
 from collections import deque
 from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import SimpleNamespace
 
 import numpy as np
 
+from f1dc.analysis.compare import differing_fields
 from f1dc.ingest.laps import assists_summary
-from f1dc.ingest.traces import TraceBuilder
+from f1dc.ingest.traces import GAP_THRESHOLD_M, TraceBuilder
 from f1dc.ingest.validity import evaluate
 from f1dc.live.frames import CarFrame, FastFrame, SessionFrame, WheelData
 from f1dc.wire.f1_2023.car_damage import CarDamageCodec
 from f1dc.wire.f1_2023.car_status import CarStatusCodec
 from f1dc.wire.f1_2023.car_telemetry import CarTelemetryCodec
+from f1dc.wire.f1_2023.enums import visual_compound_name
 from f1dc.wire.f1_2023.lap_data import LapDataCodec
 from f1dc.wire.f1_2023.session import SessionCodec, decode_marshal_zones
-from f1dc.wire.header import HEADER_SIZE, decode_header
+from f1dc.wire.header import HEADER_SIZE, MAX_CARS, decode_header
 
 REF_NONE, REF_SESSION, REF_PAST = 0, 1, 2
 TREND_UNKNOWN, TREND_CLOSING, TREND_STABLE, TREND_GROWING = 0, 1, 2, 3
@@ -48,6 +50,7 @@ COMPOUNDS = {16: (0, "dry"), 17: (1, "dry"), 18: (2, "dry"), 7: (3, "inter"), 8:
 WHEELS = ("fl", "fr", "rl", "rr")
 
 YELLOW = 3
+_ONLY_TIMES = (math.nan,) * 7
 
 
 def yellow_ahead_m(
@@ -72,6 +75,25 @@ def yellow_ahead_m(
 DEFAULT_TYRE_WINDOWS = {"dry": (85.0, 110.0), "inter": (60.0, 95.0), "wet": (45.0, 80.0)}
 
 
+def times_by_metre(distance_m, time_ms) -> np.ndarray:
+    """A trace's times with metre ``i`` at index ``i``; NaN where the time isn't known.
+
+    A row of a trace isn't its metre: many laps have no row for the metre or two just before
+    the line. Such a short hole is filled from the rows on both sides, as the trace itself is
+    between two samples, or the delta would vanish right before the line. A recording gap
+    stays a gap.
+    """
+    metres = np.asarray(distance_m, dtype=float).astype(int)
+    times = np.asarray(time_ms, dtype=float)
+    by_metre = np.full(int(metres[-1]) + 1, np.nan)
+    by_metre[metres] = times
+    for i in np.flatnonzero(np.diff(metres) > 1):
+        a, b = metres[i], metres[i + 1]
+        if b - a <= GAP_THRESHOLD_M:
+            by_metre[a + 1 : b] = np.linspace(times[i], times[i + 1], b - a + 1)[1:-1]
+    return by_metre
+
+
 @dataclass(frozen=True)
 class ReferenceLap:
     """A lap the delta is measured against: elapsed time at each whole metre."""
@@ -80,21 +102,65 @@ class ReferenceLap:
     lap_time_ms: int
     time_ms: np.ndarray  # index = metre; NaN inside recording gaps
     label: str = ""
+    date: str = ""  # YYYY-MM-DD, on this computer's calendar; empty for this drive
+    session_uid: str = ""
+    lap_number: int | None = None
+    context: dict | None = None  # the fields of ``compare.CONTEXT_FIELDS``
+    differs: tuple[str, ...] = ()  # what isn't as on the lap now, in plain words
 
     def time_at(self, distance: float) -> float | None:
         if distance < 0 or len(self.time_ms) < 2:
             return None
         i = int(distance)
         if i >= len(self.time_ms) - 1:
-            return float(self.lap_time_ms) if distance >= len(self.time_ms) - 1 else None
+            # Only a trace that reaches the line ends with the lap time. After the end of a
+            # shorter one the time isn't known.
+            finished = abs(self.time_ms[-1] - self.lap_time_ms) < 1
+            return float(self.lap_time_ms) if finished else None
         a, b = self.time_ms[i], self.time_ms[i + 1]
         if math.isnan(a) or math.isnan(b):
             return None
         return float(a + (b - a) * (distance - i))
 
 
-#: (track_id, assists_summary, tyre family, session_uid to exclude) -> past best lap or None
-PastReferenceProvider = Callable[[int, str, str, str], ReferenceLap | None]
+#: The game's short names of session types, as the library pages write them.
+SESSION_TYPE_WORDS = {
+    "P1": "practice 1", "P2": "practice 2", "P3": "practice 3", "Short P": "short practice",
+    "Q1": "qualifying 1", "Q2": "qualifying 2", "Q3": "qualifying 3",
+    "Short Q": "short qualifying", "OSQ": "one-shot qualifying",
+    "Race": "race", "Race 2": "race 2", "Race 3": "race 3", "Time Trial": "time trial",
+}
+#: Context field -> what it is called, and how its value is written.
+_DIFFERENCES: dict[str, tuple[str, Callable[[object], str]]] = {
+    "session_type_name": ("type of session", lambda v: SESSION_TYPE_WORDS.get(v, str(v))),
+    "formula": ("car type", str),
+    "assists_summary": ("assists", str),
+    "tyre": ("tyre", lambda v: str(v).lower()),
+    "tyre_age_laps": ("tyre age", lambda v: f"{v} lap" if v == 1 else f"{v} laps"),
+    "fuel_in_tank_start": ("fuel at the start", lambda v: f"{v:.1f} kg"),
+    "weather_name": ("weather", str),
+    "track_temp_c": ("track", lambda v: f"{v} °C"),
+    "ai_difficulty": ("AI difficulty", str),
+}
+
+
+def differences(now: dict, then: dict) -> tuple[str, ...]:
+    """What isn't the same on both laps, such as "tyre: medium, now soft". The rule is the one
+    of the Compare page (constitution principle VI)."""
+    found = []
+    for name in differing_fields(now, then):
+        if name == "ai_difficulty" and not (now.get(name) and then.get(name)):
+            continue  # a time trial has no AI cars, which its type of session already says
+        what, words = _DIFFERENCES[name]
+        old, new = (words(c[name]) if c.get(name) is not None else "not known"
+                    for c in (then, now))
+        found.append(f"{what}: {old}, now {new}")
+    return tuple(found)
+
+
+#: (track_id, car type, assists_summary, tyre family, session_uid to exclude) -> past best lap
+#: or None
+PastReferenceProvider = Callable[[int, int, str, str, str], ReferenceLap | None]
 
 
 @dataclass
@@ -105,6 +171,8 @@ class _LapFlags:
     out_lap: bool = False
     pit: bool = False
     safety_car: bool = False
+    tyre_age: int | None = None  # at its start, as is the fuel
+    fuel: float | None = None
 
 
 class _Trend:
@@ -150,7 +218,7 @@ class LiveEngine:
         self.player = 0
         self.session = None          # SessionData
         self.lap = None              # LapData, player
-        self.cars: dict[int, object] = {}
+        self._lap_packet: bytes | None = None
         self.telemetry = None        # CarTelemetryData
         self.status = None           # CarStatusData
         self.damage = None           # CarDamageData
@@ -193,6 +261,7 @@ class LiveEngine:
             self.session = data
             self.safety_car = data.safety_car_status
             self.zones = decode_marshal_zones(payload)
+            self.reference = self._compared(self.reference)  # weather or tyres may be new
         elif pid == 2 and len(payload) == LapDataCodec.wire_size:
             self._on_lap_data(payload, frame, live_frame)
         elif pid == 6 and len(payload) == CarTelemetryCodec.wire_size:
@@ -204,13 +273,22 @@ class LiveEngine:
             return True
         elif pid == 7 and len(payload) == CarStatusCodec.wire_size:
             self.status = CarStatusCodec.decode_car(payload, self.player)
+            if self.flags is not None and self.flags.fuel is None:
+                self.flags.tyre_age = self.status.tyres_age_laps
+                self.flags.fuel = self.status.fuel_in_tank
+            self._drop_other_assists()
         elif pid == 10 and len(payload) == CarDamageCodec.wire_size:
             self.damage = CarDamageCodec.decode_car(payload, self.player)
         return False
 
+    def sample(self, frame: int, lap: int, metre: float, clock_ms: int, sector: int) -> None:
+        """Only for the times of the reference lap, from a LapData that isn't fed whole."""
+        self.traces.on_lap_data(frame, lap, metre, clock_ms, sector)
+        self.traces.on_telemetry(frame, *_ONLY_TIMES)
+
     def _on_lap_data(self, payload: bytes, frame: int, live_frame: bool) -> None:
-        self.cars = {i: LapDataCodec.decode_car(payload, i) for i in range(22)}
-        lap = self.cars[self.player]
+        self._lap_packet = payload  # the other cars are read when somebody asks
+        lap = LapDataCodec.decode_car(payload, self.player)
         previous = self.lap
         self.lap = lap
         number = lap.current_lap_num
@@ -221,7 +299,7 @@ class LiveEngine:
             if previous is not None and self.flags is not None and number == self.flags.number + 1:
                 self._close_lap(self.flags, lap.last_lap_time_ms)
             self.flags = _LapFlags(number)
-            self.reference = self.session_best or self._past_reference()
+            self.reference = self._compared(self.session_best or self._past_reference())
 
         f = self.flags
         f.invalid |= bool(lap.current_lap_invalid)
@@ -250,21 +328,51 @@ class LiveEngine:
             length = self.session.track_length if self.session else 0
             trace = self.traces.build(f.number, length, lap_time_ms)
             if trace is not None:
-                times = trace["time_ms"][: length + 1] if length else trace["time_ms"]
-                self.session_best = ReferenceLap(REF_SESSION, lap_time_ms, np.asarray(times),
-                                                 f"lap {f.number} (this session)")
+                self.session_best = ReferenceLap(
+                    REF_SESSION, lap_time_ms,
+                    times_by_metre(trace["distance_m"], trace["time_ms"]),
+                    f"lap {f.number} of this drive",
+                    session_uid=str(self.session_uid), lap_number=f.number,
+                    context=self._context(f),
+                )
         self.traces.discard(f.number)
+
+    def _assists(self) -> str:
+        return assists_summary(SimpleNamespace(
+            session_data=self.session,
+            traction_control=self.status.traction_control,
+            anti_lock_brakes=self.status.anti_lock_brakes,
+        ))
+
+    def _context(self, f: _LapFlags | None) -> dict | None:
+        """The conditions of a lap of this drive, named as in ``compare.CONTEXT_FIELDS``."""
+        if f is None or self.session is None or self.status is None:
+            return None
+        s, st = self.session, self.status
+        return {
+            "session_type_name": s.session_type_name,
+            "formula": s.formula,
+            "assists_summary": self._assists(),
+            "tyre": visual_compound_name(st.visual_tyre_compound),
+            "tyre_age_laps": st.tyres_age_laps if f.tyre_age is None else f.tyre_age,
+            "fuel_in_tank_start": st.fuel_in_tank if f.fuel is None else f.fuel,
+            "weather_name": s.weather_name,
+            "track_temp_c": s.track_temperature,
+            "ai_difficulty": s.ai_difficulty,
+        }
+
+    def _compared(self, ref: ReferenceLap | None) -> ReferenceLap | None:
+        """The same lap, with what differs from the lap now."""
+        if ref is None or ref.context is None or (now := self._context(self.flags)) is None:
+            return ref
+        return replace(ref, differs=differences(now, ref.context))
 
     def _past_reference(self) -> ReferenceLap | None:
         if self.past_reference is None or self.session is None or self.status is None:
             return None
         family = COMPOUNDS.get(self.status.visual_tyre_compound, (None, "dry"))[1]
-        summary = assists_summary(SimpleNamespace(
-            session_data=self.session,
-            traction_control=self.status.traction_control,
-            anti_lock_brakes=self.status.anti_lock_brakes,
-        ))
-        key = (self.session.track_id, summary, family, str(self.session_uid))
+        key = (self.session.track_id, self.session.formula, self._assists(), family,
+               str(self.session_uid))
         if key != self._past_key:
             self._past_key, self._past = key, None
             if self._lookups is None:
@@ -273,6 +381,15 @@ class LiveEngine:
                 future = self._lookups.submit(self.past_reference, *key)
                 future.add_done_callback(lambda f, k=key: self._past_found(k, f))
         return self._past
+
+    def _drop_other_assists(self) -> None:
+        """The first CarStatus of a drive can name no assists although they are on (seen in a
+        real race), and that search would stay for the whole lap. So a past lap goes as soon
+        as the game names other assists, and ``fast_frame`` searches again."""
+        if (self.reference is not None and self.reference.kind == REF_PAST
+                and self.session is not None and self._past_key is not None
+                and self._past_key[2] != self._assists()):
+            self.reference = None
 
     def _past_found(self, key: tuple, future: Future) -> None:
         if future.exception() is None and key == self._past_key:
@@ -294,8 +411,8 @@ class LiveEngine:
         if self.lap is None:
             return None
         target = self.lap.car_position + 1
-        return next((c for c in self.cars.values()
-                     if c.car_position == target and c.result_status == 2), None)
+        cars = (LapDataCodec.decode_car(self._lap_packet, i) for i in range(MAX_CARS))
+        return next((c for c in cars if c.car_position == target and c.result_status == 2), None)
 
     # ------------------------------------------------------------------ frames
 
@@ -314,8 +431,8 @@ class LiveEngine:
         delta = predicted = None
         if self.reference is None and self.session_best is None:
             # Tyre and assist data may arrive just after the lap starts; the lookup is
-            # cached per (circuit, assists, tyre family), so retrying here is cheap.
-            self.reference = self._past_reference()
+            # cached per (circuit, car type, assists, tyre family), so retrying here is cheap.
+            self.reference = self._compared(self._past_reference())
         ref = self.reference
         if ref is not None and distance >= 0:
             ref_time = ref.time_at(distance)

@@ -11,7 +11,8 @@ It is driven only by the ``now`` it is given, so the live service (wall clock) a
 (the recording's timestamps) share it exactly (SC-006).
 
 ``LiveService`` binds the loopback port the recorder forwards to, feeds the scheduler and
-writes ``live-status.json`` for the launcher once a second.
+writes ``live-status.json`` for the launcher once a second. After the wheel has been served,
+it passes each packet on to the library, for the live page (feature 010, design 4.1).
 """
 
 from __future__ import annotations
@@ -82,6 +83,38 @@ def write_json_atomic(path: Path, data: dict) -> None:
         log.debug("could not write %s", path, exc_info=True)
 
 
+class PassOn:
+    """Sends each packet on to the library. It never waits, and no failure gets out: the wheel
+    comes first (Q3, Q5). Nobody has to listen."""
+
+    def __init__(self, port: int, own_port: int) -> None:
+        self.sent = 0
+        self.errors = 0
+        self._sock: socket.socket | None = None
+        if not port or port == own_port:  # to itself, each packet would go round for ever
+            return
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.setblocking(False)
+            self._sock = sock
+        except OSError:
+            log.warning("packets can't be passed on to the live page", exc_info=True)
+        self._to = ("127.0.0.1", port)
+
+    def __call__(self, payload: bytes) -> None:
+        if self._sock is None:
+            return
+        try:
+            self._sock.sendto(payload, self._to)
+            self.sent += 1
+        except Exception:  # not only OSError: a port above 65535 is an OverflowError
+            self.errors += 1
+
+    def close(self) -> None:
+        if self._sock is not None:
+            self._sock.close()
+
+
 class LiveService:
     def __init__(self, data_dir: Path, config: WheelConfig, engine: LiveEngine, link) -> None:
         self.status_path = Path(data_dir) / STATUS_FILE
@@ -89,6 +122,7 @@ class LiveService:
         self.engine = engine
         self.link = link
         self.scheduler = FrameScheduler(engine, link.send)
+        self.pass_on = PassOn(config.page_port, config.listen_port)
         self.packets = 0
         self._stopping = False
 
@@ -109,6 +143,8 @@ class LiveService:
             "frames": {"fast": self.scheduler.sent[TYPE_FAST], "car": self.scheduler.sent[TYPE_CAR],
                        "session": self.scheduler.sent[TYPE_SESSION]},
             "wheel": self.link.status(),
+            "page": {"port": self.config.page_port, "sent": self.pass_on.sent,
+                     "errors": self.pass_on.errors},
         }
 
     def run(self) -> None:
@@ -135,6 +171,7 @@ class LiveService:
                     except Exception:
                         # One bad packet must not stop the wheel.
                         log.exception("failed to process a packet")
+                    self.pass_on(payload)
                 else:
                     self.scheduler.tick(now)
                 if now - last_status >= STATUS_S:
@@ -142,6 +179,7 @@ class LiveService:
                     write_json_atomic(self.status_path, self.status(now))
         finally:
             sock.close()
+            self.pass_on.close()
             self.link.stop()
             try:
                 self.status_path.unlink(missing_ok=True)

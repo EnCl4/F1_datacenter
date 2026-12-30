@@ -1,5 +1,17 @@
 <!--
 SYNC IMPACT REPORT
+Version change: 1.4.0 -> 1.5.0 (MINOR: materially expanded guidance; no principle removed)
+Date: 2026-12-28
+Trigger: feature 010 (live page): the owner wants to plan the next stop during a race.
+Modified principles: none
+Modified sections:
+  - Development Workflow: Strategists decides the strategy, the engineer may overwrite it on
+    the live page, and the page may show forecasts from fixed formulas.
+  - Technology Constraints: where the live page gets its data, and where a plan is kept.
+Added / removed sections: none
+Deferred TODOs: none
+
+Previous report (1.4.0, 2026-12-28):
 Version change: 1.3.0 -> 1.4.0 (MINOR: materially expanded guidance; no principle removed)
 Date: 2026-12-28
 Trigger: feature 009 (record button): the owner wants to use the live data without filling
@@ -188,6 +200,9 @@ file handles on actively-written captures and will upload every byte.
   than trusted from the page, MUST NOT run concurrently with ingest, and MUST remove the
   derived data and the raw recording together, so that the session cannot be resurrected
   by re-ingest. No other write may be added to the UI without amending this constraint.
+- The live page shows the current drive from the live service's packets and from the
+  recording that is being written, which it only reads. What is planned there is kept in the
+  browser and is never written to the data folder.
 - When the recorder window is closed, it MAY delete sessions that it recorded itself. Each
   one MUST be listed with its own choice, sessions recorded with saving on MUST start as
   kept, the owner MUST confirm with a button that says how many are deleted, and every other
@@ -203,7 +218,13 @@ file handles on actively-written captures and will upload every byte.
 - Feature order is fixed: session library and progression tracking first, the car setup
   second, race and strategy analysis third. Each builds additively on the same derived store.
 - Showing what a race recording holds (positions, gaps, events) belongs to the session
-  library. Predicting tyre life or strategy belongs to the Strategists project.
+  library. Predicting tyre life or strategy belongs to the Strategists project, which
+  decides the strategy of a race. On the live page, the engineer (whoever uses the page) MAY
+  overwrite that decision, and what the engineer chose stays until the next stop.
+- The live page MAY show what follows from the numbers of the current drive by a fixed
+  formula: the place after a stop on a chosen lap, the wear on that lap, and the fuel at the
+  end. Each one MUST say that it is a forecast and what it is based on. The live page MUST
+  NOT recommend a strategy of its own.
 - Every change touching a parser MUST run the capture-fixture regression suite before merge.
 - Storage and throughput budgets are tracked explicitly and reviewed when the capture
   scope changes.
@@ -226,4 +247,4 @@ Compliance is verified during `/speckit-analyze` before `/speckit-implement`. An
 task that violates a principle MUST either be revised or accompanied by a documented,
 approved exception recorded in the relevant plan file.
 
-**Version**: 1.4.0 | **Ratified**: 2026-09-04 | **Last Amended**: 2026-12-28
+**Version**: 1.5.0 | **Ratified**: 2026-09-04 | **Last Amended**: 2026-12-28

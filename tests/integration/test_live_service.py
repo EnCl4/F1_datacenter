@@ -6,14 +6,17 @@ A fake link stands in for the serial port, so the test never touches real hardwa
 from __future__ import annotations
 
 import json
+import socket
 import threading
 from pathlib import Path
+
+import pytest
 
 from f1dc.capture.recorder import Recorder
 from f1dc.live.config import STATUS_FILE, WheelConfig
 from f1dc.live.engine import LiveEngine
 from f1dc.live.frames import TYPE_CAR, TYPE_FAST, TYPE_SESSION, StreamDecoder
-from f1dc.live.service import LiveService
+from f1dc.live.service import LiveService, PassOn
 from tests.integration.test_recorder_lossless import (
     free_port,
     replay,
@@ -46,7 +49,7 @@ class FakeLink:
 def test_packets_flow_from_the_game_to_the_wheel(tmp_path: Path, replay_payloads) -> None:  # noqa: F811
     live_port, game_port = free_port(), free_port()
     link = FakeLink()
-    service = LiveService(tmp_path, WheelConfig(listen_port=live_port), LiveEngine(), link)
+    service = LiveService(tmp_path, WheelConfig(listen_port=live_port, page_port=0), LiveEngine(), link)
     service_thread = threading.Thread(target=service.run, daemon=True)
     service_thread.start()
 
@@ -79,3 +82,107 @@ def test_packets_flow_from_the_game_to_the_wheel(tmp_path: Path, replay_payloads
     assert not (tmp_path / STATUS_FILE).exists()  # removed on shutdown
     # Recording is unaffected by the forward (SC-003).
     assert recorder.total_packets == len(payloads) and recorder.dropped_by_backpressure == 0
+
+
+# ---------------------------------------------------------------- passing the packets on
+
+
+class Bytes(FakeLink):
+    def __init__(self) -> None:
+        super().__init__()
+        self.sent: list[bytes] = []
+
+    def send(self, data: bytes) -> bool:
+        self.sent.append(data)
+        return True
+
+
+def serve_wheel(tmp_path: Path, payloads: list[bytes], page_port: int) -> Bytes:
+    """What the wheel gets for these packets, with a clock that the test gives."""
+    link = Bytes()
+    service = LiveService(
+        tmp_path, WheelConfig(listen_port=free_port(), page_port=page_port), LiveEngine(), link)
+    for i, payload in enumerate(payloads):
+        service.scheduler.on_packet(payload, i / 380)
+        service.pass_on(payload)
+    service.pass_on.close()
+    link.service = service
+    return link
+
+
+def test_the_wheels_frames_are_the_same_whoever_listens(
+    tmp_path: Path, replay_payloads,  # noqa: F811
+) -> None:
+    payloads = replay_payloads[:3000]
+    alone = serve_wheel(tmp_path, payloads, 0)
+    assert alone.service.pass_on.sent == 0
+    nobody = serve_wheel(tmp_path, payloads, free_port())
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as hanging:  # it never reads
+        hanging.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+        hanging.bind(("127.0.0.1", 0))
+        stuck = serve_wheel(tmp_path, payloads, hanging.getsockname()[1])
+    assert len(alone.sent) > 400
+    assert alone.sent == nobody.sent == stuck.sent
+
+
+def test_the_library_gets_the_same_bytes_after_the_wheel(
+    tmp_path: Path, replay_payloads  # noqa: F811
+) -> None:
+    order: list[tuple[str, bytes]] = []
+    live_port = free_port()
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as library:
+        library.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 22)
+        library.bind(("127.0.0.1", 0))
+        library.settimeout(5)
+        link = Bytes()
+        service = LiveService(
+            tmp_path, WheelConfig(listen_port=live_port, page_port=library.getsockname()[1]),
+            LiveEngine(), link)
+        on_packet, pass_on = service.scheduler.on_packet, service.pass_on
+
+        def wheel(payload: bytes, now: float) -> None:
+            order.append(("wheel", payload))
+            on_packet(payload, now)
+            if len(order) == 21:
+                raise RuntimeError("a bad packet for the wheel is still passed on")
+
+        def page(payload: bytes) -> None:
+            order.append(("page", payload))
+            pass_on(payload)
+
+        page.sent, page.errors, page.close = 0, 0, pass_on.close
+        service.scheduler.on_packet, service.pass_on = wheel, page
+        thread = threading.Thread(target=service.run, daemon=True)
+        thread.start()
+        try:
+            assert wait_until(lambda: link.started)
+            payloads = replay_payloads[:300]
+            replay(live_port, payloads, chunk=20, pause=0.01)
+            assert [library.recv(4096) for _ in payloads] == payloads
+        finally:
+            service.stop()
+            thread.join(timeout=5)
+    assert order == [(who, p) for p in payloads for who in ("wheel", "page")]
+
+
+@pytest.mark.parametrize("port", [-1, 99999])
+def test_a_port_that_doesnt_exist_is_only_counted(port: int) -> None:
+    pass_on = PassOn(port, 20778)
+    pass_on(b"packet")
+    assert (pass_on.sent, pass_on.errors) == (0, 1)
+    pass_on.close()
+
+
+def test_nothing_is_sent_to_itself_or_to_port_0() -> None:
+    for port in (0, 20778):
+        pass_on = PassOn(port, 20778)
+        pass_on(b"packet")
+        assert (pass_on.sent, pass_on.errors) == (0, 0)
+
+
+def test_the_port_of_the_page_can_be_set(tmp_path: Path) -> None:
+    from f1dc.live import config
+
+    assert config.load(tmp_path).page_port == 20779
+    (tmp_path / config.CONFIG_FILE).write_text('{"page_port": 5}', encoding="utf-8")
+    assert config.load(tmp_path).page_port == 5

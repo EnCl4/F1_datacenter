@@ -4,14 +4,13 @@ The only place in this repo that says what comes next. Finished work is in [`CHA
 
 ## Next version (v0.2)
 
-1. **Live page**: its own spec.
-2. **The last seconds of a recording** (#19): a bug, small.
-3. **Time difference on the wheel**: `live/reference.py` picks the best past lap at the circuit without looking at the car type, so it can compare with a lap of another car. It also takes the row of a trace for its metre. Found while building 008, which doesn't change `live/`.
+1. **The last seconds of a recording** (#19): a bug, small.
 
-## Pending checks (v0.1)
+## Pending checks
 
 | Check | Needs | From |
 |---|---|---|
+| The live page says "not known" behind a real safety car (checked with a virtual one) | a race with a safety car | 010 R4.10 |
 | Quickstart scenarios 1–4, then all 9 | the game running | 001 T043, T087 |
 | Frame loss below 0.1 % (the vault map lists 0.205 % as the baseline) | a new recording | 001 SC-002 |
 
@@ -43,7 +42,7 @@ Everything below is out of the scope of v0.1:
 
 | # | Feature | Area | Deferred in |
 |---|---|---|---|
-| 1 | Live data API / live web page | live | spec 004 assumptions |
+| 1 | Live data for other programs, and the plan of Strategists on the live page | live | specs 004, 010 |
 | 3 | Race and strategy analysis | analysis | README roadmap; overlaps with Strategists |
 | 4 | Setup notebook: own names and notes | data + analysis | README roadmap; the setups themselves are in 008 |
 | 5 | Rivals' telemetry and analysis | data + analysis | specs 001, 002, 003 |
@@ -60,14 +59,15 @@ Everything below is out of the scope of v0.1:
 | 16 | Rename the project to Racing Data Center | all | owner, 2026-12-27 |
 | 18 | Safer check before an original recording is removed | data | spec 007 |
 | 19 | **Bug:** closing the window can lose the last seconds of a recording | capture | spec 009; owner, 2026-12-28: later, separately |
+| 20 | What a stop costs behind a safety car | live | spec 010 |
 
 ---
 
-## 1. Live data API / live web page
+## 1. Live data for other programs
 
-- **What**: the live state over a local API or a browser page, for Strategists, a second screen or overlays. Strategists needs the rivals included.
-- **Why deferred**: spec 004 kept the live service to the wheel only. Strategists, its main consumer, is still at its speed test and needs live data only from its live-race step on.
-- **How it integrates**: `FrameScheduler` (`live/service.py`) takes any `sink`, and `LiveService.status()` already writes `live-status.json` once a second. A live endpoint would be a read-only route next to `api/routes/`, reading from the live service rather than the derived store. The UI stays read-only (constitution, *Technology Constraints*).
+- **What**: the live state for Strategists and overlays, and the plan of Strategists as the first choice on the live page. The engineer can overwrite it there (constitution 1.5.0).
+- **Why deferred**: Strategists has no live advice yet. The live page (010) is for this computer's browser only.
+- **How it integrates**: `GET /api/live` (`api/routes/live.py`, `live/hub.py`) already sends every car. It has no promise yet that its messages stay the same. The plan has a field `by`, and `PlanBook.offer()` in `frontend/src/live/plan.ts` takes one from `strategists` without replacing the engineer's.
 
 ## 3. Race and strategy analysis
 
@@ -164,3 +164,9 @@ Everything below is out of the scope of v0.1:
 - **What**: the recorder writes to the disk in blocks of 1 MB (about 3 s of driving), and the recorder window ends it by force. What is still in memory then is lost: up to 3 s, which can hold the time of the last lap if the window is closed right after the line. A drive that is followed by another one is complete.
 - **Why deferred**: found while testing 009 on 2026-12-28, but it is as old as the recorder. The owner chose to fix it separately.
 - **How it integrates**: `_stop_process(self._proc)` in `LauncherApp.on_close` (`launcher/app.py`) would first ask: start `f1dc record` with a pipe as stdin, and let `cmd_record` (`cli/main.py`) call `recorder.stop()` when it reads "stop". An end of the pipe must not stop it, so that it goes on recording if the window crashes. Force only after 5 s. `src/f1dc/capture/` needs no change.
+
+## 20. What a stop costs behind a safety car
+
+- **What**: the live page says "not known" for the place and the time lost while a safety car is out. A stop is much cheaper then, which is when a forecast would help most.
+- **Why deferred**: no recording has a real safety car, so nothing could be measured (spec 010, R4.10).
+- **How it integrates**: `stopLoss` and `rejoin` in `frontend/src/live/forecast.ts` return null while `safetyCarOut` is true. `Board` (`live/board.py`) leaves such stops out of the time lost.

@@ -266,3 +266,18 @@ def test_the_start_does_not_depend_on_how_long_the_recorder_was_open(fixture_pat
         assert 0 <= (found.started_at() - opened).total_seconds() < 1
         # The log may go on for a few seconds in the menus.
         assert found.duration_s <= (found.ended_at() - opened).total_seconds() <= length
+
+
+def test_a_late_status_does_not_make_the_next_lap_an_out_lap(feed: Feed) -> None:
+    """In real races, the lap after the out lap began with one packet of the old status."""
+    feed.lap(50_000, 13_000, driver_status=3)
+    feed.lap(0, 15_401, number=3, lap_distance=0.6, driver_status=3)
+    feed.lap(16, 15_402, number=3, lap_distance=1.7, driver_status=4)
+    assert feed.context(2).saw_out_lap
+    assert not feed.context(3).saw_out_lap
+
+
+def test_an_out_lap_from_the_garage_is_still_one(feed: Feed) -> None:
+    """There the lap time can stand at 0 while the car already drives."""
+    feed.lap(0, 200, lap_distance=200.0, driver_status=3)
+    assert feed.context(2).saw_out_lap
