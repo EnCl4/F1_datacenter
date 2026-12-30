@@ -15,6 +15,6 @@ One folder per feature. From 007 on, each has `requirements.md`, `design.md`, `v
 | [007](007-fast-start/requirements.md) | Fast start | The library opens at once, and new sessions appear when ready | Implemented |
 | [008](008-new-pages/requirements.md) | New pages | Pages that start with the answer: where the time went and what to work on | Implemented |
 | [009](009-record-button/requirements.md) | Record button | Choose which drives are saved, without risk of losing one | Implemented |
-| [010](010-live-page/requirements.md) | Live page | A race engineer's screen beside the game, with a plan for the next stop | Built, being checked |
+| [010](010-live-page/requirements.md) | Live page | A race engineer's screen beside the game, with a plan for the next stop | Implemented |
 
 Pending checks and what comes next: [`Implementation.md`](../Implementation.md).

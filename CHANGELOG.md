@@ -13,6 +13,8 @@ All notable changes to this project. Format based on [Keep a Changelog](https://
 - **Car setup** of every lap, compared between drives (008).
 - The summary of a drive opens by itself when the recorder is closed (008).
 - **Record button** (009): choose in the recorder window whether a drive will be saved. When you close the window, it asks which drives to keep. Everything is recorded until then, and in doubt a drive is kept.
+- **Live page** (010): the race while you drive, on a second monitor. One view for driving, and one with everything: gaps, all cars, tyres, energy, engine, weather, warnings, and a ring with your place after a stop. Choose the lap and the tyre of the next stop to see what follows.
+- The recorder window has a button "Live page", and `f1dc open --page live` does the same (010).
 - **Notes of deleted drives** (009): the Month page still shows when and where you drove, and for how many laps. A note can be removed.
 - `tools/check_pages.mjs`: opens every page with every drive of a copy of the library, uses every action and measures the times.
 - `tools/check_fast_start.py`: measures the start and the answers, and compares all data before and after a change.
@@ -23,6 +25,7 @@ All notable changes to this project. Format based on [Keep a Changelog](https://
 - Race laps that the game marks as "in lap" count unless the car was really in the pit lane (008).
 - The first normal lap after a lap out of the pits counts again. One late packet had marked it as a lap out of the pits.
 - The library processes all sessions once more, in the background, at the first start after this change (ingest 1.5.0).
+- The gap on the wheel is measured against a lap of the same car type, and on lap 1 never against one with other assists (010).
 - Comparing two laps and opening a session are 2 to 5 times faster (007).
 - Opening the library twice shows the one that is already running instead of an error (007).
 

@@ -1,6 +1,6 @@
 # Live Page: Tasks
 
-> Status: approved 2026-12-28, built; the checks of T7 are open
+> Status: approved 2026-12-28, built and checked
 > Requirements: `requirements.md` · Design: `design.md` · Verification: `verification.md`
 > `[ ]` to do · `[~]` in progress · `[x]` done (commit hash)
 
@@ -77,7 +77,7 @@
 **Gate:** Enzo sees the real page with a real race sent again, then approves the commit
 
 ## Last step: verification
-### [ ] T7. Run every check of `verification.md` and fill in results and evidence
+### [x] T7. Run every check of `verification.md` and fill in results and evidence
 - Enzo does one: some laps with the page on his second monitor
 - Then update `CHANGELOG.md`, `specs/README.md`, `Implementation.md`, `README.md` and the vault notes
 

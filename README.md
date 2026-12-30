@@ -95,6 +95,7 @@ and dark mode, and keeps the drive you chose while you move between pages.
 | **Car** | Tyres, brakes, fuel, battery and damage per lap, and the setup of each drive compared with another |
 | **Race** | Positions, gaps, pace, tyres, weather and events, against the rival you pick |
 | **Month** | What you drove on each day, with the drives you deleted, and your new best laps |
+| **Live** | The drive that is running, for a second monitor |
 
 - **Select a part** of a lap by dragging over a chart: the circuit, the charts and the list
   of braking zones narrow to that part.
@@ -104,6 +105,21 @@ and dark mode, and keeps the drive you chose while you move between pages.
   Monza isn't metre 2,300 at Interlagos.
 - **Gaps in a recording show as gaps**; nothing is drawn across missing data.
 - A setup is shown next to a drive, never as the reason for a lap time.
+
+### The live page
+
+Press **Live page** in the recorder window. It has two views:
+
+- **While driving**: a few big numbers, and one warning at a time.
+- **Everything**: for a pause, or for someone who watches. Choose the lap and the tyre of your
+  next stop, and the page shows where you would come back and how long the tyres last.
+
+The page only shows: choose the stop in the game too. Each forecast says what it is based on. The
+time that a stop costs starts with the value of real F1, which can be a few seconds off, until
+other cars have stopped in your race. Your plan stays in the browser.
+
+You can open the page in the middle of a race; it reads what happened so far. While the recorder is
+open, a library that was started with this button doesn't process recordings.
 
 ### Deleting a drive
 
