@@ -7,11 +7,17 @@ tests/integration/test_trace_precision.py.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from f1dc.analysis import car
 from f1dc.analysis.compare import CompareError
-from f1dc.ingest.car import OFF_TRACK
+from f1dc.ingest.car import OFF_TRACK, WHEELS, CarDataBuilder
+from f1dc.wire.f1_2023.car_damage import CarDamageCodec
+from f1dc.wire.f1_2023.car_status import CarStatusCodec
+from f1dc.wire.f1_2023.car_telemetry import CarTelemetryCodec
+from f1dc.wire.f1_2023.lap_data import LapDataCodec
 from tests.conftest import REFERENCE_UID
 
 
@@ -185,3 +191,96 @@ def test_penalties_are_described_in_words(ingested) -> None:
 
 def test_a_zero_gap_in_the_pit_lane_is_not_a_gap(laps) -> None:
     assert laps[3]["gap_ahead_ms_at_line"] is None
+
+
+# ---------------------------------------------------------------- a lap started again
+
+
+class Drive:
+    """Feeds one builder with real packets whose clock, distance and values are replaced."""
+
+    def __init__(self, by_packet_id, player_index: int) -> None:
+        def first(packet_id, codec):
+            return codec.decode_car(by_packet_id[packet_id][0].payload, player_index)
+
+        self.lap = first(2, LapDataCodec)
+        self.telemetry = first(6, CarTelemetryCodec)
+        self.status = first(7, CarStatusCodec)
+        self.damage = first(10, CarDamageCodec)
+        self.car = CarDataBuilder()
+        self.time = 0.0
+
+    def at(self, lap: int, clock_ms: int, distance: float, total: float, *, value: int,
+           grass: bool = False) -> None:
+        """``value``: brake temperature, engine temperature, fuel, brake bias and damage."""
+        self.time += 1.0
+        self.car.on_lap_data(replace(
+            self.lap, current_lap_num=lap, current_lap_time_ms=clock_ms,
+            lap_distance=distance, total_distance=total,
+        ), self.time)
+        self.car.on_telemetry(replace(
+            self.telemetry, engine_temperature=value,
+            **{f"brake_temp_{w}": value for w in WHEELS},
+            **{f"surface_type_{w}": 7 if grass else 0 for w in WHEELS},
+        ))
+        self.car.on_status(replace(self.status, fuel_in_tank=value, front_brake_bias=value))
+        self.car.on_damage(replace(self.damage, floor_damage=value))
+
+    def rows(self) -> dict[int, dict]:
+        return {row["lap_number"]: row for row in self.car.lap_rows("1")}
+
+    def off_track(self) -> list[tuple[int, float]]:
+        return [(row["lap_number"], row["start_m"]) for row in self.car.excursion_rows("1")]
+
+
+@pytest.fixture
+def two_tries(by_packet_id, player_index) -> Drive:
+    """Lap 2 is abandoned at 91.6 s, then driven again after some time in the garage."""
+    drive = Drive(by_packet_id, player_index)
+    drive.at(1, 5_000, 500, 500, value=40, grass=True)
+    drive.at(1, 80_000, 5_000, 5_000, value=40)
+    drive.at(2, 1_000, 60, 5_460, value=90)
+    drive.at(2, 40_000, 2_000, 7_400, value=90, grass=True)
+    drive.at(2, 91_590, 5_403, 10_803, value=90, grass=True)  # still off track when it ends
+    drive.at(2, 0, 5_409, 5_409, value=80, grass=True)  # the garage, then to the line
+    drive.at(2, 0, 5_300, 5_300, value=80)
+    drive.at(2, 16, 1, 5_401, value=50)
+    drive.at(2, 60_000, 3_000, 8_400, value=50, grass=True)
+    drive.at(2, 90_000, 5_300, 10_700, value=50)
+    drive.at(3, 1_000, 60, 10_860, value=60)
+    return drive
+
+
+def test_a_lap_started_again_has_the_values_of_its_last_try(two_tries: Drive) -> None:
+    rows = two_tries.rows()
+    assert set(rows) == {1, 2, 3}
+    lap = rows[2]
+    assert {lap[f"brake_{kind}_{w}"] for kind in ("avg", "max") for w in WHEELS} == {50}
+    assert lap["engine_temp_max"] == 50
+    assert lap["fuel_start_kg"] == lap["fuel_end_kg"] == 50
+    assert lap["brake_bias"] == "50"
+    assert lap["damage_floor"] == 50
+    assert lap["excursions"] == 1
+    assert (rows[1]["engine_temp_max"], rows[3]["engine_temp_max"]) == (40, 60)
+
+
+def test_only_the_off_track_places_of_the_abandoned_try_are_dropped(two_tries: Drive) -> None:
+    assert two_tries.off_track() == [(1, 500), (2, 3_000)]
+
+
+def test_the_cool_down_after_the_finish_is_still_not_in_the_lap(by_packet_id, player_index) -> None:
+    drive = Drive(by_packet_id, player_index)
+    drive.at(5, 1_000, 60, 21_000, value=90)
+    drive.at(5, 72_645, 4_294, 25_234, value=90)
+    drive.at(5, 0, 1, 25_235, value=99, grass=True)
+    drive.at(5, 20_000, 1_500, 26_735, value=99, grass=True)
+    assert drive.rows()[5]["engine_temp_max"] == 90
+    assert drive.off_track() == []
+
+
+def test_a_flashback_drops_nothing(by_packet_id, player_index) -> None:
+    drive = Drive(by_packet_id, player_index)
+    drive.at(2, 60_000, 3_000, 8_400, value=90, grass=True)
+    drive.at(2, 40_000, 2_000, 7_400, value=50)
+    assert drive.rows()[2]["engine_temp_max"] == 90
+    assert drive.off_track() == [(2, 3_000)]

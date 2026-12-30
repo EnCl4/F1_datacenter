@@ -93,8 +93,8 @@ def test_laps_at_track(client) -> None:
 
 
 def test_still_no_write_routes(client) -> None:
-    """Constitution 1.1.0: the UI is read-only except ONE confirmed action, deleting a
-    session. Any other write route added here must fail this test."""
+    """Constitution 1.4.0: the UI is read-only except TWO actions that ask first, deleting a
+    session and removing the note of a deleted one. Any other write route must fail this."""
     schema = client.get("/api/openapi.json").json()
     writes = sorted(
         (method, path)
@@ -102,4 +102,7 @@ def test_still_no_write_routes(client) -> None:
         for method in ops
         if method in {"post", "put", "patch", "delete"}
     )
-    assert writes == [("delete", "/api/sessions/{session_uid}")], writes
+    assert writes == [
+        ("delete", "/api/deleted-drives/{session_uid}"),
+        ("delete", "/api/sessions/{session_uid}"),
+    ], writes

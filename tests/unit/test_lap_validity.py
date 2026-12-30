@@ -75,8 +75,31 @@ def test_a_race_excludes_safety_car_laps(category=RACE) -> None:
 @pytest.mark.parametrize("category", [PRACTICE, QUALIFYING, RACE, TIME_TRIAL])
 def test_pit_involvement_excludes_in_every_category(category: str) -> None:
     assert check(category, pit_status=1) == (False, EXCLUSION_PIT)
-    assert check(category, is_in_lap=True) == (False, EXCLUSION_IN_LAP)
     assert check(category, is_out_lap=True) == (False, EXCLUSION_OUT_LAP)
+
+
+@pytest.mark.parametrize("category", [PRACTICE, QUALIFYING, TIME_TRIAL, "unknown"])
+def test_an_in_lap_is_excluded_outside_races(category: str) -> None:
+    assert check(category, is_in_lap=True) == (False, EXCLUSION_IN_LAP)
+
+
+def test_a_race_in_lap_counts_unless_the_car_was_in_the_pit_lane() -> None:
+    """In a race the game marks laps as in laps while the driver stays out."""
+    assert check(RACE, is_in_lap=True) == (True, None)
+    assert check(RACE, is_in_lap=True, pit_status=1) == (False, EXCLUSION_PIT)
+
+
+@pytest.mark.parametrize(
+    ("overrides", "reason"),
+    [
+        ({"under_safety_car": True}, EXCLUSION_SAFETY_CAR),
+        ({"lap_number": 1}, EXCLUSION_FIRST_LAP),
+        ({"is_out_lap": True}, EXCLUSION_OUT_LAP),
+        ({"lap_time_ms": None}, EXCLUSION_INCOMPLETE),
+    ],
+)
+def test_a_race_in_lap_is_still_excluded_for_every_other_reason(overrides, reason) -> None:
+    assert check(RACE, is_in_lap=True, **overrides) == (False, reason)
 
 
 def test_pit_status_outranks_driver_status() -> None:
@@ -133,15 +156,15 @@ def test_the_reference_race_excludes_what_it_should(ingested) -> None:
     assert laps[2]["counts"] is True
     assert laps[3]["exclusion_reason"] == EXCLUSION_PIT
     assert laps[4]["exclusion_reason"] == EXCLUSION_PIT
-    assert laps[5]["exclusion_reason"] == EXCLUSION_OUT_LAP
+    assert laps[5]["counts"] is True
 
 
-def test_the_reference_best_lap_is_the_only_counting_lap(ingested) -> None:
+def test_the_reference_best_lap_is_a_counting_lap(ingested) -> None:
     _total, items = catalog.list_sessions(ingested)
     session = items[0]
     assert session["best_lap_ms"] == 71_439
     assert session["best_lap_number"] == 2
-    assert session["num_counting_laps"] == 1
+    assert session["num_counting_laps"] == 2
 
 
 def test_no_lap_was_invalidated_in_the_reference_race(ingested) -> None:

@@ -2,19 +2,17 @@
 
 The only place in this repo that says what comes next. Finished work is in [`CHANGELOG.md`](CHANGELOG.md) and [`specs/`](specs/README.md).
 
-## Next version (v0.2)
+## Next version (v0.3)
 
-**Not decided yet.** Proposed: *Progression across sessions* (#2). It is the next feature in the constitution's fixed order: library and progression, then race and strategy analysis, then the setup notebook.
+Not decided yet. Proposed: the rename (#16), then other games, starting with Assetto Corsa (#10).
 
-## Pending checks (v0.1)
+## Pending checks
 
 | Check | Needs | From |
 |---|---|---|
-| Unplug and replug the Wheelbase while `f1dc live` runs: frames resume within 2 s | Wheelbase | 004 T016, SC-005 |
+| The live page says "not known" behind a real safety car (checked with a virtual one) | a race with a safety car | 010 R4.10 |
 | Quickstart scenarios 1–4, then all 9 | the game running | 001 T043, T087 |
 | Frame loss below 0.1 % (the vault map lists 0.205 % as the baseline) | a new recording | 001 SC-002 |
-
-The other half of 004 T016, a replay to the real Wheel, passed in the F1 Steering Wheel project on 2026-12-22 (`Specs/telemetry-relay-v1/verification.md`, R1.1).
 
 ## Moved to other projects
 
@@ -40,39 +38,38 @@ This part is a **living backlog of ideas we deliberately deferred**. It is not a
 
 > Status marker: The scope of version 0.1 (features 001–006, 2026-09-04 to 2026-12-27) was: record every F1 23 session losslessly, analyse the driver's own laps against comparable laps, and feed the steering wheel live over USB serial.
 
-Everything below is out of the scope of v0.1:
+Version 0.2 (features 007–010, 2026-12-30) made it fast and gave it new pages, the choice of what is saved, and the live page.
+
+Everything below isn't built yet:
 
 | # | Feature | Area | Deferred in |
 |---|---|---|---|
-| 1 | Live data API / live web page | live | spec 004 assumptions |
-| 2 | Progression across sessions | analysis | README roadmap |
+| 1 | Live data for other programs, and the plan of Strategists on the live page | live | specs 004, 010 |
 | 3 | Race and strategy analysis | analysis | README roadmap; overlaps with Strategists |
-| 4 | Setup notebook | data + analysis | README roadmap |
+| 4 | Setup notebook: own names and notes | data + analysis | README roadmap; the setups themselves are in 008 |
 | 5 | Rivals' telemetry and analysis | data + analysis | specs 001, 002, 003 |
 | 6 | Joining the sessions of a race weekend | data | spec 006 |
 | 7 | Saved comparisons | analysis | spec 002 |
 | 8 | Vertical forces and elevation | analysis | spec 002 |
 | 9 | Automatic raw-log pruning | data | plan 001 *Deferred by design* |
-| 10 | Other game titles (F1 24, F1 25) | wire | spec 001 |
+| 10 | Other games: Assetto Corsa, iRacing, F1 24 and 25 | capture + wire | spec 001; owner, 2026-12-27 |
 | 11 | Red flag on the wheel | live | spec 004 FR-022 |
 | 12 | Penalty reasons on the wheel | live | owner, 2026-12-18 |
 | 13 | More wheel data (damage, fuel mix, lap/sector times, pit window, rain) | live | owner, 2026-12-18 |
 | 14 | Acting on wheel → PC messages | live | spec 004 FR-021 |
 | 15 | Chip temperatures of the wheel | live + data | F1 Steering Wheel, 2026-12-26 |
+| 16 | Rename the project to Racing Data Center | all | owner, 2026-12-27 |
+| 18 | Safer check before an original recording is removed | data | spec 007 |
+| 19 | **Bug:** closing the window can lose the last seconds of a recording | capture | spec 009; owner, 2026-12-28 and 2026-12-30: later |
+| 20 | What a stop costs behind a safety car | live | spec 010 |
 
 ---
 
-## 1. Live data API / live web page
+## 1. Live data for other programs
 
-- **What**: the live state over a local API or a browser page, for Strategists, a second screen or overlays. Strategists needs the rivals included.
-- **Why deferred**: spec 004 kept the live service to the wheel only. Strategists, its main consumer, is still at its speed test and needs live data only from its live-race step on.
-- **How it integrates**: `FrameScheduler` (`live/service.py`) takes any `sink`, and `LiveService.status()` already writes `live-status.json` once a second. A live endpoint would be a read-only route next to `api/routes/`, reading from the live service rather than the derived store. The UI stays read-only (constitution, *Technology Constraints*).
-
-## 2. Progression across sessions
-
-- **What**: how the driver's best and typical lap times at a circuit change over weeks, only between comparable sessions.
-- **Why deferred**: v0.1 analyses one session or one pair of laps; progression needed enough history first.
-- **How it integrates**: `analysis/compare.py` `laps_at_track()` already lists every lap at a circuit; filter by `assists_summary` and tyre family exactly as `live/reference.py` `make_provider()` does (constitution VI). Expose it as a new route in `api/routes/analysis.py`.
+- **What**: the live state for Strategists and overlays, and the plan of Strategists as the first choice on the live page. The engineer can overwrite it there (constitution 1.5.0).
+- **Why deferred**: Strategists has no live advice yet. The live page (010) is for this computer's browser only.
+- **How it integrates**: `GET /api/live` (`api/routes/live.py`, `live/hub.py`) already sends every car. It has no promise yet that its messages stay the same. The plan has a field `by`, and `PlanBook.offer()` in `frontend/src/live/plan.ts` takes one from `strategists` without replacing the engineer's.
 
 ## 3. Race and strategy analysis
 
@@ -82,9 +79,9 @@ Everything below is out of the scope of v0.1:
 
 ## 4. Setup notebook
 
-- **What**: the car setup used in each session, kept with the session, so lap times can be read against setup changes.
-- **Why deferred**: out of v0.1 scope.
-- **How it integrates**: the CarSetups packet is already decoded during ingest (`Sessionizer._on_setup` in `ingest/sessionizer.py` fills `RawSession.setup`) but never written. Add a `SETUP_FILE` to `store/layout.py`, write it in `ingest/pipeline.py`, bump `INGEST_VERSION` so existing sessions gain it, and show it in the session page.
+- **What**: your own notes and names for setups, and setups of other games. The setup of each lap is stored and compared since 008.
+- **Why deferred**: 008 shows what the game sends; writing notes needs a place for the driver's own text, which the library doesn't have.
+- **How it integrates**: `analysis/library.py` lists the setups with the `setup_id` made from their values, and `frontend/src/pages/car/setups.ts` names them A, B, C. A note would be kept by `setup_id`, outside `derived/`, because that folder can be rebuilt.
 
 ## 5. Rivals' telemetry and analysis
 
@@ -116,11 +113,11 @@ Everything below is out of the scope of v0.1:
 - **Why deferred**: plan 001 shipped pruning disabled so that features 002 and 003 could re-ingest old recordings. Both have landed, so this now only needs the owner's decision.
 - **How it integrates**: `run_prune()` in `cli/prune.py` (`f1dc prune --older-than 90d`) already does it and keeps starred sessions; it only needs calling after ingest, e.g. from the launcher.
 
-## 10. Other game titles (F1 24, F1 25)
+## 10. Other games
 
-- **What**: record and analyse newer games.
-- **Why deferred**: v0.1 targets F1 23 only (spec 001); the design must not prevent other titles (constitution III).
-- **How it integrates**: add a `wire/f1_2024/` package of codecs registered with `@register` (`wire/registry.py`), which dispatches on (packetFormat, packetId, packetVersion). Each codec must be tested against real bytes (constitution IV).
+- **What**: record and analyse Assetto Corsa, iRacing and newer F1 games. The pages of 008 and 010 are already designed for more than F1.
+- **Why deferred**: v0.1 targets F1 23 only (spec 001); the design must not prevent other titles (constitution III). How Assetto Corsa and iRacing send their data must be found out first.
+- **How it integrates**: for a newer F1 game, add a `wire/f1_2024/` package of codecs registered with `@register` (`wire/registry.py`), which dispatches on (packetFormat, packetId, packetVersion). Each codec must be tested against real bytes (constitution IV).
 
 ## 11. Red flag on the wheel
 
@@ -151,3 +148,27 @@ Everything below is out of the scope of v0.1:
 - **What**: the recorder window shows the temperatures of the wheel's four processors as a live graph, saves them with the race, and the library shows them on the session page. Planned there as `007-chip-temperatures`; the number is not reserved.
 - **Why deferred**: the firmware part was put aside by the owner on 2026-12-26 (F1 Steering Wheel, `Specs/chip-temps-v1/`), and nothing arrives without it.
 - **How it integrates**: the Wheelbase sends a text line such as `temp wb=41.2 rf=36.4 whl=58.9 io=--` every 5 s in a LOG frame (0x82), which already reaches `SerialLink.on_message` (`live/link.py`).
+
+## 16. Rename the project to Racing Data Center
+
+- **What**: use the new name everywhere: the repository and its folder, the `f1dc` package and command, the documents and the SysDev vault.
+- **Why deferred**: the owner decided on 2026-12-27 that only what the app shows changes for now (spec 008), and asked to be reminded of the rest.
+- **How it integrates**: best done before Assetto Corsa support, because the current name says F1. The vault part needs an approved proposal, and F1 Steering Wheel and Strategists refer to this project by its current name. The library in `C:\F1Data` can stay where it is.
+
+## 18. Safer check before an original recording is removed
+
+- **What**: before the original of a compressed recording is removed, compare the full content instead of only its size, and make sure the copy is really on the disk.
+- **Why deferred**: found while building 007, but it is older. It only matters if the power fails at that moment, or if a copy has the right size and wrong content.
+- **How it integrates**: `compress_log` and `_verify` in `ingest/compress.py`: hash both while reading, and `os.fsync` the copy before `os.replace`.
+
+## 19. The last seconds of a recording
+
+- **What**: the recorder writes to the disk in blocks of 1 MB (about 3 s of driving), and the recorder window ends it by force. What is still in memory then is lost: up to 3 s, which can hold the time of the last lap if the window is closed right after the line. A drive that is followed by another one is complete.
+- **Why deferred**: found while testing 009 on 2026-12-28, but it is as old as the recorder. The owner chose to fix it separately.
+- **How it integrates**: `_stop_process(self._proc)` in `LauncherApp.on_close` (`launcher/app.py`) would first ask: start `f1dc record` with a pipe as stdin, and let `cmd_record` (`cli/main.py`) call `recorder.stop()` when it reads "stop". An end of the pipe must not stop it, so that it goes on recording if the window crashes. Force only after 5 s. `src/f1dc/capture/` needs no change.
+
+## 20. What a stop costs behind a safety car
+
+- **What**: the live page says "not known" for the place and the time lost while a safety car is out. A stop is much cheaper then, which is when a forecast would help most.
+- **Why deferred**: no recording has a real safety car, so nothing could be measured (spec 010, R4.10).
+- **How it integrates**: `stopLoss` and `rejoin` in `frontend/src/live/forecast.ts` return null while `safetyCarOut` is true. `Board` (`live/board.py`) leaves such stops out of the time lost.

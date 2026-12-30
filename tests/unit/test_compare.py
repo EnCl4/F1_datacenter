@@ -10,6 +10,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from f1dc.analysis.compare import (
+    CONTEXT_FIELDS,
     CompareError,
     LapRef,
     compare,
@@ -109,10 +110,10 @@ def test_an_unknown_lap_is_a_404(ingested: Paths) -> None:
 
 
 def test_a_non_counting_lap_can_be_compared_but_is_marked(ingested: Paths) -> None:
-    """FR-015: lap 5 is an out lap."""
-    result = compare(ingested, f"{REFERENCE_UID}:5", f"{REFERENCE_UID}:2")
+    """FR-015: the first lap has a standing start."""
+    result = compare(ingested, f"{REFERENCE_UID}:1", f"{REFERENCE_UID}:2")
     assert result["lap"]["counts"] is False
-    assert result["lap"]["exclusion_reason"] == "out_lap"
+    assert result["lap"]["exclusion_reason"] == "first_lap"
     assert result["context"]["lap"]["counts"] is False
 
 
@@ -133,6 +134,42 @@ def test_fuel_within_a_kilogram_is_not_a_difference() -> None:
     a = {"fuel_in_tank_start": 10.0}
     assert "fuel_in_tank_start" not in differing_fields(a, {"fuel_in_tank_start": 10.6})
     assert "fuel_in_tank_start" in differing_fields(a, {"fuel_in_tank_start": 12.0})
+
+
+SAME = {
+    "session_type_name": "Race",
+    "formula": 0,
+    "assists_summary": "TC full",
+    "tyre": "Soft",
+    "tyre_age_laps": 3,
+    "fuel_in_tank_start": 10.0,
+    "weather_name": "clear",
+    "track_temp_c": 30,
+    "ai_difficulty": 90,
+}
+CHANGED = {
+    "session_type_name": "Time Trial",
+    "formula": 8,
+    "assists_summary": "none",
+    "tyre": "Hard",
+    "tyre_age_laps": 4,
+    "fuel_in_tank_start": 12.0,
+    "weather_name": "light rain",
+    "track_temp_c": 31,
+    "ai_difficulty": 80,
+}
+
+
+@pytest.mark.parametrize("name", CONTEXT_FIELDS)
+def test_each_condition_that_differs_is_named(name: str) -> None:
+    """R11.1."""
+    assert set(SAME) == set(CONTEXT_FIELDS)
+    assert differing_fields(SAME, SAME | {name: CHANGED[name]}) == [name]
+
+
+def test_no_condition_differs() -> None:
+    """R11.2. The date isn't a condition."""
+    assert differing_fields(SAME | {"started_at": "a"}, SAME | {"started_at": "b"}) == []
 
 
 # ---------------------------------------------------------------- the gap itself
@@ -156,6 +193,16 @@ def test_gap_covers_only_the_shared_distance() -> None:
     assert running_gap(lap, ref)["distance_m"] == [0, 1]
 
 
+def test_the_gap_is_worked_out_by_metre() -> None:
+    """Many laps have no row for the last metre or two before the line."""
+    lap = {"distance_m": [0, 1, 2, 3, 4, 5], "time_ms": [0.0, 11.0, 22.0, 33.0, 44.0, 55.0]}
+    ref = {"distance_m": [0, 1, 2, 5], "time_ms": [0.0, 10.0, 20.0, 50.0]}
+    expected = {"distance_m": [0, 1, 2, 3, 4, 5], "gap_ms": [0.0, 1.0, 2.0, None, None, 5.0]}
+    assert running_gap(lap, ref) == expected
+    behind = [None if ms is None else -ms for ms in expected["gap_ms"]]
+    assert running_gap(ref, lap)["gap_ms"] == behind
+
+
 # ---------------------------------------------------------------- pace and lap lists
 
 
@@ -164,7 +211,7 @@ def test_pace_lists_every_lap_and_stint(ingested: Paths) -> None:
     assert [lap["lap_number"] for lap in data["laps"]] == [1, 2, 3, 4, 5]
     assert {lap["lap_number"]: lap["lap_time_ms"] for lap in data["laps"]} == REFERENCE_LAPS
     assert [(s["start_lap"], s["end_lap"]) for s in data["stints"]] == [(1, 4), (5, 5)]
-    assert [lap["counts"] for lap in data["laps"]] == [False, True, False, False, False]
+    assert [lap["counts"] for lap in data["laps"]] == [False, True, False, False, True]
 
 
 def test_laps_at_track_mark_which_have_traces(ingested: Paths) -> None:

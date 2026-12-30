@@ -23,9 +23,11 @@ from f1dc.store import catalog, layout
 
 LAP_REF = re.compile(r"^(\d+):(\d+)$")
 
-#: Context fields that materially change achievable lap time. Only these feed `differs`;
-#: date or session type differing is expected and not a warning (FR-014).
+#: Context fields that materially change achievable lap time. Only these feed `differs`; the
+#: date isn't one of them (FR-014). Car type is `formula`, and its name is `car_type_name`.
 CONTEXT_FIELDS = (
+    "session_type_name",
+    "formula",
     "assists_summary",
     "tyre",
     "tyre_age_laps",
@@ -147,6 +149,8 @@ def context_of(session: dict[str, Any], lap: dict[str, Any]) -> dict[str, Any]:
         "lap_number": lap["lap_number"],
         "started_at": session["started_at"],
         "session_type_name": session["session_type_name"],
+        "car_type_name": session["car_type_name"],
+        "formula": session["formula"],
         "assists_summary": session["assists_summary"],
         "tyre": lap["tyre_visual_compound_name"],
         "tyre_age_laps": lap["tyre_age_laps"],
@@ -177,13 +181,15 @@ def differing_fields(a: dict[str, Any], b: dict[str, Any]) -> list[str]:
 def running_gap(lap: dict[str, list], reference: dict[str, list]) -> dict[str, list]:
     """Time behind the reference at every metre (R8). Positive means the lap is behind.
 
-    Both traces sit on the same one-metre grid starting at 0, so index i is metre i in
-    both, and the finish anchor of a complete lap sits at index == track length.
+    The answer has every metre from the start line to where the shorter trace ends. A metre
+    where either lap has no time is None: a recording gap, or the metre or two that many laps
+    have no row for just before the line. So a row of a trace isn't always its metre.
     """
-    a, b = lap["time_ms"], reference["time_ms"]
-    n = min(len(a), len(b))
-    gap = [None if a[i] is None or b[i] is None else round(a[i] - b[i], 1) for i in range(n)]
-    return {"distance_m": lap["distance_m"][:n], "gap_ms": gap}
+    a, b = (dict(zip(t["distance_m"], t["time_ms"], strict=True)) for t in (lap, reference))
+    metres = range(min(max(a), max(b)) + 1)
+    pairs = ((a.get(metre), b.get(metre)) for metre in metres)
+    gap = [None if x is None or y is None else round(x - y, 1) for x, y in pairs]
+    return {"distance_m": list(metres), "gap_ms": gap}
 
 
 def compare(paths: Paths, lap_text: str, reference_text: str | None = None) -> dict[str, Any]:
@@ -255,32 +261,58 @@ def laps_at_track(paths: Paths, track_id: int) -> list[dict[str, Any]]:
     """Every lap at a circuit across all sessions, for the lap pickers (FR-007)."""
     if not catalog.has_data(paths):
         return []
-    with catalog.connect(paths) as con:
-        rows = con.execute(
-            f"SELECT s.session_uid, s.started_at, s.session_type_name, l.lap_number, "
-            f"l.lap_time_ms, l.counts, l.exclusion_reason "
-            f"FROM {catalog.SESSION_VIEW} s JOIN {catalog.LAP_VIEW} l USING (session_uid) "
-            f"WHERE s.track_id = ? ORDER BY s.started_at DESC, l.lap_number",
-            [track_id],
-        ).fetchall()
+
+    def read() -> list[tuple]:
+        with catalog.connect(paths) as con:
+            return con.execute(
+                f"SELECT s.session_uid, s.started_at, s.session_type_name, s.formula, l.lap_number, "
+                f"l.lap_time_ms, l.counts, l.exclusion_reason "
+                f"FROM {catalog.SESSION_VIEW} s JOIN {catalog.LAP_VIEW} l USING (session_uid) "
+                f"WHERE s.track_id = ? ORDER BY s.started_at DESC, l.lap_number",
+                [track_id],
+            ).fetchall()
+
+    rows = catalog.read_retrying(read)
     traced = _laps_with_traces(paths)
-    keys = ("session_uid", "started_at", "session_type_name", "lap_number",
+    keys = ("session_uid", "started_at", "session_type_name", "formula", "lap_number",
             "lap_time_ms", "counts", "exclusion_reason")
     out = []
     for row in rows:
         item = dict(zip(keys, row, strict=True))
+        item["car_type_name"] = catalog.car_type_name(item.pop("formula"))
         item["has_trace"] = (item["session_uid"], item["lap_number"]) in traced
         out.append(item)
     return out
 
 
-def _laps_with_traces(paths: Paths) -> set[tuple[str, int]]:
-    glob = layout.session_glob(paths, layout.TRACES_FILE)
-    try:
+def laps_of(paths: Paths, session_uid: str) -> list[dict[str, Any]]:
+    """Every lap of a drive, and whether it has a trace: a page can't draw one without."""
+    traced = _laps_with_traces(paths, session_uid)
+    return [
+        {**lap, "has_trace": (session_uid, lap["lap_number"]) in traced}
+        for lap in catalog.get_laps(paths, session_uid)
+    ]
+
+
+def _laps_with_traces(paths: Paths, session_uid: str | None = None) -> set[tuple[str, int]]:
+    """Of one drive, or of all."""
+
+    def read() -> list[tuple]:
+        if session_uid is None:
+            files = catalog.session_files(paths, layout.TRACES_FILE)
+        else:
+            file = catalog.session_file(paths, session_uid, layout.TRACES_FILE)
+            files = [file] if file else []
+        if not files:
+            return []  # no session has traces yet
         with duckdb.connect(":memory:") as con:
-            rows = con.execute(
-                f"SELECT DISTINCT session_uid, lap_number FROM read_parquet('{glob}')"
+            return con.execute(
+                f"SELECT DISTINCT session_uid, lap_number "
+                f"FROM read_parquet({catalog.sql_files(files)})"
             ).fetchall()
+
+    try:
+        rows = catalog.read_retrying(read)
     except duckdb.Error:
-        return set()  # no session has traces yet
+        return set()  # a traces file can't be read; the laps are still listed
     return {(uid, int(n)) for uid, n in rows}

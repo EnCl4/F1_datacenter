@@ -3,8 +3,8 @@
 # FR-025 requires starting a recording in a single action, from the desktop, with no
 # command line. Two shortcuts are made, because the driver has two separate intents:
 #
-#   "F1 Data Center - Record"    start capturing, before playing
-#   "F1 Data Center - Library"   interpret new recordings and open the browser
+#   "Racing Data Center - Record"    start capturing, before playing
+#   "Racing Data Center - Library"   interpret new recordings and open the browser
 #
 # The recorder runs through pythonw.exe so no console appears -- it has its own window.
 # The library runs through python.exe on purpose: it is a local server, and the console
@@ -31,13 +31,25 @@ $targetDir = if ($StartMenu) {
     [Environment]::GetFolderPath("Desktop")
 }
 
-$names = @("F1 Data Center - Record", "F1 Data Center - Library")
+$names = @("Racing Data Center - Record", "Racing Data Center - Library")
+# What the shortcuts were called before the app got its name.
+$oldNames = @("F1 Data Center - Record", "F1 Data Center - Library")
+
+$shell = New-Object -ComObject WScript.Shell
+
+# Only shortcuts that start this app: another one may have the same name.
+function Remove-Shortcuts($which) {
+    foreach ($name in $which) {
+        $path = Join-Path $targetDir "$name.lnk"
+        if (-not (Test-Path $path)) { continue }
+        if ($shell.CreateShortcut($path).Arguments -notlike "*f1dc.cli.main*") { continue }
+        Remove-Item $path
+        Write-Output "removed $path"
+    }
+}
 
 if ($Remove) {
-    foreach ($name in $names) {
-        $path = Join-Path $targetDir "$name.lnk"
-        if (Test-Path $path) { Remove-Item $path; Write-Output "removed $path" }
-    }
+    Remove-Shortcuts ($names + $oldNames)
     exit 0
 }
 
@@ -62,8 +74,6 @@ if ($LASTEXITCODE -ne 0) {
 $suffix = ""
 if ($DataDir) { $suffix = " --data-dir `"$DataDir`"" }
 
-$shell = New-Object -ComObject WScript.Shell
-
 function New-Shortcut($name, $exe, $arguments, $description) {
     $path = Join-Path $targetDir "$name.lnk"
     $shortcut = $shell.CreateShortcut($path)
@@ -79,10 +89,12 @@ function New-Shortcut($name, $exe, $arguments, $description) {
 
 Write-Output "created in $targetDir :"
 New-Shortcut $names[0] $pythonw "-m f1dc.cli.main launch$suffix" `
-    "Start recording F1 23 telemetry. Open this before you play."
+    "Start recording. Open this before you play."
 New-Shortcut $names[1] $python "-m f1dc.cli.main open$suffix" `
-    "Interpret new recordings and browse your sessions."
+    "Process new recordings and look at your drives."
+
+Remove-Shortcuts $oldNames  # last, so a failure above leaves them
 
 Write-Output ""
-Write-Output "Before playing:  double-click 'F1 Data Center - Record'"
-Write-Output "To see the data: double-click 'F1 Data Center - Library'"
+Write-Output "Before playing:  double-click 'Racing Data Center - Record'"
+Write-Output "To see the data: double-click 'Racing Data Center - Library'"

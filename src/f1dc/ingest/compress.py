@@ -4,7 +4,9 @@ Constitution principle II forbids compression in the recorder, and ``zstandard``
 third-party dependency with no business in the process that must not fail. So raw logs
 are written uncompressed and squeezed here, after the session has closed.
 
-The original is removed only after the compressed file has been read back and verified.
+The original is removed only after the compressed file has been read back, verified and
+given its final name. Until then it is called ``*.zst.part``, so an interrupted copy can't be
+mistaken for a complete one.
 Losing a raw log to a bad compression run would be losing the one artifact that cannot be
 regenerated.
 """
@@ -12,11 +14,14 @@ regenerated.
 from __future__ import annotations
 
 import contextlib
+import os
 from collections.abc import Iterator
 from pathlib import Path
 from typing import BinaryIO
 
 import zstandard
+
+from f1dc.store.layout import PART_SUFFIX
 
 COMPRESSION_LEVEL = 10
 ZST_SUFFIX = ".zst"
@@ -34,6 +39,12 @@ def open_raw(path: Path) -> Iterator[BinaryIO]:
             yield handle
         return
 
+    with _open_zst(path) as reader:
+        yield reader
+
+
+@contextlib.contextmanager
+def _open_zst(path: Path) -> Iterator[BinaryIO]:
     decompressor = zstandard.ZstdDecompressor()
     with path.open("rb") as compressed:
         with decompressor.stream_reader(compressed) as reader:
@@ -51,15 +62,17 @@ def compress_log(
         return path
 
     destination = path.with_name(path.name + ZST_SUFFIX)
+    part = destination.with_name(destination.name + PART_SUFFIX)
     compressor = zstandard.ZstdCompressor(level=level)
 
-    with path.open("rb") as source, destination.open("wb") as target:
+    with path.open("rb") as source, part.open("wb") as target:
         compressor.copy_stream(source, target, read_size=1 << 20, write_size=1 << 20)
 
-    if not _verify(path, destination):
-        destination.unlink(missing_ok=True)
+    if not _verify(path, part):
+        part.unlink(missing_ok=True)
         raise OSError(f"compressed copy of {path.name} did not verify; original kept")
 
+    os.replace(part, destination)
     if remove_original:
         path.unlink(missing_ok=True)
     return destination
@@ -70,7 +83,7 @@ def _verify(original: Path, compressed: Path) -> bool:
     expected = original.stat().st_size
     seen = 0
     try:
-        with open_raw(compressed) as handle:
+        with _open_zst(compressed) as handle:
             while chunk := handle.read(1 << 20):
                 seen += len(chunk)
     except (OSError, zstandard.ZstdError):

@@ -7,10 +7,13 @@ place: no client can re-derive it and disagree (constitution principle VI).
 
 from __future__ import annotations
 
+from dataclasses import asdict
 from typing import Any
 
 from fastapi import APIRouter, Query, Request
 
+from f1dc.analysis import compare as analysis
+from f1dc.api.processing import ProcessingState
 from f1dc.capture.status import read_status
 from f1dc.config import Paths
 from f1dc.ingest import INGEST_VERSION
@@ -46,8 +49,12 @@ async def status(request: Request) -> dict[str, Any]:
 
     A status file stale by more than ten seconds reports as stopped, so a recorder that
     died without cleaning up never appears to still be running.
+
+    ``processing`` is what the library is doing with new recordings (feature 007).
     """
     raw = read_status(_paths(request).status_path)
+    processing = request.app.state.processing
+    state = processing.state() if processing is not None else ProcessingState()
     return {
         "recording": raw.get("recording", False),
         "state": raw.get("state", "stopped"),
@@ -57,6 +64,7 @@ async def status(request: Request) -> dict[str, Any]:
         "loss_pct": raw.get("loss_pct", 0.0),
         "free_disk_gb": raw.get("free_disk_gb"),
         "message": raw.get("message"),
+        "processing": asdict(state),
     }
 
 
@@ -69,7 +77,7 @@ async def list_sessions(
     date_from: str | None = Query(default=None, alias="from"),
     date_to: str | None = Query(default=None, alias="to"),
     include_abandoned: bool = True,
-    limit: int = Query(default=50, ge=1, le=500),
+    limit: int = Query(default=50, ge=1, le=5000),
     offset: int = Query(default=0, ge=0),
 ) -> dict[str, Any]:
     total, items = catalog.list_sessions(
@@ -124,7 +132,7 @@ async def get_laps(request: Request, session_uid: str) -> dict[str, Any]:
     paths = _paths(request)
     if catalog.get_session(paths, session_uid) is None:
         raise _not_found(session_uid)
-    return {"items": catalog.get_laps(paths, session_uid)}
+    return {"items": analysis.laps_of(paths, session_uid)}
 
 
 @router.get("/sessions/{session_uid}/stints")

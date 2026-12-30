@@ -291,6 +291,37 @@ TYRE_SET_SCHEMA = pa.schema(
     ]
 )
 
+# The car setup of each lap that has a lap time (feature 008): the one sent most often during
+# it. The columns after lap_number are the fields of CarSetupData, with its names.
+SETUP_SCHEMA = pa.schema(
+    [
+        ("session_uid", pa.string()),
+        ("lap_number", pa.int32()),
+        ("front_wing", pa.int16()),
+        ("rear_wing", pa.int16()),
+        ("on_throttle", pa.int16()),
+        ("off_throttle", pa.int16()),
+        ("front_camber", pa.float32()),
+        ("rear_camber", pa.float32()),
+        ("front_toe", pa.float32()),
+        ("rear_toe", pa.float32()),
+        ("front_suspension", pa.int16()),
+        ("rear_suspension", pa.int16()),
+        ("front_anti_roll_bar", pa.int16()),
+        ("rear_anti_roll_bar", pa.int16()),
+        ("front_suspension_height", pa.int16()),
+        ("rear_suspension_height", pa.int16()),
+        ("brake_pressure", pa.int16()),
+        ("brake_bias", pa.int16()),
+        ("rear_left_tyre_pressure", pa.float32()),
+        ("rear_right_tyre_pressure", pa.float32()),
+        ("front_left_tyre_pressure", pa.float32()),
+        ("front_right_tyre_pressure", pa.float32()),
+        ("ballast", pa.int16()),
+        ("fuel_load", pa.float32()),
+    ]
+)
+
 RECORDING_SCHEMA = pa.schema(
     [
         ("recording_id", pa.string()),

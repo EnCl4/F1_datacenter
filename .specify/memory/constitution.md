@@ -1,5 +1,46 @@
 <!--
 SYNC IMPACT REPORT
+Version change: 1.4.0 -> 1.5.0 (MINOR: materially expanded guidance; no principle removed)
+Date: 2026-12-28
+Trigger: feature 010 (live page): the owner wants to plan the next stop during a race.
+Modified principles: none
+Modified sections:
+  - Development Workflow: Strategists decides the strategy, the engineer may overwrite it on
+    the live page, and the page may show forecasts from fixed formulas.
+  - Technology Constraints: where the live page gets its data, and where a plan is kept.
+Added / removed sections: none
+Deferred TODOs: none
+
+Previous report (1.4.0, 2026-12-28):
+Version change: 1.3.0 -> 1.4.0 (MINOR: materially expanded guidance; no principle removed)
+Date: 2026-12-28
+Trigger: feature 009 (record button): the owner wants to use the live data without filling
+the library, and to see all driving in the calendar.
+Modified principles:
+  - I. Raw Capture Is Immutable and Authoritative (NON-NEGOTIABLE): removing a session may
+    leave a note of it. Owner approval, required for NON-NEGOTIABLE principles: given
+    2026-12-28, on the exact text in specs/009-record-button/design.md section 8.
+Modified sections:
+  - Technology Constraints: removing a note is the second write of the UI; the recorder
+    window may delete sessions that it recorded itself.
+Added / removed sections: none
+Deferred TODOs: none
+
+Previous report (1.3.0, 2026-12-27):
+Version change: 1.2.0 -> 1.3.0 (MINOR: materially expanded guidance; no principle removed)
+Date: 2026-12-27
+Trigger: feature 008 (new pages): the library holds laps of three car types, and the car
+setup is shown before race analysis is built.
+Modified principles:
+  - VI. Never Present Incomparable Laps Side by Side (NON-NEGOTIABLE): the car type joins
+    the comparability context. Owner approval, required for NON-NEGOTIABLE principles:
+    given 2026-12-27, on the exact text in specs/008-new-pages/design.md section 8.
+Modified sections:
+  - Development Workflow: the car setup comes second, race and strategy analysis third.
+Added / removed sections: none
+Deferred TODOs: none
+
+Previous report (1.2.0, 2026-12-10):
 Version change: 1.1.0 -> 1.2.0 (MINOR: materially expanded guidance; no principle removed)
 Date: 2026-12-10
 Trigger: feature 004 (live wheel feed): the recorder forwards packets to the live service.
@@ -57,7 +98,10 @@ Every UDP datagram received MUST be appended to a raw log before any parsing, fi
 or interpretation occurs. The raw log is the single source of truth and MUST be treated as
 append-only: once written, its bytes are never modified. A whole recording MAY be removed,
 but only by an explicit owner action (pruning by age, or deleting a session), and never as
-a side effect of any other operation. Every derived artifact — parsed tables, resampled laps, aggregates, charts —
+a side effect of any other operation. Removing a session MAY leave a note of it: when it
+was driven, where, its type, its length and its number of full laps. A note is the only
+information that can't be rebuilt from raw logs, so nothing but the calendar of what was
+driven may use it. Every derived artifact — parsed tables, resampled laps, aggregates, charts —
 MUST be fully reproducible from raw logs alone. No feature may depend on data that was not
 first captured raw.
 
@@ -113,15 +157,17 @@ everywhere braking and cornering occur.
 ### VI. Never Present Incomparable Laps Side by Side (NON-NEGOTIABLE)
 
 Any lap time displayed alongside another MUST carry its comparability context: session type,
-assist settings, tyre compound and age, fuel load, weather, track temperature, and AI
-difficulty. "Clean lap" MUST be defined once, MUST branch on session type, and MUST be
+car type, assist settings, tyre compound and age, fuel load, weather, track temperature, and
+AI difficulty. "Clean lap" MUST be defined once, MUST branch on session type, and MUST be
 applied uniformly by every statistic in the system.
 
 Rationale: assists alone change lap time fundamentally, so an unlabelled improvement may be
 a settings change rather than driver progress. Measured 2026-09-04: a Race session recorded
 zero invalidated laps across all 22 cars while the player accumulated two corner-cutting
 warnings — race sessions penalise rather than invalidate, so a single validity rule across
-session types would be silently wrong.
+session types would be silently wrong. Measured 2026-12-27: the library holds laps of three
+car types. At Interlagos, the best race laps are 71.4 s with the 2023 F1 cars and 73.6 s with
+car type 8, so without the car type a change of car would look like progress.
 
 ### VII. Ingest Is Idempotent, Re-Runnable, and Isolated
 
@@ -148,11 +194,19 @@ file handles on actively-written captures and will upload every byte.
 - Storage is an append-only raw log plus a columnar derived store (Parquet with DuckDB for
   query). The derived store has exactly one writer.
 - The user interface is a local web application and is READ-ONLY against the derived store,
-  with exactly one exception: permanently deleting a session. That action MUST be
+  with exactly two exceptions: (1) permanently deleting a session; (2) removing the note of
+  a deleted session, which the page asks about once. Deleting a session MUST be
   confirmed by the owner typing the circuit name, MUST be verified by the server rather
   than trusted from the page, MUST NOT run concurrently with ingest, and MUST remove the
   derived data and the raw recording together, so that the session cannot be resurrected
   by re-ingest. No other write may be added to the UI without amending this constraint.
+- The live page shows the current drive from the live service's packets and from the
+  recording that is being written, which it only reads. What is planned there is kept in the
+  browser and is never written to the data folder.
+- When the recorder window is closed, it MAY delete sessions that it recorded itself. Each
+  one MUST be listed with its own choice, sessions recorded with saving on MUST start as
+  kept, the owner MUST confirm with a button that says how many are deleted, and every other
+  way of ending the window MUST keep them all. The circuit name isn't typed there.
 - Recording scope is the player car at full rate. Whole-field information is sourced only
   from SessionHistory, FinalClassification, Participants, Session, and TyreSets packets.
   Full-rate telemetry for non-player cars is explicitly out of scope, and remains
@@ -161,8 +215,16 @@ file handles on actively-written captures and will upload every byte.
 
 ## Development Workflow
 
-- Feature order is fixed: session library and progression tracking first, race and strategy
-  analysis second, setup notebook third. Each builds additively on the same derived store.
+- Feature order is fixed: session library and progression tracking first, the car setup
+  second, race and strategy analysis third. Each builds additively on the same derived store.
+- Showing what a race recording holds (positions, gaps, events) belongs to the session
+  library. Predicting tyre life or strategy belongs to the Strategists project, which
+  decides the strategy of a race. On the live page, the engineer (whoever uses the page) MAY
+  overwrite that decision, and what the engineer chose stays until the next stop.
+- The live page MAY show what follows from the numbers of the current drive by a fixed
+  formula: the place after a stop on a chosen lap, the wear on that lap, and the fuel at the
+  end. Each one MUST say that it is a forecast and what it is based on. The live page MUST
+  NOT recommend a strategy of its own.
 - Every change touching a parser MUST run the capture-fixture regression suite before merge.
 - Storage and throughput budgets are tracked explicitly and reviewed when the capture
   scope changes.
@@ -185,4 +247,4 @@ Compliance is verified during `/speckit-analyze` before `/speckit-implement`. An
 task that violates a principle MUST either be revised or accompanied by a documented,
 approved exception recorded in the relevant plan file.
 
-**Version**: 1.2.0 | **Ratified**: 2026-09-04 | **Last Amended**: 2026-12-10
+**Version**: 1.5.0 | **Ratified**: 2026-09-04 | **Last Amended**: 2026-12-28

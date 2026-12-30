@@ -19,7 +19,7 @@ from f1dc.config import Paths
 from f1dc.ingest.pipeline import EXIT_BUSY, run_ingest
 from f1dc.store import catalog, layout
 from f1dc.store.delete import DeleteError, delete_session, raw_logs_for
-from f1dc.store.lock import write_lock
+from f1dc.store.lock import lock_path, write_lock
 from tests.conftest import FIXTURE_LOG_NAME, REFERENCE_UID
 
 
@@ -190,14 +190,8 @@ def test_a_partial_removal_is_reported_not_hidden(store: Paths, monkeypatch) -> 
     assert catalog.get_session(store, REFERENCE_UID) is None
 
 
-def test_a_stale_lock_does_not_block_forever(store: Paths) -> None:
-    import os
-    import time
-
-    lock = store.derived_dir / ".write.lock"
-    lock.write_text("{}", encoding="utf-8")
-    old = time.time() - 7200
-    os.utime(lock, (old, old))
+def test_a_lock_file_without_a_holder_does_not_block(store: Paths) -> None:
+    lock_path(store).write_text("{}", encoding="utf-8")
     delete_session(store, REFERENCE_UID, "Interlagos")
     assert catalog.get_session(store, REFERENCE_UID) is None
 

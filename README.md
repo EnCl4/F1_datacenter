@@ -60,64 +60,77 @@ powershell -ExecutionPolicy Bypass -File tools\install_shortcut.ps1
 
 ## Daily use
 
-1. **Double-click "F1 Data Center"** before you start playing. A small window appears
+1. **Double-click "Racing Data Center - Record"** before you start playing. A small window appears
    showing **Listening**, then **Recording — Interlagos, Race** once you are on track.
    It captures every session until you close it.
-2. Play.
-3. When you want to look at the data:
+2. Play. The wheel gets its live data in either case, and the button says whether the drive
+   will be saved. Saving is on when the window opens.
+3. **Close the recorder window** and choose which drives to keep. Drives with saving on start
+   on **Keep**, the others on **Delete**. The library then processes what you kept and opens the
+   summary of the newest drive by itself, about a minute later for a long race.
 
-```bash
-f1dc ingest      # interpret new recordings
-f1dc serve --open
-```
+The recorder always writes everything, so a wrong press loses nothing: a drive is only deleted
+when you confirm it in that question. If the window closes in any other way, every drive is kept.
+
+To look at your drives at any other time, **double-click "Racing Data Center - Library"**. The
+page opens at once, and new recordings appear by themselves.
+
+You can leave the library open: once you close the recorder, it processes what you drove.
+Opening it twice shows the one that is already running, and closing it halfway loses nothing.
 
 > ⚠️ Recording is **started by hand**, by design. Nothing runs in the background. The
 > trade-off is real: a session driven before you start the recorder cannot be recovered.
 > The window makes its state obvious, and warns you if you started mid-session.
 
-## Analysing laps
+## The pages
 
-Open a session and click **Compare laps**. You get:
+The app is called **Racing Data Center**. Every page starts with the answer, works in light
+and dark mode, and keeps the drive you chose while you move between pages.
 
-- **Session pace**: every lap time in order, tyre stints shaded, and laps that don't count
-  shown hollow with the reason. Click a lap to compare it.
-- **Time gap**: how far ahead or behind the reference lap you are, metre by metre. Where
-  the line climbs, you're losing time. The reference defaults to the session's best
-  counting lap.
-- **Circuit map**: drawn from your own car's positions, coloured by speed, throttle or
-  brake. Wherever you point on a chart, the map marks the same spot.
-- **Traces**: speed, throttle, brake, steering, gear, revs and g-forces for both laps,
-  aligned by distance. Point anywhere and every chart follows; drag to zoom them all.
+| Page | What it tells you |
+|---|---|
+| **Home** | Where you usually lose time, and your progress at every circuit |
+| **After the drive** | The summary that opens by itself after a drive: best lap, what your best zones joined would give, and what to work on next |
+| **Lap** | One lap, alone or against another: where time is lost and gained on the circuit, each braking zone up close, and a replay of both cars |
+| **Car** | Tyres, brakes, fuel, battery and damage per lap, and the setup of each drive compared with another |
+| **Race** | Positions, gaps, pace, tyres, weather and events, against the rival you pick |
+| **Month** | What you drove on each day, with the drives you deleted, and your new best laps |
+| **Live** | The drive that is running, for a second monitor |
 
-Any two laps at the **same circuit** can be compared, across sessions. Their conditions
-are shown side by side, with anything that changes lap time highlighted (assists, tyres,
-fuel, weather). Laps from different circuits can't be compared, because metre 2,300 at
-Monza isn't metre 2,300 at Interlagos.
+- **Select a part** of a lap by dragging over a chart: the circuit, the charts and the list
+  of braking zones narrow to that part.
+- **Any two laps at the same circuit** can be compared, across drives. The page says which
+  conditions differ (session type, car type, assists, tyres, fuel, weather, track temperature,
+  AI difficulty). Laps from different circuits can't be compared, because metre 2,300 at
+  Monza isn't metre 2,300 at Interlagos.
+- **Gaps in a recording show as gaps**; nothing is drawn across missing data.
+- A setup is shown next to a drive, never as the reason for a lap time.
 
-Gaps in a recording show as gaps; nothing is drawn across missing data. Sessions recorded
-before charts existed gain them by re-running `f1dc ingest`, with no re-driving.
+### The live page
 
-## Car and race data
+Press **Live page** in the recorder window. It has two views:
 
-On a session's page, next to **Laps**:
+- **While driving**: a few big numbers, and one warning at a time.
+- **Everything**: for a pause, or for someone who watches. Choose the lap and the tyre of your
+  next stop, and the page shows where you would come back and how long the tyres last.
 
-- **Car data**: tyre surface and core temperatures, brake temperatures, pressures and wear
-  for each wheel; battery charge, energy deployed and harvested, and fuel per lap; brake
-  bias, ERS mode and fuel mix (changes highlighted); damage per part; track-limit
-  excursions, warnings and penalties.
-- **Field**: every driver, named and ranked by best lap, with your own rank stated.
-- **Timeline**: weather and temperatures, overtakes, penalties, fastest laps and speed
-  traps, and your tyre sets with the game's own estimate of each set's lap time.
+The page only shows: choose the stop in the game too. Each forecast says what it is based on. The
+time that a stop costs starts with the value of real F1, which can be a few seconds off, until
+other cars have stopped in your race. Your plan stays in the browser.
 
-**Compare laps** also shows a G-G diagram (cornering against braking/acceleration force),
-tyre temperature and gap-to-car-ahead traces, and where you left the track on the map.
+You can open the page in the middle of a race; it reads what happened so far. While the recorder is
+open, a library that was started with this button doesn't process recordings.
 
-### Deleting a session
+### Deleting a drive
 
-**Delete session** on a session page (or on its card) removes it **permanently**: its
+**Delete** in the list of drives, or on After the drive, removes a drive **permanently**: its
 laps, charts *and its original recording*. It cannot be undone, and re-processing will not
 bring it back. You confirm by typing the circuit name. From a terminal:
 `f1dc delete <session_uid> --confirm <circuit name>`.
+
+A deleted drive with at least one full lap leaves a **note** in the Month page: when, where, its
+type, its length and its number of laps. It counts in the totals of the month, and you can
+remove it there.
 
 ## Steering wheel (live feed)
 
@@ -196,10 +209,11 @@ recorded today. `f1dc prune` deletes old ones, and is **never run automatically*
 ```bash
 pytest                       # unit + contract + integration
 pytest --raw C:/F1Data/raw/<capture>.f1raw   # also the full-capture end-to-end tests
-cd frontend && npm install && npm run build
+cd frontend && npm install && npm test && npm run build
+node tools/check_pages.mjs views --data <copy of the library>   # opens every page with every drive
 ```
 
-Tests run against `tests/fixtures/calibration_slice.f1raw` — a 3.4 MB slice of a real
+Tests run against `tests/fixtures/calibration_slice.f1raw` — a 9.5 MB slice of a real
 five-lap race at Interlagos, subsampled to preserve every lap transition and the pit stop.
 No parser is accepted on the strength of a specification alone; they are all checked
 against those bytes.
@@ -209,7 +223,7 @@ lap content rather than loss figures.
 
 ## Status
 
-v0.1.0: features 001 to 006 are implemented.
+v0.2.0: features 001 to 010.
 
 | Question | File |
 |---|---|
