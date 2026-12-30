@@ -2,9 +2,9 @@
 
 The only place in this repo that says what comes next. Finished work is in [`CHANGELOG.md`](CHANGELOG.md) and [`specs/`](specs/README.md).
 
-## Next version (v0.2)
+## Next version (v0.3)
 
-1. **The last seconds of a recording** (#19): a bug, small.
+Not decided yet. Proposed: the rename (#16), then other games, starting with Assetto Corsa (#10).
 
 ## Pending checks
 
@@ -38,7 +38,9 @@ This part is a **living backlog of ideas we deliberately deferred**. It is not a
 
 > Status marker: The scope of version 0.1 (features 001–006, 2026-09-04 to 2026-12-27) was: record every F1 23 session losslessly, analyse the driver's own laps against comparable laps, and feed the steering wheel live over USB serial.
 
-Everything below is out of the scope of v0.1:
+Version 0.2 (features 007–010, 2026-12-30) made it fast and gave it new pages, the choice of what is saved, and the live page.
+
+Everything below isn't built yet:
 
 | # | Feature | Area | Deferred in |
 |---|---|---|---|
@@ -50,7 +52,7 @@ Everything below is out of the scope of v0.1:
 | 7 | Saved comparisons | analysis | spec 002 |
 | 8 | Vertical forces and elevation | analysis | spec 002 |
 | 9 | Automatic raw-log pruning | data | plan 001 *Deferred by design* |
-| 10 | Other game titles (F1 24, F1 25) | wire | spec 001 |
+| 10 | Other games: Assetto Corsa, iRacing, F1 24 and 25 | capture + wire | spec 001; owner, 2026-12-27 |
 | 11 | Red flag on the wheel | live | spec 004 FR-022 |
 | 12 | Penalty reasons on the wheel | live | owner, 2026-12-18 |
 | 13 | More wheel data (damage, fuel mix, lap/sector times, pit window, rain) | live | owner, 2026-12-18 |
@@ -58,7 +60,7 @@ Everything below is out of the scope of v0.1:
 | 15 | Chip temperatures of the wheel | live + data | F1 Steering Wheel, 2026-12-26 |
 | 16 | Rename the project to Racing Data Center | all | owner, 2026-12-27 |
 | 18 | Safer check before an original recording is removed | data | spec 007 |
-| 19 | **Bug:** closing the window can lose the last seconds of a recording | capture | spec 009; owner, 2026-12-28: later, separately |
+| 19 | **Bug:** closing the window can lose the last seconds of a recording | capture | spec 009; owner, 2026-12-28 and 2026-12-30: later |
 | 20 | What a stop costs behind a safety car | live | spec 010 |
 
 ---
@@ -111,11 +113,11 @@ Everything below is out of the scope of v0.1:
 - **Why deferred**: plan 001 shipped pruning disabled so that features 002 and 003 could re-ingest old recordings. Both have landed, so this now only needs the owner's decision.
 - **How it integrates**: `run_prune()` in `cli/prune.py` (`f1dc prune --older-than 90d`) already does it and keeps starred sessions; it only needs calling after ingest, e.g. from the launcher.
 
-## 10. Other game titles (F1 24, F1 25)
+## 10. Other games
 
-- **What**: record and analyse newer games.
-- **Why deferred**: v0.1 targets F1 23 only (spec 001); the design must not prevent other titles (constitution III).
-- **How it integrates**: add a `wire/f1_2024/` package of codecs registered with `@register` (`wire/registry.py`), which dispatches on (packetFormat, packetId, packetVersion). Each codec must be tested against real bytes (constitution IV).
+- **What**: record and analyse Assetto Corsa, iRacing and newer F1 games. The pages of 008 and 010 are already designed for more than F1.
+- **Why deferred**: v0.1 targets F1 23 only (spec 001); the design must not prevent other titles (constitution III). How Assetto Corsa and iRacing send their data must be found out first.
+- **How it integrates**: for a newer F1 game, add a `wire/f1_2024/` package of codecs registered with `@register` (`wire/registry.py`), which dispatches on (packetFormat, packetId, packetVersion). Each codec must be tested against real bytes (constitution IV).
 
 ## 11. Red flag on the wheel
 

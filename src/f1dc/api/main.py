@@ -65,7 +65,7 @@ def create_app(paths: Paths) -> FastAPI:
     app = FastAPI(
         title="F1 Data Center",
         description="Read-only access to captured F1 23 sessions.",
-        version="0.1.0",
+        version="0.2.0",
         docs_url="/api/docs",
         openapi_url="/api/openapi.json",
     )
