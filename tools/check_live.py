@@ -28,15 +28,15 @@ import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from f1dc.analysis.compare import CompareError
-from f1dc.analysis.race import race as library_race
-from f1dc.capture.rawlog import iter_records
-from f1dc.config import Paths
-from f1dc.ingest.compress import open_raw
-from f1dc.live import messages
-from f1dc.live.board import Board
-from f1dc.live.engine import LiveEngine
-from f1dc.store import layout
+from rdc.analysis.compare import CompareError
+from rdc.analysis.race import race as library_race
+from rdc.capture.rawlog import iter_records
+from rdc.config import Paths
+from rdc.ingest.compress import open_raw
+from rdc.live import messages
+from rdc.live.board import Board
+from rdc.live.engine import LiveEngine
+from rdc.store import layout
 
 #: Seconds between two messages of each kind (design 4.3).
 RATES = {"fast": 0.05, "car": 0.2, "race": 0.5}

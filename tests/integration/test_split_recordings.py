@@ -14,14 +14,14 @@ from pathlib import Path
 import pyarrow.parquet as pq
 import pytest
 
-from f1dc.capture.rawlog import RawLogWriter, Record
-from f1dc.capture.status import STATE_RECORDING, RecorderStatus, SessionStatus, write_status
-from f1dc.config import Paths
-from f1dc.ingest.compress import compress_log
-from f1dc.ingest.pipeline import run_ingest
-from f1dc.store import catalog, layout
-from f1dc.wire.f1_2023.lap_data import LapDataCodec
-from f1dc.wire.header import decode_header
+from rdc.capture.rawlog import RawLogWriter, Record
+from rdc.capture.status import STATE_RECORDING, RecorderStatus, SessionStatus, write_status
+from rdc.config import Paths
+from rdc.ingest.compress import compress_log
+from rdc.ingest.pipeline import run_ingest
+from rdc.store import catalog, layout
+from rdc.wire.f1_2023.lap_data import LapDataCodec
+from rdc.wire.header import decode_header
 from tests.conftest import FIXTURE_LOG_NAME, REFERENCE_LAPS, REFERENCE_UID
 
 CUT_LAP = 3
@@ -208,7 +208,7 @@ def test_one_unreadable_recording_leaves_the_session_as_it_was(
 def test_the_session_says_how_many_recordings_it_has(split: Paths, ingested: Paths) -> None:
     from fastapi.testclient import TestClient
 
-    from f1dc.api.main import create_app
+    from rdc.api.main import create_app
 
     run_ingest(split, compress_logs=False)
     for store, parts in ((split, 2), (ingested, 1)):

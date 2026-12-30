@@ -15,10 +15,10 @@ from datetime import UTC, datetime, timedelta
 import pyarrow.parquet as pq
 import pytest
 
-from f1dc.config import Paths
-from f1dc.ingest import INGEST_VERSION
-from f1dc.store import catalog, layout
-from f1dc.store.schema import LAP_SCHEMA, SESSION_SCHEMA, STINT_SCHEMA, table_from_rows
+from rdc.config import Paths
+from rdc.ingest import INGEST_VERSION
+from rdc.store import catalog, layout
+from rdc.store.schema import LAP_SCHEMA, SESSION_SCHEMA, STINT_SCHEMA, table_from_rows
 
 SESSION_COUNT = 500
 LAPS_PER_SESSION = 20

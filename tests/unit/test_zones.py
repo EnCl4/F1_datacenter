@@ -13,10 +13,10 @@ import numpy as np
 import pyarrow.parquet as pq
 import pytest
 
-from f1dc.analysis import zones
-from f1dc.analysis.compare import CompareError, LapRef
-from f1dc.config import Paths
-from f1dc.store import catalog, layout, schema
+from rdc.analysis import zones
+from rdc.analysis.compare import CompareError, LapRef
+from rdc.config import Paths
+from rdc.store import catalog, layout, schema
 
 LENGTH = 2000
 SLOW = (600, 1400)  #: the slowest points of a normal lap; the zones are 0-1000 and 1000-2000

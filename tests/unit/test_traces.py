@@ -15,13 +15,13 @@ import math
 import numpy as np
 import pytest
 
-from f1dc.ingest.traces import (
+from rdc.ingest.traces import (
     GAP_THRESHOLD_M,
     REWIND_THRESHOLD_M,
     TraceBuilder,
     resample,
 )
-from f1dc.store import catalog
+from rdc.store import catalog
 from tests.conftest import REFERENCE_LAPS, REFERENCE_UID
 
 TRACK = 1000

@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 from fastapi.testclient import TestClient
 
-from f1dc.api.main import create_app
+from rdc.api.main import create_app
 from tests.conftest import REFERENCE_LAPS, REFERENCE_UID
 
 _W = ("fl", "fr", "rl", "rr")

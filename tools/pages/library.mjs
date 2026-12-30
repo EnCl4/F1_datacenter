@@ -8,7 +8,7 @@ import { join, relative, isAbsolute } from "node:path";
 import { atEnd, killTree, sleep, tempFolder } from "./util.mjs";
 
 const REAL = "C:/F1Data";
-const PYTHON = process.env.F1DC_PYTHON ?? "python";
+const PYTHON = process.env.RDC_PYTHON ?? "python";
 
 const real = (path) => (existsSync(path) ? realpathSync.native(path) : path);
 const inside = (folder, path) => {
@@ -44,10 +44,10 @@ const freePort = () =>
     });
   });
 
-/** `f1dc serve` with the code of `app` (its src/ and frontend/dist) on the library `data`. */
+/** `rdc serve` with the code of `app` (its src/ and frontend/dist) on the library `data`. */
 export async function serve(app, data) {
   const port = await freePort();
-  const child = spawn(PYTHON, ["-m", "f1dc.cli.main", "serve", "--data-dir", data, "--port", String(port)], {
+  const child = spawn(PYTHON, ["-m", "rdc.cli.main", "serve", "--data-dir", data, "--port", String(port)], {
     env: { ...process.env, PYTHONPATH: join(app, "src"), PYTHONUNBUFFERED: "1" },
     stdio: ["ignore", "pipe", "pipe"],
   });

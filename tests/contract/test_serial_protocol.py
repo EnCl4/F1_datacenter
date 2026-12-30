@@ -11,7 +11,7 @@ from dataclasses import replace
 
 import pytest
 
-from f1dc.live.frames import (
+from rdc.live.frames import (
     CAR_SIZE,
     EXAMPLE_FAST,
     EXAMPLE_SEQ,
@@ -187,7 +187,7 @@ def test_brake_bias_is_the_last_fast_byte() -> None:
 
 def test_longer_payloads_from_a_newer_pc_are_still_decoded() -> None:
     """Fields are only ever appended: an older receiver ignores the extra bytes."""
-    from f1dc.live.frames import decode_payload
+    from rdc.live.frames import decode_payload
 
     payload = _payload(encode(EXAMPLE_FAST, 0)) + b"\x99\x98"
     assert decode_payload(TYPE_FAST, payload) == EXAMPLE_FAST
@@ -487,7 +487,7 @@ def test_wheel_to_pc_frame_is_decoded_as_wheel_message() -> None:
 def test_wheel_protocol_doc_contains_example_bytes() -> None:
     from pathlib import Path
 
-    from f1dc.live.protocol_doc import example_hex
+    from rdc.live.protocol_doc import example_hex
 
     doc = Path(__file__).resolve().parents[2] / "docs" / "wheel-protocol.md"
     assert doc.is_file()

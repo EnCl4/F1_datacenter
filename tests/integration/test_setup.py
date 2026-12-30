@@ -14,14 +14,14 @@ from pathlib import Path
 import pyarrow.parquet as pq
 import pytest
 
-from f1dc.capture.rawlog import RawLogWriter
-from f1dc.config import Paths
-from f1dc.ingest.pipeline import run_ingest
-from f1dc.store import layout
-from f1dc.store.schema import SETUP_SCHEMA
-from f1dc.wire.f1_2023.car_setups import CarSetupData, CarSetupsCodec
-from f1dc.wire.f1_2023.lap_data import LapData, LapDataCodec
-from f1dc.wire.header import HEADER, HEADER_SIZE
+from rdc.capture.rawlog import RawLogWriter
+from rdc.config import Paths
+from rdc.ingest.pipeline import run_ingest
+from rdc.store import layout
+from rdc.store.schema import SETUP_SCHEMA
+from rdc.wire.f1_2023.car_setups import CarSetupData, CarSetupsCodec
+from rdc.wire.f1_2023.lap_data import LapData, LapDataCodec
+from rdc.wire.header import HEADER, HEADER_SIZE
 from tests.conftest import REFERENCE_LAPS, REFERENCE_UID
 
 UID = 42

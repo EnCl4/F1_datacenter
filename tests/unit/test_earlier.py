@@ -9,9 +9,9 @@ import numpy as np
 import pyarrow.parquet as pq
 import pytest
 
-from f1dc.config import Paths
-from f1dc.live.earlier import Earlier, load, shape_of, stop_losses
-from f1dc.store import catalog, layout, schema
+from rdc.config import Paths
+from rdc.live.earlier import Earlier, load, shape_of, stop_losses
+from rdc.store import catalog, layout, schema
 
 TRACK, LENGTH = 90, 1000
 RACE, TRIAL = 10, 13
@@ -203,8 +203,8 @@ def test_the_published_loss_comes_before_the_own_stops(tmp_path: Path) -> None:
 
 
 def test_every_published_loss_is_a_circuit_of_the_game() -> None:
-    from f1dc.live.stop_loss import PUBLISHED
-    from f1dc.wire.f1_2023.enums import TRACKS
+    from rdc.live.stop_loss import PUBLISHED
+    from rdc.wire.f1_2023.enums import TRACKS
 
     assert set(PUBLISHED) <= set(TRACKS)
     assert all(15 < seconds < 35 for seconds in PUBLISHED.values())

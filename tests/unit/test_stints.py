@@ -8,8 +8,8 @@ lap 4) both say lap 4, and another car in the same race reports ``endLap = 0``.
 
 from __future__ import annotations
 
-from f1dc.ingest.laps import build_stints, stint_for_lap
-from f1dc.ingest.sessionizer import LapContext, RawSession
+from rdc.ingest.laps import build_stints, stint_for_lap
+from rdc.ingest.sessionizer import LapContext, RawSession
 
 
 def session_with(ages: list[int], compounds: list[int] | None = None) -> RawSession:

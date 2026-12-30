@@ -12,9 +12,9 @@ from __future__ import annotations
 
 import pytest
 
-from f1dc.capture.rawlog import Record
-from f1dc.wire.f1_2023 import CODECS, OBSERVED_WIRE_SIZES, UNDECODED_PACKET_IDS
-from f1dc.wire.header import decode_header
+from rdc.capture.rawlog import Record
+from rdc.wire.f1_2023 import CODECS, OBSERVED_WIRE_SIZES, UNDECODED_PACKET_IDS
+from rdc.wire.header import decode_header
 
 
 @pytest.mark.parametrize("codec", CODECS, ids=lambda c: c.name)

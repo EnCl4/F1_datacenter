@@ -1,6 +1,6 @@
 # F1DC Wheel Serial Protocol — version 1
 
-The contract between F1 Data Center (on the PC) and the steering-wheel firmware (ESP32).
+The contract between Racing Data Center (on the PC) and the steering-wheel firmware (ESP32).
 It is written so the firmware can be implemented from this page alone (FR-018).
 
 ## Link
@@ -186,6 +186,6 @@ F1 DC 01 01 23 00 07 00 61 0C 00 03 B6 00 76 2A
 
 Example FAST frame, SEQ 7: 45 bytes, as sent by the PC.
 
-The exact bytes of this frame are produced by the encoder itself (`f1dc wheel example`)
+The exact bytes of this frame are produced by the encoder itself (`rdc wheel example`)
 and pinned by the test suite (`tests/contract/test_serial_protocol.py`), so the example
 can never disagree with what the PC actually sends.

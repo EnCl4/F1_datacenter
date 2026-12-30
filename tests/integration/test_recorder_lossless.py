@@ -15,10 +15,10 @@ from pathlib import Path
 
 import pytest
 
-from f1dc.capture.rawlog import Record, iter_records
-from f1dc.capture.recorder import EXIT_PORT_IN_USE, Recorder
-from f1dc.capture.status import STATE_STOPPED, read_status
-from f1dc.wire.header import decode_header
+from rdc.capture.rawlog import Record, iter_records
+from rdc.capture.recorder import EXIT_PORT_IN_USE, Recorder
+from rdc.capture.status import STATE_STOPPED, read_status
+from rdc.wire.header import decode_header
 
 
 def free_port() -> int:

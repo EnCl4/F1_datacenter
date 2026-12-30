@@ -16,5 +16,8 @@ One folder per feature. From 007 on, each has `requirements.md`, `design.md`, `v
 | [008](008-new-pages/requirements.md) | New pages | Pages that start with the answer: where the time went and what to work on | Implemented |
 | [009](009-record-button/requirements.md) | Record button | Choose which drives are saved, without risk of losing one | Implemented |
 | [010](010-live-page/requirements.md) | Live page | A race engineer's screen beside the game, with a plan for the next stop | Implemented |
+| [011](011-rename/requirements.md) | Rename | One name everywhere: Racing Data Center | Being built |
+
+`f1dc` in specs 001 to 010 is called `rdc` today ([old names](../docs/old-names.md)).
 
 Pending checks and what comes next: [`Implementation.md`](../Implementation.md).

@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import pytest
 
-from f1dc.wire.f1_2023 import OBSERVED_WIRE_SIZES
-from f1dc.wire.f1_2023.car_telemetry import CarTelemetryCodec
-from f1dc.wire.f1_2023.motion import MotionCodec
-from f1dc.wire.header import decode_header
+from rdc.wire.f1_2023 import OBSERVED_WIRE_SIZES
+from rdc.wire.f1_2023.car_telemetry import CarTelemetryCodec
+from rdc.wire.f1_2023.motion import MotionCodec
+from rdc.wire.header import decode_header
 from tests.conftest import first_of
 
 #: Motion and CarTelemetry agree within this many km/h when both are correct.

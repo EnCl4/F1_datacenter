@@ -14,11 +14,11 @@ import pyarrow.parquet as pq
 import pytest
 from fastapi.testclient import TestClient
 
-from f1dc.analysis.zones import zones_for
-from f1dc.api.main import create_app
-from f1dc.config import Paths
-from f1dc.ingest import INGEST_VERSION
-from f1dc.store import layout, schema
+from rdc.analysis.zones import zones_for
+from rdc.api.main import create_app
+from rdc.config import Paths
+from rdc.ingest import INGEST_VERSION
+from rdc.store import layout, schema
 
 LENGTH = 1000
 SLOWEST = 500

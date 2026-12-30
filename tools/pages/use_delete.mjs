@@ -95,8 +95,8 @@ pq.write_table(table, path)
 export const HOLD_LOCK = `
 import sys
 from pathlib import Path
-from f1dc.config import Paths
-from f1dc.store.lock import write_lock
+from rdc.config import Paths
+from rdc.store.lock import write_lock
 with write_lock(Paths(Path(sys.argv[1])), "the check of deleting"):
     print("ready", flush=True)
     sys.stdin.read()

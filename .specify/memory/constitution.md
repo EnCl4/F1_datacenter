@@ -1,5 +1,10 @@
 <!--
 SYNC IMPACT REPORT
+Version change: 1.5.0 -> 1.5.1 (PATCH: the title only; no rule changed)
+Date: 2026-12-30
+Trigger: feature 011 (rename): the project is called Racing Data Center everywhere.
+
+Previous report (1.5.0, 2026-12-28):
 Version change: 1.4.0 -> 1.5.0 (MINOR: materially expanded guidance; no principle removed)
 Date: 2026-12-28
 Trigger: feature 010 (live page): the owner wants to plan the next stop during a race.
@@ -88,7 +93,7 @@ Templates requiring review: .specify/templates/plan-template.md,
   (read constitution at runtime; no edits made here)
 -->
 
-# F1 Data Center Constitution
+# Racing Data Center Constitution
 
 ## Core Principles
 
@@ -247,4 +252,4 @@ Compliance is verified during `/speckit-analyze` before `/speckit-implement`. An
 task that violates a principle MUST either be revised or accompanied by a documented,
 approved exception recorded in the relevant plan file.
 
-**Version**: 1.5.0 | **Ratified**: 2026-09-04 | **Last Amended**: 2026-12-28
+**Version**: 1.5.1 | **Ratified**: 2026-09-04 | **Last Amended**: 2026-12-30

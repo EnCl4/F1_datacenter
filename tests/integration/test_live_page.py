@@ -15,11 +15,11 @@ from pathlib import Path
 
 import pytest
 
-from f1dc.api import main as api
-from f1dc.capture.status import STATE_LISTENING, RecorderStatus, write_status
-from f1dc.cli.port import take_port
-from f1dc.config import Paths
-from f1dc.live.config import CONFIG_FILE, STATUS_FILE
+from rdc.api import main as api
+from rdc.capture.status import STATE_LISTENING, RecorderStatus, write_status
+from rdc.cli.port import take_port
+from rdc.config import Paths
+from rdc.live.config import CONFIG_FILE, STATUS_FILE
 from tests import live_packets as make
 from tests.integration.test_open import free_port as free_tcp_port
 from tests.integration.test_open import launcher, until  # noqa: F401 -- with a fixture

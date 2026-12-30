@@ -1,4 +1,4 @@
-# F1 Data Center
+# Racing Data Center
 
 Capture the telemetry F1 23 broadcasts, keep it forever, and browse what you have driven —
 with the context needed to know whether two lap times are actually comparable.
@@ -126,7 +126,7 @@ open, a library that was started with this button doesn't process recordings.
 **Delete** in the list of drives, or on After the drive, removes a drive **permanently**: its
 laps, charts *and its original recording*. It cannot be undone, and re-processing will not
 bring it back. You confirm by typing the circuit name. From a terminal:
-`f1dc delete <session_uid> --confirm <circuit name>`.
+`rdc delete <session_uid> --confirm <circuit name>`.
 
 A deleted drive with at least one full lap leaves a **note** in the Month page: when, where, its
 type, its length and its number of laps. It counts in the totals of the month, and you can
@@ -134,7 +134,7 @@ remove it there.
 
 ## Steering wheel (live feed)
 
-While you drive, a second process (`f1dc live`) turns the game's telemetry into compact
+While you drive, a second process (`rdc live`) turns the game's telemetry into compact
 frames and sends them over USB to the Wheelbase (STM32), which relays them by radio to the
 wheel's ESP32 + TFT. The wheel receives:
 
@@ -167,9 +167,9 @@ Settings are optional, in `C:\F1Data\wheel.json`:
 defaults shown are **starting points**, not values published by the game; tune them.
 
 **Firmware workflow.** [docs/wheel-protocol.md](docs/wheel-protocol.md) is the contract.
-`f1dc wheel replay <session uid>` sends a past race to the wheel at real pace, so you can
-develop without the game running. `f1dc wheel inspect --replay <session uid>` shows what
-would be sent (no serial port involved), and `f1dc wheel ports` lists serial ports.
+`rdc wheel replay <session uid>` sends a past race to the wheel at real pace, so you can
+develop without the game running. `rdc wheel inspect --replay <session uid>` shows what
+would be sent (no serial port involved), and `rdc wheel ports` lists serial ports.
 
 > Opening the port does **not** reset the ESP32 (DTR/RTS are held low). Only one program
 > can hold a COM port, so close the Arduino serial monitor before running the live feed.
@@ -187,22 +187,22 @@ C:\F1Data\
 The app refuses a synced folder unless you explicitly override it.
 
 Raw logs are large but they are the reason a future version can re-analyse sessions you
-recorded today. `f1dc prune` deletes old ones, and is **never run automatically**.
+recorded today. `rdc prune` deletes old ones, and is **never run automatically**.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `f1dc record` | The headless recorder (the shortcut runs this for you) |
-| `f1dc launch` | The recorder window |
-| `f1dc ingest [--all] [--force]` | Interpret raw logs. Safe to re-run: identical input gives identical output. All recordings of a session are joined |
-| `f1dc serve [--open]` | Local web app on 127.0.0.1:8420 |
-| `f1dc live [--port COMx]` | The wheel feed service (the shortcut starts it for you) |
-| `f1dc wheel ports\|replay\|inspect\|example` | Wheel tools: list ports, replay a session to the wheel, show the frames, print the protocol example |
-| `f1dc doctor` | "Why isn't it recording?" — checks disk, port, folder, and live packet rates |
-| `f1dc prune --older-than 90d` | Delete old raw logs, only of sessions whose recordings are all old and in the library. Never automatic |
-| `f1dc star <session_uid>` | Keep a session's raw log permanently |
-| `f1dc delete <session_uid> --confirm <circuit>` | **Permanently** delete a session and its recording |
+| `rdc record` | The headless recorder (the shortcut runs this for you) |
+| `rdc launch` | The recorder window |
+| `rdc ingest [--all] [--force]` | Interpret raw logs. Safe to re-run: identical input gives identical output. All recordings of a session are joined |
+| `rdc serve [--open]` | Local web app on 127.0.0.1:8420 |
+| `rdc live [--port COMx]` | The wheel feed service (the shortcut starts it for you) |
+| `rdc wheel ports\|replay\|inspect\|example` | Wheel tools: list ports, replay a session to the wheel, show the frames, print the protocol example |
+| `rdc doctor` | "Why isn't it recording?" — checks disk, port, folder, and live packet rates |
+| `rdc prune --older-than 90d` | Delete old raw logs, only of sessions whose recordings are all old and in the library. Never automatic |
+| `rdc star <session_uid>` | Keep a session's raw log permanently |
+| `rdc delete <session_uid> --confirm <circuit>` | **Permanently** delete a session and its recording |
 
 ## Development
 

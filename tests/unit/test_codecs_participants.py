@@ -7,10 +7,10 @@ session's own SessionHistory and against physical plausibility.
 
 from __future__ import annotations
 
-from f1dc.wire.f1_2023 import OBSERVED_WIRE_SIZES
-from f1dc.wire.f1_2023.event import EventCodec
-from f1dc.wire.f1_2023.participants import ParticipantsCodec
-from f1dc.wire.f1_2023.session_history import SessionHistoryCodec, SessionHistoryData
+from rdc.wire.f1_2023 import OBSERVED_WIRE_SIZES
+from rdc.wire.f1_2023.event import EventCodec
+from rdc.wire.f1_2023.participants import ParticipantsCodec
+from rdc.wire.f1_2023.session_history import SessionHistoryCodec, SessionHistoryData
 from tests.conftest import first_of
 
 CARS = 20

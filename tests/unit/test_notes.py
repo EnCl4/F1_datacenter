@@ -10,10 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from f1dc.config import Paths
-from f1dc.ingest.pipeline import run_ingest
-from f1dc.store import notes as store
-from f1dc.store.notes import Note, NotesUnreadable, add_note, read_notes, remove_note
+from rdc.config import Paths
+from rdc.ingest.pipeline import run_ingest
+from rdc.store import notes as store
+from rdc.store.notes import Note, NotesUnreadable, add_note, read_notes, remove_note
 from tests.conftest import FIXTURE_LOG_NAME
 
 NOTE = Note("111", "2026-10-24T14:19:04Z", 16, 10, 5959.1, 71)

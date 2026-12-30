@@ -7,15 +7,15 @@ from datetime import UTC, datetime
 
 import pytest
 
-from f1dc.capture.rawlog import Record, iter_records
-from f1dc.ingest.laps import build_laps, build_stints
-from f1dc.ingest.sessionizer import Sessionizer, scan
-from f1dc.store import catalog
-from f1dc.wire.f1_2023.car_damage import CarDamageCodec
-from f1dc.wire.f1_2023.car_status import CarStatusCodec
-from f1dc.wire.f1_2023.lap_data import LapDataCodec
-from f1dc.wire.f1_2023.session import SessionCodec
-from f1dc.wire.header import HEADER_SIZE
+from rdc.capture.rawlog import Record, iter_records
+from rdc.ingest.laps import build_laps, build_stints
+from rdc.ingest.sessionizer import Sessionizer, scan
+from rdc.store import catalog
+from rdc.wire.f1_2023.car_damage import CarDamageCodec
+from rdc.wire.f1_2023.car_status import CarStatusCodec
+from rdc.wire.f1_2023.lap_data import LapDataCodec
+from rdc.wire.f1_2023.session import SessionCodec
+from rdc.wire.header import HEADER_SIZE
 from tests.conftest import REFERENCE_UID
 
 
@@ -124,7 +124,7 @@ def test_the_formation_lap_is_not_a_safety_car(by_packet_id, status: int, expect
 def test_end_of_session_packets_do_not_set_the_session_clock() -> None:
     """One-Shot Qualifying's closing packets report sessionTime = FLT_MAX with zeroed frame
     counters. Read as a clock, they made three real sessions last 3.4e38 seconds."""
-    from f1dc.wire.header import HEADER, HEADER_SIZE
+    from rdc.wire.header import HEADER, HEADER_SIZE
 
     def packet(pid, size, session_time, frame, overall):
         head = HEADER.pack(2023, 23, 1, 21, 1, pid, 42, session_time, frame, overall, 0, 255)

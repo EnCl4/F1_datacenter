@@ -4,7 +4,9 @@ The only place in this repo that says what comes next. Finished work is in [`CHA
 
 ## Next version (v0.3)
 
-Not decided yet. Proposed: the rename (#16), then other games, starting with Assetto Corsa (#10).
+1. **011 Rename**: built. The switch waits for `ped-fw-v1` of the wheel project (`specs/011-rename/tasks.md`, T4), then the vault, the wheel's tools and Strategists follow.
+
+Proposed after it: other games, starting with Assetto Corsa (#10).
 
 ## Pending checks
 
@@ -58,7 +60,6 @@ Everything below isn't built yet:
 | 13 | More wheel data (damage, fuel mix, lap/sector times, pit window, rain) | live | owner, 2026-12-18 |
 | 14 | Acting on wheel → PC messages | live | spec 004 FR-021 |
 | 15 | Chip temperatures of the wheel | live + data | F1 Steering Wheel, 2026-12-26 |
-| 16 | Rename the project to Racing Data Center | all | owner, 2026-12-27 |
 | 18 | Safer check before an original recording is removed | data | spec 007 |
 | 19 | **Bug:** closing the window can lose the last seconds of a recording | capture | spec 009; owner, 2026-12-28 and 2026-12-30: later |
 | 20 | What a stop costs behind a safety car | live | spec 010 |
@@ -111,7 +112,7 @@ Everything below isn't built yet:
 
 - **What**: delete raw logs older than the retention window (90 days) automatically.
 - **Why deferred**: plan 001 shipped pruning disabled so that features 002 and 003 could re-ingest old recordings. Both have landed, so this now only needs the owner's decision.
-- **How it integrates**: `run_prune()` in `cli/prune.py` (`f1dc prune --older-than 90d`) already does it and keeps starred sessions; it only needs calling after ingest, e.g. from the launcher.
+- **How it integrates**: `run_prune()` in `cli/prune.py` (`rdc prune --older-than 90d`) already does it and keeps starred sessions; it only needs calling after ingest, e.g. from the launcher.
 
 ## 10. Other games
 
@@ -149,12 +150,6 @@ Everything below isn't built yet:
 - **Why deferred**: the firmware part was put aside by the owner on 2026-12-26 (F1 Steering Wheel, `Specs/chip-temps-v1/`), and nothing arrives without it.
 - **How it integrates**: the Wheelbase sends a text line such as `temp wb=41.2 rf=36.4 whl=58.9 io=--` every 5 s in a LOG frame (0x82), which already reaches `SerialLink.on_message` (`live/link.py`).
 
-## 16. Rename the project to Racing Data Center
-
-- **What**: use the new name everywhere: the repository and its folder, the `f1dc` package and command, the documents and the SysDev vault.
-- **Why deferred**: the owner decided on 2026-12-27 that only what the app shows changes for now (spec 008), and asked to be reminded of the rest.
-- **How it integrates**: best done before Assetto Corsa support, because the current name says F1. The vault part needs an approved proposal, and F1 Steering Wheel and Strategists refer to this project by its current name. The library in `C:\F1Data` can stay where it is.
-
 ## 18. Safer check before an original recording is removed
 
 - **What**: before the original of a compressed recording is removed, compare the full content instead of only its size, and make sure the copy is really on the disk.
@@ -165,7 +160,7 @@ Everything below isn't built yet:
 
 - **What**: the recorder writes to the disk in blocks of 1 MB (about 3 s of driving), and the recorder window ends it by force. What is still in memory then is lost: up to 3 s, which can hold the time of the last lap if the window is closed right after the line. A drive that is followed by another one is complete.
 - **Why deferred**: found while testing 009 on 2026-12-28, but it is as old as the recorder. The owner chose to fix it separately.
-- **How it integrates**: `_stop_process(self._proc)` in `LauncherApp.on_close` (`launcher/app.py`) would first ask: start `f1dc record` with a pipe as stdin, and let `cmd_record` (`cli/main.py`) call `recorder.stop()` when it reads "stop". An end of the pipe must not stop it, so that it goes on recording if the window crashes. Force only after 5 s. `src/f1dc/capture/` needs no change.
+- **How it integrates**: `_stop_process(self._proc)` in `LauncherApp.on_close` (`launcher/app.py`) would first ask: start `rdc record` with a pipe as stdin, and let `cmd_record` (`cli/main.py`) call `recorder.stop()` when it reads "stop". An end of the pipe must not stop it, so that it goes on recording if the window crashes. Force only after 5 s. `src/rdc/capture/` needs no change.
 
 ## 20. What a stop costs behind a safety car
 

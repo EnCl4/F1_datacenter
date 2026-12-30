@@ -16,10 +16,10 @@ from pathlib import Path
 
 import pytest
 
-from f1dc.config import Paths
-from f1dc.ingest.compress import compress_log, is_compressed, open_raw
-from f1dc.ingest.pipeline import EXIT_NO_LOGS, run_ingest
-from f1dc.store import catalog, layout
+from rdc.config import Paths
+from rdc.ingest.compress import compress_log, is_compressed, open_raw
+from rdc.ingest.pipeline import EXIT_NO_LOGS, run_ingest
+from rdc.store import catalog, layout
 from tests.conftest import FIXTURE_LOG_NAME, REFERENCE_LAPS, REFERENCE_UID
 
 #: The files idempotence is defined over: the interpreted result.

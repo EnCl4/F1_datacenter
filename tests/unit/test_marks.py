@@ -6,7 +6,7 @@ the game's menus, none while paused.
 
 from __future__ import annotations
 
-from f1dc.launcher.marks import Marks
+from rdc.launcher.marks import Marks
 
 A, B = "1111", "2222"
 STEP = 0.5
