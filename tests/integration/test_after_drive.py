@@ -5,7 +5,7 @@ Three parts, each as real as it can be without a window:
 * the running library's decision, with the processing child replaced by a script (as in
   ``test_processing``) and sessions built once from the committed fixture;
 * the recorder window's closing, without its window;
-* whole runs: a real recorder fed with real datagrams, the real `f1dc open`, and the browser
+* whole runs: a real recorder fed with real datagrams, the real `rdc open`, and the browser
   helper of ``test_open``.
 
 No window is opened and no real browser is used. No port is a port of the real app.
@@ -27,10 +27,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from f1dc.api import processing as module
-from f1dc.api.processing import Processing
-from f1dc.capture.rawlog import Record
-from f1dc.capture.status import (
+from rdc.api import processing as module
+from rdc.api.processing import Processing
+from rdc.capture.rawlog import Record
+from rdc.capture.status import (
     STATE_LISTENING,
     STATE_RECORDING,
     STATE_STOPPED,
@@ -38,11 +38,11 @@ from f1dc.capture.status import (
     read_status,
     write_status,
 )
-from f1dc.config import Paths
-from f1dc.ingest.pipeline import SMALL_SESSION_BYTES, run_ingest
-from f1dc.launcher import app as launcher_app
-from f1dc.store import catalog, layout
-from f1dc.wire.header import decode_header
+from rdc.config import Paths
+from rdc.ingest.pipeline import SMALL_SESSION_BYTES, run_ingest
+from rdc.launcher import app as launcher_app
+from rdc.store import catalog, layout
+from rdc.wire.header import decode_header
 from tests.integration.test_ingest_child import (
     SESSION_RECORDS,
     A,
@@ -406,10 +406,10 @@ def test_a_browser_that_fails_does_not_end_the_processing(
 def test_the_module_loads_nothing_heavy() -> None:
     """Feature 007's opening times: the processing is imported before the server answers."""
     probe = (
-        "import sys, f1dc.api.processing\n"
+        "import sys, rdc.api.processing\n"
         "heavy = ('fastapi', 'duckdb', 'pyarrow', 'numpy', 'uvicorn')\n"
         "print([m for m in sys.modules if m.split('.')[0] in heavy or "
-        "m.startswith(('f1dc.ingest', 'f1dc.store.catalog'))])"
+        "m.startswith(('rdc.ingest', 'rdc.store.catalog'))])"
     )
     done = subprocess.run(
         [sys.executable, "-c", probe],
@@ -601,7 +601,7 @@ def test_the_library_starts_minimised_and_never_takes_the_focus(tmp_path, monkey
     assert args == [
         str(tmp_path / "python.exe"),
         "-m",
-        "f1dc.cli.main",
+        "rdc.cli.main",
         "open",
         "--after-drive",
         "1798000000.123456",
@@ -672,7 +672,7 @@ class Drive:
         self.app._proc = None
         self.libraries: list[subprocess.Popen] = []
 
-        for name in ("PYTHONPATH", "BROWSER", "F1DC_TEST_BROWSER_LOG", "PYTHONUNBUFFERED"):
+        for name in ("PYTHONPATH", "BROWSER", "RDC_TEST_BROWSER_LOG", "PYTHONUNBUFFERED"):
             monkeypatch.setenv(name, launcher.env[name])
         command = launcher_app.library_command
         monkeypatch.setattr(
@@ -697,7 +697,7 @@ class Drive:
         """Start the recorder and send it the packets. Returns the session uid."""
         udp = free_udp_port()
         self.app._proc = subprocess.Popen(
-            [sys.executable, "-m", "f1dc.cli.main", "record", "--data-dir",
+            [sys.executable, "-m", "rdc.cli.main", "record", "--data-dir",
              str(self.paths.data_dir), "--host", HOST, "--port", str(udp),
              "--forward-port", "0"],  # nothing may reach a live service on this PC
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -779,7 +779,7 @@ def gated(launcher, port: int, data_dir: Path, since: float):
     gate.mkdir()
     process = launcher.start(
         "open", "--after-drive", repr(since), "--data-dir", str(data_dir), "--port", str(port),
-        env={"F1DC_TEST_GATE": str(gate)},
+        env={"RDC_TEST_GATE": str(gate)},
     )  # fmt: skip
     until(lambda: answers(port))
     return process, gate

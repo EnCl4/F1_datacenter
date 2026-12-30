@@ -8,7 +8,7 @@
 // `live` checks the live page with made-up messages from a server of its own: no library.
 // It is also the last part of `use`.
 //
-// It starts the library on the copy with `f1dc serve` and opens it in an Edge of its own.
+// It starts the library on the copy with `rdc serve` and opens it in an Edge of its own.
 // It builds nothing: run `npm run build` first. It never takes the real library, and drives
 // are only deleted on a second copy that it makes and removes by itself.
 //

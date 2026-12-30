@@ -11,13 +11,13 @@ from dataclasses import replace
 
 import pytest
 
-from f1dc.analysis import car
-from f1dc.analysis.compare import CompareError
-from f1dc.ingest.car import OFF_TRACK, WHEELS, CarDataBuilder
-from f1dc.wire.f1_2023.car_damage import CarDamageCodec
-from f1dc.wire.f1_2023.car_status import CarStatusCodec
-from f1dc.wire.f1_2023.car_telemetry import CarTelemetryCodec
-from f1dc.wire.f1_2023.lap_data import LapDataCodec
+from rdc.analysis import car
+from rdc.analysis.compare import CompareError
+from rdc.ingest.car import OFF_TRACK, WHEELS, CarDataBuilder
+from rdc.wire.f1_2023.car_damage import CarDamageCodec
+from rdc.wire.f1_2023.car_status import CarStatusCodec
+from rdc.wire.f1_2023.car_telemetry import CarTelemetryCodec
+from rdc.wire.f1_2023.lap_data import LapDataCodec
 from tests.conftest import REFERENCE_UID
 
 
@@ -158,8 +158,8 @@ def test_a_session_from_before_1_2_0_says_so(ingested, tmp_path) -> None:
     """Never empty lists that read as 'no data' -- say re-ingest is needed."""
     import shutil
 
-    from f1dc.config import Paths
-    from f1dc.store import layout
+    from rdc.config import Paths
+    from rdc.store import layout
 
     paths = Paths(tmp_path)
     paths.ensure()

@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from f1dc.capture.rawlog import iter_records
-from f1dc.live.engine import yellow_ahead_m
-from f1dc.live.frames import TYPE_FAST, StreamDecoder
-from f1dc.live.replay import replay
-from f1dc.wire.f1_2023.session import decode_marshal_zones
+from rdc.capture.rawlog import iter_records
+from rdc.live.engine import yellow_ahead_m
+from rdc.live.frames import TYPE_FAST, StreamDecoder
+from rdc.live.replay import replay
+from rdc.wire.f1_2023.session import decode_marshal_zones
 
 FLAGS_SLICE = Path(__file__).parents[1] / "fixtures" / "flags_slice.f1raw"
 ZONES = ((0.0, 0), (0.25, 0), (0.5, 3), (0.75, 0))  # one yellow zone: 50-75% of the lap

@@ -14,12 +14,12 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from f1dc.capture.status import STATE_RECORDING, RecorderStatus, SessionStatus, write_status
-from f1dc.config import Paths
-from f1dc.ingest.pipeline import EXIT_BUSY, run_ingest
-from f1dc.store import catalog, layout
-from f1dc.store.delete import DeleteError, delete_session, raw_logs_for
-from f1dc.store.lock import lock_path, write_lock
+from rdc.capture.status import STATE_RECORDING, RecorderStatus, SessionStatus, write_status
+from rdc.config import Paths
+from rdc.ingest.pipeline import EXIT_BUSY, run_ingest
+from rdc.store import catalog, layout
+from rdc.store.delete import DeleteError, delete_session, raw_logs_for
+from rdc.store.lock import lock_path, write_lock
 from tests.conftest import FIXTURE_LOG_NAME, REFERENCE_UID
 
 
@@ -200,7 +200,7 @@ def test_a_lock_file_without_a_holder_does_not_block(store: Paths) -> None:
 
 
 def test_cli_refuses_a_wrong_name(store: Paths) -> None:
-    from f1dc.cli.main import main
+    from rdc.cli.main import main
 
     code = main(["delete", REFERENCE_UID, "--confirm", "Monza", "--data-dir", str(store.data_dir)])
     assert code == 2
@@ -208,7 +208,7 @@ def test_cli_refuses_a_wrong_name(store: Paths) -> None:
 
 
 def test_cli_deletes_with_the_circuit_name(store: Paths) -> None:
-    from f1dc.cli.main import main
+    from rdc.cli.main import main
 
     code = main(["delete", REFERENCE_UID, "--confirm", "Interlagos", "--data-dir", str(store.data_dir)])
     assert code == 0

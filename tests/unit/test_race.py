@@ -11,10 +11,10 @@ from pathlib import Path
 import pyarrow.parquet as pq
 import pytest
 
-from f1dc.analysis.compare import CompareError
-from f1dc.analysis.race import race
-from f1dc.config import Paths
-from f1dc.store import layout, schema
+from rdc.analysis.compare import CompareError
+from rdc.analysis.race import race
+from rdc.config import Paths
+from rdc.store import layout, schema
 
 UID = "42"
 ME = 0

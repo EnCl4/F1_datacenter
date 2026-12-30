@@ -2,7 +2,7 @@
 
 The capture package is the only component whose failure loses data permanently, so
 it is standard-library only: no third-party imports, and no imports from the rest of
-f1dc either. This is asserted rather than remembered, because "we'll be careful" is
+rdc either. This is asserted rather than remembered, because "we'll be careful" is
 not an enforcement mechanism.
 
 Expressed as a test rather than ruff configuration: ruff can ban specific modules,
@@ -18,17 +18,17 @@ from pathlib import Path
 import pytest
 
 SRC = Path(__file__).resolve().parents[2] / "src"
-CAPTURE_DIR = SRC / "f1dc" / "capture"
+CAPTURE_DIR = SRC / "rdc" / "capture"
 
 # Modules the capture package is permitted to import beyond the standard library.
 # Adding to this list is a constitutional change, not a convenience.
 #
-# f1dc.wire.header earns its place: the recorder must read sessionUID to know when to
+# rdc.wire.header earns its place: the recorder must read sessionUID to know when to
 # roll to a new file, and packetId/frameIdentifier to count losses. That is reading four
 # fields at fixed offsets, not interpreting a packet -- and duplicating those offsets
 # inside capture/ would risk them drifting from the codecs. header.py is itself
 # standard-library only, which is asserted below.
-ALLOWED_FIRST_PARTY = {"f1dc.capture", "f1dc.wire.header"}
+ALLOWED_FIRST_PARTY = {"rdc.capture", "rdc.wire.header"}
 
 
 def _capture_modules() -> list[Path]:
@@ -60,9 +60,9 @@ def test_capture_imports_stdlib_only(path: Path) -> None:
     offenders: list[str] = []
     for module in sorted(_imported_roots(tree)):
         root = module.split(".")[0]
-        if root == "f1dc":
+        if root == "rdc":
             if not any(module.startswith(a) for a in ALLOWED_FIRST_PARTY):
-                offenders.append(f"{module} (f1dc outside capture/)")
+                offenders.append(f"{module} (rdc outside capture/)")
             continue
         if root not in sys.stdlib_module_names:
             offenders.append(f"{module} (third-party)")
@@ -74,12 +74,12 @@ def test_capture_imports_stdlib_only(path: Path) -> None:
 
 
 def test_the_one_allowed_first_party_module_is_itself_stdlib_only() -> None:
-    """f1dc.wire.header is on the allowlist, so it inherits the same obligation.
+    """rdc.wire.header is on the allowlist, so it inherits the same obligation.
 
     Without this, the allowlist would be a hole: header.py could grow a pyarrow import
     and drag it into the capture path.
     """
-    path = SRC / "f1dc" / "wire" / "header.py"
+    path = SRC / "rdc" / "wire" / "header.py"
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
 
     offenders = [

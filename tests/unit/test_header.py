@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from f1dc.capture.rawlog import Record
-from f1dc.wire.header import HEADER_SIZE, MAX_CARS, decode_header, peek_dispatch
+from rdc.capture.rawlog import Record
+from rdc.wire.header import HEADER_SIZE, MAX_CARS, decode_header, peek_dispatch
 from tests.conftest import REFERENCE
 
 
@@ -103,7 +103,7 @@ def test_peek_dispatch_returns_none_for_a_short_buffer() -> None:
 
 
 def test_game_version_is_formatted() -> None:
-    from f1dc.wire.header import PacketHeader
+    from rdc.wire.header import PacketHeader
 
     h = PacketHeader(2023, 23, 1, 6, 1, 2, 12345, 1.0, 10, 10, 19, 255)
     assert h.game_version == "1.06"

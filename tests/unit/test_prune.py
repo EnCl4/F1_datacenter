@@ -15,10 +15,10 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from f1dc.capture.rawlog import RawLogWriter
-from f1dc.cli.prune import InvalidDuration, parse_duration, run_prune, session_uid_from
-from f1dc.config import Paths
-from f1dc.store import catalog, layout
+from rdc.capture.rawlog import RawLogWriter
+from rdc.cli.prune import InvalidDuration, parse_duration, run_prune, session_uid_from
+from rdc.config import Paths
+from rdc.store import catalog, layout
 
 
 def make_log(paths: Paths, uid: str, age_days: int) -> Path:

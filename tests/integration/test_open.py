@@ -1,11 +1,11 @@
 """Opening the library: take the port, open the browser, then load the server, and only then
 process new recordings (feature 007).
 
-The tests of real `f1dc` processes use a free port and a temporary data folder. No real
+The tests of real `rdc` processes use a free port and a temporary data folder. No real
 browser is ever opened: ``BROWSER`` points at a small helper that writes down the time and
 the URL, and a ``sitecustomize`` in the children drops every other browser, so a failing
 helper can't fall back to a real one. The same file can hold the processing child back:
-with ``F1DC_TEST_GATE`` set to a folder, the child waits for ``go-N`` in it before it reads
+with ``RDC_TEST_GATE`` set to a folder, the child waits for ``go-N`` in it before it reads
 the recordings of the Nth session it builds.
 """
 
@@ -27,12 +27,12 @@ from pathlib import Path
 
 import pytest
 
-from f1dc.capture.rawlog import Record
-from f1dc.capture.status import STATE_LISTENING, STATE_STOPPED, RecorderStatus, write_status
-from f1dc.cli.port import is_our_library, take_port
-from f1dc.config import Paths
-from f1dc.ingest.pipeline import run_ingest
-from f1dc.wire.header import decode_header
+from rdc.capture.rawlog import Record
+from rdc.capture.status import STATE_LISTENING, STATE_STOPPED, RecorderStatus, write_status
+from rdc.cli.port import is_our_library, take_port
+from rdc.config import Paths
+from rdc.ingest.pipeline import run_ingest
+from rdc.wire.header import decode_header
 from tests.integration.test_ingest_child import (
     SESSION_RECORDS,
     A,
@@ -54,10 +54,10 @@ import json, os, subprocess, sys, time
 
 entry = {"time": time.time(), "url": sys.argv[1]}
 try:
-    fetcher = os.environ.get("F1DC_TEST_FETCHER")
+    fetcher = os.environ.get("RDC_TEST_FETCHER")
     if fetcher:
-        sent = os.environ["F1DC_TEST_SENT"]
-        result = os.environ["F1DC_TEST_RESULT"]
+        sent = os.environ["RDC_TEST_SENT"]
+        result = os.environ["RDC_TEST_RESULT"]
         subprocess.Popen(
             [sys.executable, fetcher, sys.argv[1], sent, result],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -65,12 +65,12 @@ try:
         deadline = time.time() + 10
         while not os.path.exists(sent) and time.time() < deadline:
             time.sleep(0.01)
-        # `f1dc open` waits for this process, so the server can't have been loaded yet.
+        # `rdc open` waits for this process, so the server can't have been loaded yet.
         time.sleep(0.5)
         entry["sent"] = os.path.exists(sent)
         entry["answered_early"] = os.path.exists(result)
 finally:
-    with open(os.environ["F1DC_TEST_BROWSER_LOG"], "a", encoding="utf-8") as log:
+    with open(os.environ["RDC_TEST_BROWSER_LOG"], "a", encoding="utf-8") as log:
         log.write(json.dumps(entry) + "\\n")
 """
 
@@ -100,9 +100,9 @@ del webbrowser._tryorder[1:]
 
 import os, sys, time
 
-gate = os.environ.get("F1DC_TEST_GATE")
+gate = os.environ.get("RDC_TEST_GATE")
 if gate and "--child" in sys.orig_argv:
-    from f1dc.ingest import pipeline
+    from rdc.ingest import pipeline
 
     build, built = pipeline.ingest_recordings, []
 
@@ -151,7 +151,7 @@ def until(condition, timeout_s: float = 60.0) -> None:
 
 
 class Launcher:
-    """Starts `f1dc` processes and ends all of them afterwards."""
+    """Starts `rdc` processes and ends all of them afterwards."""
 
     def __init__(self, root: Path) -> None:
         self.root = root
@@ -172,7 +172,7 @@ class Launcher:
             "PYTHONPATH": os.pathsep.join([str(tools), str(SRC)]),
             "PYTHONUNBUFFERED": "1",
             "BROWSER": command,
-            "F1DC_TEST_BROWSER_LOG": str(self.browser_log),
+            "RDC_TEST_BROWSER_LOG": str(self.browser_log),
         }
 
     def data_dir(self, name: str = "data") -> Path:
@@ -184,7 +184,7 @@ class Launcher:
         output = self.root / f"output-{len(self.processes)}.txt"
         with output.open("wb") as out:
             process = subprocess.Popen(
-                [sys.executable, "-m", "f1dc.cli.main", *args],
+                [sys.executable, "-m", "rdc.cli.main", *args],
                 env={**self.env, **(env or {})},
                 stdin=subprocess.DEVNULL,
                 stdout=out,
@@ -231,7 +231,7 @@ def launcher(tmp_path: Path):
     launcher = Launcher(tmp_path)
     # Before anything can call the browser: the children would use the helper, from this copy.
     probe = subprocess.run(
-        [sys.executable, "-c", "import f1dc, webbrowser; print(f1dc.__file__); "
+        [sys.executable, "-c", "import rdc, webbrowser; print(rdc.__file__); "
          "print(webbrowser._tryorder)"],
         env=launcher.env, capture_output=True, text=True, check=True,
     ).stdout.splitlines()
@@ -362,12 +362,12 @@ ORDER_PROBE = textwrap.dedent(
 
     class StopAtServer:
         def find_spec(self, name, path=None, target=None):
-            if name != "f1dc.api.main":
+            if name != "rdc.api.main":
                 return None
             heavy = ("fastapi", "duckdb", "pyarrow", "uvicorn")
             loaded = sorted(
                 m for m in sys.modules
-                if m.split(".")[0] in heavy or m.startswith("f1dc.ingest.pipeline")
+                if m.split(".")[0] in heavy or m.startswith("rdc.ingest.pipeline")
             )
             events.append(["server", loaded, port_is_taken()])
             print(json.dumps(events))
@@ -375,7 +375,7 @@ ORDER_PROBE = textwrap.dedent(
 
     sys.meta_path.insert(0, StopAtServer())
 
-    from f1dc.cli.main import main
+    from rdc.cli.main import main
 
     sys.exit(main(sys.argv[2:]))
     """
@@ -415,9 +415,9 @@ def test_a_page_request_sent_before_the_server_is_loaded_is_answered(
         port,
         launcher.data_dir(),
         env={
-            "F1DC_TEST_FETCHER": str(launcher.tools / "fetcher.py"),
-            "F1DC_TEST_SENT": str(sent),
-            "F1DC_TEST_RESULT": str(result),
+            "RDC_TEST_FETCHER": str(launcher.tools / "fetcher.py"),
+            "RDC_TEST_SENT": str(sent),
+            "RDC_TEST_RESULT": str(result),
         },
     )
 
@@ -515,7 +515,7 @@ def test_a_library_with_another_data_folder_is_not_ours(launcher: Launcher) -> N
 
 
 def test_the_app_starts_without_processing(tmp_path: Path) -> None:
-    from f1dc.api.main import create_app
+    from rdc.api.main import create_app
 
     assert create_app(Paths(tmp_path)).state.processing is None
 
@@ -563,7 +563,7 @@ def output_of(process: subprocess.Popen) -> str:
 def gated(launcher: Launcher) -> tuple[Path, dict[str, str]]:
     gate = launcher.root / "gate"
     gate.mkdir()
-    return gate, {"F1DC_TEST_GATE": str(gate)}
+    return gate, {"RDC_TEST_GATE": str(gate)}
 
 
 def test_the_console_says_that_the_library_is_empty(launcher: Launcher) -> None:
@@ -792,7 +792,7 @@ def test_no_process_is_left_after_the_app_is_killed_while_processing(
 
 
 def test_the_default_browser_of_windows_is_asked_directly(monkeypatch) -> None:
-    from f1dc.cli import main as cli
+    from rdc.cli import main as cli
 
     asked: list[tuple[str, str]] = []
     monkeypatch.setattr(cli.sys, "platform", "win32")
@@ -821,8 +821,8 @@ def test_the_server_does_not_load_pandas(launcher: Launcher) -> None:
     code = textwrap.dedent(
         """
         import sys, uvicorn
-        import f1dc.api.main as api
-        from f1dc.config import load_paths
+        import rdc.api.main as api
+        from rdc.config import load_paths
         from pathlib import Path
 
         uvicorn.Server.run = lambda self, sockets: None
@@ -845,7 +845,7 @@ def test_the_server_does_not_load_pandas(launcher: Launcher) -> None:
 
 
 # ---------------------------------------------------------------------------
-# f1dc open --page live (feature 010, design 4.5 and D6)
+# rdc open --page live (feature 010, design 4.5 and D6)
 # ---------------------------------------------------------------------------
 
 

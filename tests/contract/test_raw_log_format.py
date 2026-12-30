@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from f1dc.capture.rawlog import (
+from rdc.capture.rawlog import (
     FILE_HEADER,
     FORMAT_VERSION,
     MAGIC,

@@ -12,18 +12,18 @@ from pathlib import Path
 
 import pytest
 
-from f1dc.capture.rawlog import iter_records
-from f1dc.ingest.compress import open_raw
-from f1dc.live.engine import REF_NONE, REF_PAST, REF_SESSION, LiveEngine, ReferenceLap
-from f1dc.live.frames import (
+from rdc.capture.rawlog import iter_records
+from rdc.ingest.compress import open_raw
+from rdc.live.engine import REF_NONE, REF_PAST, REF_SESSION, LiveEngine, ReferenceLap
+from rdc.live.frames import (
     TYPE_CAR,
     TYPE_FAST,
     TYPE_SESSION,
     FastFrame,
     StreamDecoder,
 )
-from f1dc.live.replay import replay
-from f1dc.live.service import FrameScheduler
+from rdc.live.replay import replay
+from rdc.live.service import FrameScheduler
 from tests.conftest import REFERENCE, REFERENCE_LAPS
 
 
@@ -134,8 +134,8 @@ def test_a_wrong_first_status_does_not_choose_the_reference(
 
     import numpy as np
 
-    from f1dc.wire.f1_2023.car_status import CarStatusCodec
-    from f1dc.wire.header import HEADER_SIZE, decode_header
+    from rdc.wire.f1_2023.car_status import CarStatusCodec
+    from rdc.wire.header import HEADER_SIZE, decode_header
 
     def provider(_track, _formula, summary, _family, _exclude):
         lap_time = 60_000 if summary.startswith("TC") else 50_000
@@ -231,8 +231,8 @@ def test_a_faster_lap_of_another_car_type_is_never_the_reference(
     fixture_path: Path, ingested, tmp_path: Path
 ) -> None:
     """D13, through the whole way: library, engine, and what the wheel is sent."""
-    from f1dc.config import Paths
-    from f1dc.live.reference import make_provider
+    from rdc.config import Paths
+    from rdc.live.reference import make_provider
 
     paths = Paths(tmp_path / "library")
     for uid, formula, lap_ms in (("1", 0, 80_000), ("2", 8, 60_000)):
@@ -249,7 +249,7 @@ def copy_session(ingested, paths, uid: str, formula: int, lap_ms: int) -> None:
     lap. Its trace is a car at a steady speed: the fixture's own has a gap at every metre."""
     import pyarrow.parquet as pq
 
-    from f1dc.store import layout, schema
+    from rdc.store import layout, schema
     from tests.conftest import REFERENCE_UID
 
     old, new = layout.session_dir(ingested, REFERENCE_UID), layout.session_dir(paths, uid)

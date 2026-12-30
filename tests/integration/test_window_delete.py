@@ -27,18 +27,18 @@ from pathlib import Path
 
 import pytest
 
-import f1dc
-from f1dc.capture.rawlog import Record
-from f1dc.capture.status import STATE_RECORDING, RecorderStatus, SessionStatus, write_status
-from f1dc.cli.main import main
-from f1dc.config import Paths
-from f1dc.ingest import recorded
-from f1dc.ingest.compress import compress_log
-from f1dc.ingest.pipeline import run_ingest
-from f1dc.store import catalog, delete, journal, layout, notes
-from f1dc.store.delete import DeleteError, delete_session, delete_window_drives
-from f1dc.store.lock import write_lock
-from f1dc.store.notes import Note, notes_path, read_notes
+import rdc
+from rdc.capture.rawlog import Record
+from rdc.capture.status import STATE_RECORDING, RecorderStatus, SessionStatus, write_status
+from rdc.cli.main import main
+from rdc.config import Paths
+from rdc.ingest import recorded
+from rdc.ingest.compress import compress_log
+from rdc.ingest.pipeline import run_ingest
+from rdc.store import catalog, delete, journal, layout, notes
+from rdc.store.delete import DeleteError, delete_session, delete_window_drives
+from rdc.store.lock import write_lock
+from rdc.store.notes import Note, notes_path, read_notes
 from tests.integration.test_ingest_child import A, B, C, name_of, write_log
 
 REPO = Path(__file__).parents[2]
@@ -310,7 +310,7 @@ def by_command(paths: Paths) -> None:
 def by_page(paths: Paths) -> None:
     from fastapi.testclient import TestClient
 
-    from f1dc.api.main import create_app
+    from rdc.api.main import create_app
 
     answer = TestClient(create_app(paths)).delete(f"/api/sessions/{A}?confirm=Interlagos")
     assert answer.status_code == 200
@@ -641,7 +641,7 @@ def test_hidden_files_from_before_this_feature_are_left_alone(new: Paths) -> Non
 
 def command(paths: Paths, *uids: str, listed: float | None = None) -> list[str]:
     return [
-        sys.executable, "-m", "f1dc.cli.main", "window", "delete",
+        sys.executable, "-m", "rdc.cli.main", "window", "delete",
         "--since", str(int(SINCE)), "--listed", str(listed or at(LISTED)), *uids,
         "--data-dir", str(paths.data_dir),
     ]  # fmt: skip
@@ -654,7 +654,7 @@ class Process:
         self.proc = subprocess.Popen(
             command,
             cwd=REPO,
-            env={**os.environ, "PYTHONPATH": str(Path(f1dc.__file__).parents[1])},
+            env={**os.environ, "PYTHONPATH": str(Path(rdc.__file__).parents[1])},
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

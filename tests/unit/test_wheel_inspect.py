@@ -1,13 +1,13 @@
-"""`f1dc wheel inspect` formatting and state collection (feature 004, T009)."""
+"""`rdc wheel inspect` formatting and state collection (feature 004, T009)."""
 
 from __future__ import annotations
 
 from dataclasses import replace
 from pathlib import Path
 
-from f1dc.live import inspect as ins
-from f1dc.live.engine import LiveEngine
-from f1dc.live.frames import (
+from rdc.live import inspect as ins
+from rdc.live.engine import LiveEngine
+from rdc.live.frames import (
     EXAMPLE_FAST,
     TYPE_CAR,
     TYPE_FAST,
@@ -17,7 +17,7 @@ from f1dc.live.frames import (
     WheelData,
     encode,
 )
-from f1dc.live.replay import replay
+from rdc.live.replay import replay
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "calibration_slice.f1raw"
 

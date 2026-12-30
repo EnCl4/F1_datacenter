@@ -13,8 +13,8 @@ from __future__ import annotations
 
 import pytest
 
-from f1dc.wire.f1_2023 import CODECS
-from f1dc.wire.registry import DuplicateCodecError, Registry, default_registry
+from rdc.wire.f1_2023 import CODECS
+from rdc.wire.registry import DuplicateCodecError, Registry, default_registry
 
 
 @pytest.fixture

@@ -12,13 +12,13 @@ from pathlib import Path
 import pytest
 import zstandard
 
-from f1dc.capture.rawlog import RawLogError, RawLogWriter
-from f1dc.config import Paths
-from f1dc.live import catch_up, messages
-from f1dc.live.catch_up import SoFar, recordings
-from f1dc.live.engine import LiveEngine
-from f1dc.live.hub import Drive, _Trouble
-from f1dc.wire.header import decode_header
+from rdc.capture.rawlog import RawLogError, RawLogWriter
+from rdc.config import Paths
+from rdc.live import catch_up, messages
+from rdc.live.catch_up import SoFar, recordings
+from rdc.live.engine import LiveEngine
+from rdc.live.hub import Drive, _Trouble
+from rdc.wire.header import decode_header
 from tests import live_packets as make
 
 LAP_S, FPS = 20.0, 60

@@ -18,12 +18,12 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from f1dc.analysis import car, compare
-from f1dc.config import Paths
-from f1dc.ingest import INGEST_VERSION, pipeline
-from f1dc.live.reference import make_provider
-from f1dc.store import catalog, layout
-from f1dc.store.delete import delete_session
+from rdc.analysis import car, compare
+from rdc.config import Paths
+from rdc.ingest import INGEST_VERSION, pipeline
+from rdc.live.reference import make_provider
+from rdc.store import catalog, layout
+from rdc.store.delete import delete_session
 from tests.conftest import FIXTURE_LOG_NAME, REFERENCE_UID
 
 OTHER_UID = "22222222222222222222"

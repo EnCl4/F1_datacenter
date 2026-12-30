@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import pytest
 
-from f1dc.ingest.validity import best_lap, evaluate
-from f1dc.models import (
+from rdc.ingest.validity import best_lap, evaluate
+from rdc.models import (
     EXCLUSION_FIRST_LAP,
     EXCLUSION_IN_LAP,
     EXCLUSION_INCOMPLETE,
@@ -21,8 +21,8 @@ from f1dc.models import (
     EXCLUSION_SAFETY_CAR,
     Lap,
 )
-from f1dc.store import catalog
-from f1dc.wire.f1_2023.enums import PRACTICE, QUALIFYING, RACE, TIME_TRIAL
+from rdc.store import catalog
+from rdc.wire.f1_2023.enums import PRACTICE, QUALIFYING, RACE, TIME_TRIAL
 from tests.conftest import REFERENCE_UID
 
 

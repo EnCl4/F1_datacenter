@@ -8,17 +8,17 @@ AI 90, all assists off with a manual gearbox.
 
 from __future__ import annotations
 
-from f1dc.capture.rawlog import Record
-from f1dc.wire.f1_2023.car_damage import CarDamageCodec
-from f1dc.wire.f1_2023.car_setups import CarSetupsCodec
-from f1dc.wire.f1_2023.car_status import CarStatusCodec
-from f1dc.wire.f1_2023.enums import ACTUAL_TYRE_COMPOUNDS, EVENT_CODES, VISUAL_TYRE_COMPOUNDS
-from f1dc.wire.f1_2023.event import EventCodec
-from f1dc.wire.f1_2023.final_classification import FinalClassificationCodec
-from f1dc.wire.f1_2023.lap_data import LapDataCodec, combine_sector
-from f1dc.wire.f1_2023.session import FORECAST_OFFSET, SessionCodec, decode_forecast
-from f1dc.wire.f1_2023.session_history import SessionHistoryCodec
-from f1dc.wire.f1_2023.tyre_sets import TyreSetsCodec
+from rdc.capture.rawlog import Record
+from rdc.wire.f1_2023.car_damage import CarDamageCodec
+from rdc.wire.f1_2023.car_setups import CarSetupsCodec
+from rdc.wire.f1_2023.car_status import CarStatusCodec
+from rdc.wire.f1_2023.enums import ACTUAL_TYRE_COMPOUNDS, EVENT_CODES, VISUAL_TYRE_COMPOUNDS
+from rdc.wire.f1_2023.event import EventCodec
+from rdc.wire.f1_2023.final_classification import FinalClassificationCodec
+from rdc.wire.f1_2023.lap_data import LapDataCodec, combine_sector
+from rdc.wire.f1_2023.session import FORECAST_OFFSET, SessionCodec, decode_forecast
+from rdc.wire.f1_2023.session_history import SessionHistoryCodec
+from rdc.wire.f1_2023.tyre_sets import TyreSetsCodec
 from tests.conftest import REFERENCE, first_of
 
 # --------------------------------------------------------------------------------------
@@ -278,7 +278,7 @@ def test_event_detail_payload_is_preserved_undecoded(by_packet_id) -> None:
 
 def test_menu_state_records_are_events(records: list[Record]) -> None:
     """The uid==0 traffic in the reference capture was Event packets only."""
-    from f1dc.wire.header import decode_header
+    from rdc.wire.header import decode_header
 
     menu = [decode_header(r.payload) for r in records if decode_header(r.payload).is_menu_state]
     assert menu

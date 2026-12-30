@@ -9,9 +9,9 @@
 |---|---|---|---|---|
 | T1 Vault proposal | main session | n/a | none | Short, and Enzo reviews it |
 | T2 Rename | main session | n/a | T1 merged | The script was already tried; a sub-agent costs more than it saves |
-| T3 Checks before the merge | Sonnet | medium | T2 | Scripted checks. The comparison of recordings is reviewed by the main session (Opus) |
+| T3 Checks before the merge | main session | n/a | T2 | Planned for Sonnet; the scripts were short, so a sub-agent would have cost more |
 | T4 The switch | Enzo | n/a | T3, `ped-fw-v1` merged twice | Merge, GitHub and folder are Enzo's |
-| T5 Vault | Haiku | low | T4 | Mechanical, and `vault.py check` finds mistakes |
+| T5 Vault | Haiku | low | `ped-fw-v1` merged; Enzo merges it in the same hour as T4 | Mechanical, and `vault.py check` finds mistakes |
 | T6 Wheel's tools | main session | n/a | T4 | A few lines |
 | T7 Strategists | main session | n/a | `feature/speed-test` merged | A few lines |
 
@@ -21,18 +21,18 @@
 - Don't touch a branch or a changed file of another project.
 
 ## Step A: build and test
-### [ ] T1. Vault proposal
+### [x] T1. Vault proposal
 - **Do:** branch `proposal/011-rename` in the vault, from `main`, in a separate copy; `Proposals/011-rename.md`; mark the project note, `Launcher and CLI` and `F1DC HTTP API` as changed; `redraw`, `check`
 - **Done when:** "no problems", and Enzo has approved and merged it
 - **Req:** R5.1 (the rule of the vault: approved before code)
 
-### [ ] T2. Rename
+### [x] T2. Rename
 - **Do:** the script of design §3.1, the changes by hand of §3.2, the constitution 1.5.1 of §3.4. Tests first for the old variables and the names
 - **Read:** design §3, §4
 - **Done when:** all tests pass, and `ruff` and `tsc` are clean
 - **Req:** R1, R2, R3.1
 
-### [ ] T3. Checks before the merge
+### [x] T3. Checks before the merge
 - **Do:** every row of `verification.md` 2.1, with evidence
 - **Done when:** all rows ✅ or ⚠️
 
@@ -100,7 +100,7 @@ Check: it answers with the rows of `verification.md` 2.2.
 Each on its own branch, which Enzo confirms, reviews and merges.
 
 ### [ ] T5. Vault
-- **Do:** design §6, first row; `redraw`, `check`, and every link to this repo
+- **Do:** design §6, first row; `redraw`, `check`, and every link to this repo. Prepared before the switch, because `CLAUDE.md` names the new note
 - **Req:** R5.1, R5.2
 
 ### [ ] T6. Wheel's tools (right after the switch)

@@ -18,16 +18,16 @@ from pathlib import Path
 
 import pytest
 
-import f1dc
-from f1dc.capture.rawlog import RawLogWriter, Record
-from f1dc.capture.status import STATE_RECORDING, RecorderStatus, SessionStatus, write_status
-from f1dc.cli import main as cli
-from f1dc.config import Paths
-from f1dc.ingest import compress, pipeline
-from f1dc.ingest.pipeline import EXIT_NO_LOGS, EXIT_OK, EXIT_UNKNOWN_FORMAT, run_ingest
-from f1dc.store import catalog, layout
-from f1dc.store.lock import write_lock
-from f1dc.wire.header import decode_header
+import rdc
+from rdc.capture.rawlog import RawLogWriter, Record
+from rdc.capture.status import STATE_RECORDING, RecorderStatus, SessionStatus, write_status
+from rdc.cli import main as cli
+from rdc.config import Paths
+from rdc.ingest import compress, pipeline
+from rdc.ingest.pipeline import EXIT_NO_LOGS, EXIT_OK, EXIT_UNKNOWN_FORMAT, run_ingest
+from rdc.store import catalog, layout
+from rdc.store.lock import write_lock
+from rdc.wire.header import decode_header
 
 REPO = Path(__file__).parents[2]
 THIS = "tests.integration.test_ingest_child"
@@ -101,14 +101,14 @@ def recordings_table(paths: Paths, uid: str) -> bytes:
 
 
 def environment() -> dict[str, str]:
-    return {**os.environ, "PYTHONPATH": str(Path(f1dc.__file__).parents[1])}
+    return {**os.environ, "PYTHONPATH": str(Path(rdc.__file__).parents[1])}
 
 
 def command(paths: Paths | Path, mode: str | None = None) -> list[str]:
     data_dir = str(paths.data_dir if isinstance(paths, Paths) else paths)
     if mode:
         return [sys.executable, "-m", THIS, mode, data_dir]
-    return [sys.executable, "-m", "f1dc.cli.main", "ingest", "--child", "--data-dir", data_dir]
+    return [sys.executable, "-m", "rdc.cli.main", "ingest", "--child", "--data-dir", data_dir]
 
 
 class Child:

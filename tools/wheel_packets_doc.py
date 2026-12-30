@@ -16,13 +16,13 @@ import argparse
 import struct
 from pathlib import Path
 
-from f1dc.capture.rawlog import iter_records
-from f1dc.config import Paths
-from f1dc.ingest.compress import open_raw
-from f1dc.live.engine import LiveEngine
-from f1dc.live.frames import TYPE_CAR, TYPE_FAST, TYPE_SESSION, crc16_ccitt_false, decode_payload
-from f1dc.live.reference import make_provider
-from f1dc.live.replay import replay
+from rdc.capture.rawlog import iter_records
+from rdc.config import Paths
+from rdc.ingest.compress import open_raw
+from rdc.live.engine import LiveEngine
+from rdc.live.frames import TYPE_CAR, TYPE_FAST, TYPE_SESSION, crc16_ccitt_false, decode_payload
+from rdc.live.reference import make_provider
+from rdc.live.replay import replay
 
 ROOT = Path(__file__).resolve().parents[1]
 DOC = ROOT / "docs" / "wheel-packets.txt"

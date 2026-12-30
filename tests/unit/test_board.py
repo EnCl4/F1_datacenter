@@ -8,8 +8,8 @@ from itertools import pairwise
 
 import pytest
 
-from f1dc.capture.rawlog import iter_records
-from f1dc.live.board import Board, Car, Visit, moment_of
+from rdc.capture.rawlog import iter_records
+from rdc.live.board import Board, Car, Visit, moment_of
 from tests import live_packets as p
 from tests.live_packets import LENGTH, QUALIFYING, TRIAL, times
 
@@ -180,7 +180,7 @@ def test_laps_are_those_of_the_library(fixture_path, ingested) -> None:
     """The same recording, live and after ingest (R7.3, R7.4)."""
     import pyarrow.parquet as pq
 
-    from f1dc.store import layout
+    from rdc.store import layout
     from tests.conftest import REFERENCE_UID
 
     board = Board()

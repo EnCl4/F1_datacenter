@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from f1dc.config import Paths
-from f1dc.store.lock import write_lock
-from f1dc.store.notes import Note, add_note, read_notes
+from rdc.config import Paths
+from rdc.store.lock import write_lock
+from rdc.store.notes import Note, add_note, read_notes
 from tests.contract.test_api_pages import Library
 
 

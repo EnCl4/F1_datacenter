@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from f1dc.capture.status import (
+from rdc.capture.status import (
     STATE_LISTENING,
     STATE_RECORDING,
     STATE_STOPPED,
@@ -21,12 +21,12 @@ from f1dc.capture.status import (
     SessionStatus,
     write_status,
 )
-from f1dc.config import Paths
-from f1dc.live import hub as module
-from f1dc.live.board import Board
-from f1dc.live.config import STATUS_FILE
-from f1dc.live.earlier import Earlier
-from f1dc.live.hub import Hub, to_json
+from rdc.config import Paths
+from rdc.live import hub as module
+from rdc.live.board import Board
+from rdc.live.config import STATUS_FILE
+from rdc.live.earlier import Earlier
+from rdc.live.hub import Hub, to_json
 from tests import live_packets as make
 from tests.unit.test_catch_up import race, write
 
@@ -319,7 +319,7 @@ def test_a_page_opened_on_the_way_gets_the_laps_before(rig: Rig) -> None:
 
 @pytest.mark.parametrize("broken", [None, b"not a recording at all"])
 def test_a_recording_that_cant_be_read(rig: Rig, broken: bytes | None, monkeypatch) -> None:
-    monkeypatch.setattr("f1dc.live.catch_up.WAIT_S", 0.0)
+    monkeypatch.setattr("rdc.live.catch_up.WAIT_S", 0.0)
     if broken is not None:
         (rig.paths.raw_dir / f"2026-09-04T10-00-00_{make.UID}.f1raw").write_bytes(broken)
     for t in (50.0, 50.02, 50.04):

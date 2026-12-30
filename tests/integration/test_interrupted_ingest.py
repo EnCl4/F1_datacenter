@@ -21,14 +21,14 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-import f1dc
-from f1dc.capture.status import STATE_RECORDING, RecorderStatus, SessionStatus, write_status
-from f1dc.config import Paths
-from f1dc.ingest import compress, pipeline
-from f1dc.ingest.compress import compress_log, open_raw
-from f1dc.ingest.pipeline import EXIT_OK, run_ingest
-from f1dc.store import catalog, layout
-from f1dc.store.delete import DeleteError, delete_session
+import rdc
+from rdc.capture.status import STATE_RECORDING, RecorderStatus, SessionStatus, write_status
+from rdc.config import Paths
+from rdc.ingest import compress, pipeline
+from rdc.ingest.compress import compress_log, open_raw
+from rdc.ingest.pipeline import EXIT_OK, run_ingest
+from rdc.store import catalog, layout
+from rdc.store.delete import DeleteError, delete_session
 from tests.conftest import FIXTURE_LOG_NAME, REFERENCE_UID
 
 REPO = Path(__file__).parents[2]
@@ -112,7 +112,7 @@ def end_ingest_at(moment: str, paths: Paths) -> None:
     child = subprocess.run(
         [sys.executable, "-m", "tests.integration.test_interrupted_ingest", moment, str(paths.data_dir)],
         cwd=REPO,
-        env={**os.environ, "PYTHONPATH": str(Path(f1dc.__file__).parents[1])},
+        env={**os.environ, "PYTHONPATH": str(Path(rdc.__file__).parents[1])},
         capture_output=True,
         text=True,
         timeout=60,

@@ -4,6 +4,13 @@ All notable changes to this project. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+### Changed
+- The project is called Racing Data Center everywhere (011): the command and the package are `rdc`, the folder and the repository `Racing_data_center`. Recordings, the library and the wheel's data stay as they are. The few places that keep the old name are in [`docs/old-names.md`](docs/old-names.md).
+- The settings `F1DC_DATA_DIR` and `F1DC_ALLOW_SYNC_ROOT` are now `RDC_DATA_DIR` and `RDC_ALLOW_SYNC_ROOT`. The app stops if only the old one is set (011).
+
+### Fixed
+- When the recorder can't start, for example because of the data folder, its shortcut opens a window with the reason. Before, a click did nothing (011).
+
 ## [0.2.0] - 2026-12-30
 
 Second version: features 007 to 010.

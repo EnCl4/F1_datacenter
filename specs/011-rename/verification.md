@@ -1,6 +1,6 @@
 # Rename to Racing Data Center: Verification
 
-> Status: plan approved 2026-12-30
+> Status: plan approved 2026-12-30. Section 2.1 passed on 2026-12-30; 2.2 and 2.3 wait for the switch
 > Requirements: `requirements.md` · Design: `design.md` · Tasks: `tasks.md`
 
 ## 1. Setup
@@ -13,20 +13,20 @@
 ### 2.1 Before the merge (step A)
 | Req | Method | How to check | Pass when | Result | Evidence | Date |
 |---|---|---|---|---|---|---|
-| R1.1 | T | The help of every command and subcommand, old and new | equal, apart from the name | ⬜ | | |
-| R1.2 | T | `resolve_data_dir()` with each row of the table in design §4 | 4 of 4 as written; no folder is made when it stops | ⬜ | | |
-| R1.3 | I | Read README, CLAUDE.md, `docs/`, constitution, `docs/old-names.md` | new names only; all 8 rows of design §3.3 are in the list with a reason | ⬜ | | |
-| R1.4 | T | `tests/contract/test_names.py`; then put an old name into a source file and into a document | passes; fails both times and names file and line | ⬜ | | |
-| R1.5 | I | `specs/README.md`; the changed files of the branch | the line is there; no file in specs 001 to 010 changed | ⬜ | | |
-| R2.1, R2.5 | T | Send the same packets to the old and the new recorder. Read the changes in `capture/` | recordings equal byte by byte, apart from the times of arrival; only names changed | ⬜ | | |
-| R2.2 | T | Open a copy of a finished library with the new code; hash all files before and after | nothing is processed; the files of all drives are equal | ⬜ | | |
-| R2.2, Q2 | T | Read 3 real recordings (a race, a time trial, one in parts) with old and new code into empty libraries | all tables equal | ⬜ | | |
-| R2.3, Q2 | T | The frames for the wheel from one real race, old and new; the USB ID | byte by byte equal; `0483:F1DC` | ⬜ | | |
-| R2.4 | T | Set dark mode and a plan with the old code, then open the new code at the same address and in the same browser | both are still there | ⬜ | | |
-| R3.1 | T | `install_shortcut.ps1` into a temporary folder that holds shortcuts of the old kind and one of another program | 2 shortcuts, both start `rdc`; the other program's is untouched | ⬜ | | |
-| R4.3 | I | The steps in `tasks.md` | one command each, each with a check and a way back | ⬜ | | |
-| Q1 | T | All tests, old and new, with a complete recording; `ruff`, `tsc`, `npm test`, page checks | the same number passes, plus the new tests | ⬜ | | |
-| Q3 | I | `pyproject.toml`, `package.json` | the same packages | ⬜ | | |
+| R1.1 | T | The help of every command and subcommand, old and new | equal, apart from the name | ✅ | 19 commands and subcommands, all texts equal | 2026-12-30 |
+| R1.2 | T | `resolve_data_dir()` with each row of the table in design §4 | 4 of 4 as written; no folder is made when it stops | ✅ | `test_config.py`, 7 tests. In the real recorder window: a message window, end code 4, no folder made. The window was missing at first (3) | 2026-12-30 |
+| R1.3 | I | Read README, CLAUDE.md, `docs/`, constitution, `docs/old-names.md` | new names only; all 8 rows of design §3.3 are in the list with a reason | ✅ | read line by line; `docs/old-names.md` has all 8 rows | 2026-12-30 |
+| R1.4 | T | `tests/contract/test_names.py`; then put an old name into a source file and into a document | passes; fails both times and names file and line | ✅ | `test_names.py` passes. `hub.py:655` and `wheel-protocol.md:193` were found when an old name was put back | 2026-12-30 |
+| R1.5 | I | `specs/README.md`; the changed files of the branch | the line is there; no file in specs 001 to 010 changed | ✅ | the line is in `specs/README.md`; no file of 001 to 010 changed | 2026-12-30 |
+| R2.1, R2.5 | T | Send the same packets to the old and the new recorder. Read the changes in `capture/` | recordings equal byte by byte, apart from the times of arrival; only names changed | ✅ | 20,000 packets: files equal apart from the arrival times; `F1DCRAW` first; `capture/` is equal once the names are replaced | 2026-12-30 |
+| R2.2 | T | Open a copy of a finished library with the new code; hash all files before and after | nothing is processed; the files of all drives are equal | ✅ | 3 of 3 drives current, 0 processed; only the lock file changed, which holds the number of the program | 2026-12-30 |
+| R2.2, Q2 | T | Read 3 real recordings (a race, a time trial, one in parts) with old and new code into empty libraries | all tables equal | ✅ | 5 recordings of 3 sessions, 39 tables, 160,947 rows equal, apart from the time of processing and the path of the folder | 2026-12-30 |
+| R2.3, Q2 | T | The frames for the wheel from one real race, old and new; the USB ID | byte by byte equal; `0483:F1DC` | ✅ | 42,218 frames, 1,942,404 bytes, equal; `0483:F1DC` | 2026-12-30 |
+| R2.4 | T | Set dark mode and a plan with the old code, then open the new code at the same address and in the same browser | both are still there | ✅ | light mode and a plan set with the old code are there with the new one, on the same address | 2026-12-30 |
+| R3.1 | T | `install_shortcut.ps1` into a temporary folder that holds shortcuts of the old kind and one of another program | 2 shortcuts, both start `rdc`; the other program's is untouched | ✅ | 2 shortcuts start `rdc`; the old one is gone; two of other programs untouched, one of them with an old name of ours | 2026-12-30 |
+| R4.3 | I | The steps in `tasks.md` | one command each, each with a check and a way back | ✅ | 6 steps in T4 | 2026-12-30 |
+| Q1 | T | All tests, old and new, with a complete recording; `ruff`, `tsc`, `npm test`, page checks | the same number passes, plus the new tests | ✅ | 1,359 passed, 1 skipped (1,349 and 1 before, plus 10 new); `npm test` 198; page checks 12 of 12; `ruff` and `tsc` clean. An earlier run had 2 failures (3) | 2026-12-30 |
+| Q3 | I | `pyproject.toml`, `package.json` | the same packages | ✅ | `pyproject.toml` and `package-lock.json`: only the name changed | 2026-12-30 |
 
 ### 2.2 The switch (step B, by Enzo)
 | Req | Method | How to check | Pass when | Result | Evidence | Date |
@@ -52,3 +52,5 @@
 ## 3. Failures and accepted exceptions
 | Req | What happened | Action, or why accepted | Accepted by Enzo (date) |
 |---|---|---|---|
+| R1.2 | The recorder's icon has no console, so the message was not visible | Fixed: a message window, with a test | n/a, passes now |
+| Q1 | Two tests failed in a run with three rows of tests at the same time | Not caused by the rename: a lost local web request, as known since 010, and a wait that was too short under load. Both passed 6 of 6 and 12 of 12 times alone, in the old and the new code, and in the full run with two rows | n/a, passes now |

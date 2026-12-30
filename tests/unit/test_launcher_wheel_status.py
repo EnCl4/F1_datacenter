@@ -6,8 +6,8 @@ import subprocess
 from pathlib import Path
 from types import SimpleNamespace
 
-from f1dc.launcher import app as launcher
-from f1dc.launcher.app import wheel_status_text
+from rdc.launcher import app as launcher
+from rdc.launcher.app import wheel_status_text
 
 NOW = 1000.0
 

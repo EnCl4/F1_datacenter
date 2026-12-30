@@ -1,6 +1,6 @@
 """Feature 009, design D4, D5, 4.1 and 5.4 -- drives that are left out of the processing.
 
-From the rule alone to a real `f1dc open` whose recorder window is played by the test: it
+From the rule alone to a real `rdc open` whose recorder window is played by the test: it
 writes the status and ``window.json``, and deletes recordings while it holds the write lock.
 No window is opened, no real browser is used, and no port is a port of the real app.
 """
@@ -19,9 +19,9 @@ from pathlib import Path
 
 import pytest
 
-from f1dc.capture import status as status_module
-from f1dc.capture.rawlog import Record
-from f1dc.capture.status import (
+from rdc.capture import status as status_module
+from rdc.capture.rawlog import Record
+from rdc.capture.status import (
     STATE_LISTENING,
     STATE_RECORDING,
     STATE_STOPPED,
@@ -29,13 +29,13 @@ from f1dc.capture.status import (
     SessionStatus,
     write_status,
 )
-from f1dc.config import Paths
-from f1dc.ingest import pipeline
-from f1dc.ingest.pipeline import EXIT_OK, run_ingest
-from f1dc.store import layout, window
-from f1dc.store.lock import write_lock
-from f1dc.store.recorder import recorder_status
-from f1dc.store.window import (
+from rdc.config import Paths
+from rdc.ingest import pipeline
+from rdc.ingest.pipeline import EXIT_OK, run_ingest
+from rdc.store import layout, window
+from rdc.store.lock import write_lock
+from rdc.store.recorder import recorder_status
+from rdc.store.window import (
     STATE_CHOOSING,
     WindowState,
     clear_window,
@@ -188,8 +188,8 @@ def test_reading_while_it_is_written_never_fails(paths) -> None:
 
 def test_it_loads_only_the_standard_library_and_the_config() -> None:
     probe = (
-        "import sys, f1dc.store.window\n"
-        "print(sorted(m for m in sys.modules if m.startswith('f1dc')))\n"
+        "import sys, rdc.store.window\n"
+        "print(sorted(m for m in sys.modules if m.startswith('rdc')))\n"
         "print([m for m in ('duckdb', 'pyarrow', 'numpy', 'zstandard') if m in sys.modules])"
     )
     done = subprocess.run(
@@ -197,7 +197,7 @@ def test_it_loads_only_the_standard_library_and_the_config() -> None:
         capture_output=True, text=True, check=True, timeout=60,
     )  # fmt: skip
     assert done.stdout.splitlines() == [
-        "['f1dc', 'f1dc.config', 'f1dc.store', 'f1dc.store.window']", "[]"
+        "['rdc', 'rdc.config', 'rdc.store', 'rdc.store.window']", "[]"
     ]
 
 
@@ -286,7 +286,7 @@ def test_only_the_unwanted_drive_is_left_out_and_not_counted(paths, real, capsys
     assert in_library(paths) == [A, B]
 
 
-def test_f1dc_ingest_leaves_it_out_too(paths, real) -> None:
+def test_rdc_ingest_leaves_it_out_too(paths, real) -> None:
     """Without events, and also when the recording is named."""
     log = write_log(paths, A, 11, real)
     recorder(paths, STATE_LISTENING, since=at(10))
@@ -601,7 +601,7 @@ class Window:
 
 
 def delete(paths: Paths, uid: str, hour: int) -> None:
-    """As `f1dc window delete` does: with the write lock, first renamed, then removed."""
+    """As `rdc window delete` does: with the write lock, first renamed, then removed."""
     until(lambda: _delete(paths, uid, hour))
 
 
