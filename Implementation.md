@@ -4,15 +4,16 @@ The only place in this repo that says what comes next. Finished work is in [`CHA
 
 ## Next version (v0.3)
 
-1. **011 Rename**: built. The switch waits for `ped-fw-v1` of the wheel project (`specs/011-rename/tasks.md`, T4), then the vault, the wheel's tools and Strategists follow.
-
-Proposed after it: other games, starting with Assetto Corsa (#10).
+**011 Rename** is done. Proposed next: other games, starting with Assetto Corsa (#10).
 
 ## Pending checks
 
 | Check | Needs | From |
 |---|---|---|
 | The live page says "not known" behind a real safety car (checked with a virtual one) | a race with a safety car | 010 R4.10 |
+| The new name in Strategists: `CLAUDE.md`, `Implementation.md` and the speed test, where the command to record is now `rdc record` | `feature/speed-test` merged there | 011 R5.4 |
+| The line of this project in the vault's `Standards/Version Control.md`: the name, and that it has `dev` | the open changes in that file committed | 011 R5.1 |
+| The wheel's screen shows the old name while it waits for data | the next update of `WHL-FW` | 011 |
 | Quickstart scenarios 1–4, then all 9 | the game running | 001 T043, T087 |
 | Frame loss below 0.1 % (the vault map lists 0.205 % as the baseline) | a new recording | 001 SC-002 |
 
