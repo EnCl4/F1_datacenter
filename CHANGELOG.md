@@ -4,6 +4,10 @@ All notable changes to this project. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-30
+
+Second version: features 007 to 010.
+
 ### Added
 - **Fast start** (007): the library opens at once and processes new recordings in the background. New sessions appear by themselves, and the page shows the progress and names a recording it couldn't process.
 - A library that stays open also picks up new recordings once the recorder is closed.

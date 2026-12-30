@@ -223,7 +223,7 @@ lap content rather than loss figures.
 
 ## Status
 
-v0.1.0: features 001 to 006. Since then: 007 and 008, not released yet.
+v0.2.0: features 001 to 010.
 
 | Question | File |
 |---|---|
