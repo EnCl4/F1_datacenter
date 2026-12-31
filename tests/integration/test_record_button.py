@@ -425,6 +425,40 @@ def test_the_texts_of_design_5_1(window) -> None:
     assert window.app.toggle.cget("text") == "Turn saving on"
 
 
+def test_the_texts_for_assetto_corsa(window, monkeypatch) -> None:
+    """Spec 012, R1.2: the game and the circuit, by its short name until the recording says
+    the name the game shows. The button works at the 62.5 copies per second of that game."""
+    names: dict[str, str | None] = {A: None, B: None}
+    looked: list[str] = []
+    monkeypatch.setattr(
+        launcher_app.recorded,
+        "circuit_name",
+        lambda _paths, uid: looked.append(uid) or names[uid],
+    )
+
+    def status(uid: str, circuit: str, per_second: float = 62.5) -> str:
+        session = {"uid": uid, "track_id": -1, "session_type": 0, "current_lap": 2,
+                   "started_late": False, "game": "assetto_corsa", "circuit": circuit}  # fmt: skip
+        window.status(uid, per_second, session=session)
+        return window.app.detail_label.cget("text")
+
+    assert status(A, "mugello") == "Assetto Corsa, mugello, lap 2"
+    names[A] = "Mugello"
+    assert status(A, "mugello") == "Assetto Corsa, Mugello, lap 2"
+    seen = len(looked)
+    assert status(A, "mugello") == "Assetto Corsa, Mugello, lap 2" and len(looked) == seen
+    assert status(B, "ks_nurburgring/gp") == "Assetto Corsa, ks_nurburgring/gp, lap 2"
+
+    assert (window.title, window.line) == ("Recording", "This drive will be saved")
+    window.press()
+    assert window.title == "Not saving" and window.window_json()["unwanted"] == [B]
+    window.status(None, 0)
+    assert window.line == "The next drive will not be saved"
+    status(A, "mugello")
+    status(A, "mugello")
+    assert window.window_json()["unwanted"] == [A, B]
+
+
 def test_the_text_changes_at_once_and_the_button_stays_in_place(window) -> None:
     window.drive(A)
     for _ in range(2):

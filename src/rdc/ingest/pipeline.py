@@ -16,6 +16,10 @@ child and follows its progress through ``on_event`` (feature 007).
 
 Drives that the driver doesn't want, or is choosing about, are left for a later run
 (feature 009, design 5.4).
+
+The format of the first record chooses the builder: this module's own for F1 23, and
+``rdc.ingest.ac`` for Assetto Corsa. A drive of a type that wasn't measured is only compressed
+and listed, until a version knows it (feature 012, design 5.5).
 """
 
 from __future__ import annotations
@@ -34,11 +38,14 @@ import pyarrow.parquet as pq
 from rdc.capture.rawlog import RawLogError, iter_records
 from rdc.config import Paths
 from rdc.ingest import INGEST_VERSION
+from rdc.ingest.ac import builder as ac
+from rdc.ingest.ac.drive import AcDrive
+from rdc.ingest.ac.sessions import packet_format, what_waits
 from rdc.ingest.compress import ZST_SUFFIX, compress_log, is_compressed, open_raw
 from rdc.ingest.laps import build
 from rdc.ingest.sessionizer import RawSession, Sessionizer
-from rdc.ingest.traces import to_rows
-from rdc.models import Recording
+from rdc.ingest.traces import merge
+from rdc.models import IngestResult, Recording
 from rdc.store import catalog, journal, layout
 from rdc.store.lock import WriteLockBusy, write_lock
 from rdc.store.recorder import is_gone, recorder_status
@@ -58,7 +65,9 @@ from rdc.store.schema import (
     TYRE_SET_SCHEMA,
     table_from_rows,
 )
+from rdc.store.waiting import read_waiting, set_waiting
 from rdc.store.window import left_out, read_window
+from rdc.wire.header import AC_FORMAT
 
 log = logging.getLogger("rdc.ingest")
 
@@ -82,6 +91,9 @@ class IngestReport:
     unknown_packets: int = 0
     unknown_detail: list[str] = field(default_factory=list)
     compressed_bytes_saved: int = 0
+    waiting: int = 0
+    """Drives that this version can't show yet, also those that an earlier run listed."""
+
     left_alone: list[str] = field(default_factory=list)
     """Sessions deliberately not touched, each with the reason."""
 
@@ -195,6 +207,9 @@ def ingest_recordings(
 
     ``stored``: session uid -> the recordings its library entry was built from.
     """
+    if packet_format(logs) == AC_FORMAT:
+        return _ingest_ac(paths, logs, stored=stored, report=report)
+
     sessionizer = Sessionizer(captured_at_from(logs[0]))
     unknown_per_log: list[int] = []
     for index, log_path in enumerate(logs):
@@ -207,13 +222,7 @@ def ingest_recordings(
         unknown_per_log.append(sum(sessionizer.unknown.values()) - unknown_before)
     sessions = sessionizer.result()
 
-    report.menu_records_discarded += sessionizer.menu_records
-    report.unknown_packets += sum(sessionizer.unknown.values())
-    for key, count in sessionizer.unknown.items():
-        report.unknown_detail.append(
-            f"{count} packet(s) with format {key[0]}, id {key[1]}, version {key[2]}"
-        )
-
+    _report_unread(sessionizer, report)
     written: list[str] = []
 
     for raw in sessions:
@@ -240,8 +249,48 @@ def ingest_recordings(
     return written
 
 
+def _ingest_ac(
+    paths: Paths, logs: list[Path], *, stored: dict[str, set[str]], report: IngestReport
+) -> list[str]:
+    """The same for a drive in Assetto Corsa."""
+    drive = AcDrive(captured_at_from(logs[0]))
+    unknown_per_log: list[int] = []
+    for index, log_path in enumerate(logs):
+        if index:
+            drive.start_recording(captured_at_from(log_path))
+        unknown_before = sum(drive.unknown.values())
+        with open_raw(log_path) as handle:
+            drive.feed(iter_records(handle))
+        unknown_per_log.append(sum(drive.unknown.values()) - unknown_before)
+    drive.finish()
+
+    _report_unread(drive, report)
+    if drive.static is None or not drive.laps:
+        report.sessions_skipped += 1
+        return []
+    recordings = _recordings_of(drive, logs, unknown_per_log)
+    uid = str(drive.session_uid)
+    if _would_shrink(uid, {r.recording_id for r in recordings}, stored, report):
+        return []
+    result = ac.build(drive, recordings[0].recording_id)
+    result.recordings = recordings
+    _write_session(paths, result)
+    set_waiting(paths, uid, None)
+    report.sessions_written += 1
+    return [uid]
+
+
+def _report_unread(reader: Sessionizer | AcDrive, report: IngestReport) -> None:
+    report.menu_records_discarded += reader.menu_records
+    report.unknown_packets += sum(reader.unknown.values())
+    for key, count in reader.unknown.items():
+        report.unknown_detail.append(
+            f"{count} packet(s) with format {key[0]}, id {key[1]}, version {key[2]}"
+        )
+
+
 def _recordings_of(
-    raw: RawSession, logs: list[Path], unknown_per_log: list[int]
+    raw: RawSession | AcDrive, logs: list[Path], unknown_per_log: list[int]
 ) -> list[Recording]:
     """One entry per raw log of this session.
 
@@ -277,7 +326,7 @@ def _recordings_of(
     return recordings
 
 
-def build_traces(raw: RawSession, result) -> dict[str, list] | None:
+def build_traces(raw: RawSession, result: IngestResult) -> dict[str, list] | None:
     """Per-metre traces for every lap with channel data (feature 002).
 
     The finish anchor uses the lap time feature 001 already established, from
@@ -285,18 +334,13 @@ def build_traces(raw: RawSession, result) -> dict[str, list] | None:
     """
     lap_times = {lap.lap_number: lap.lap_time_ms for lap in result.laps}
     track_length = result.session.track_length_m
-    merged: dict[str, list] | None = None
-    for number in raw.traces.lap_numbers():
-        trace = raw.traces.build(number, track_length, lap_times.get(number))
-        if trace is None:
-            continue
-        columns = to_rows(result.session.session_uid, number, trace)
-        if merged is None:
-            merged = columns
-        else:
-            for name, values in columns.items():
-                merged[name].extend(values)
-    return merged
+    laps = (
+        (number, raw.traces.build(number, track_length, lap_times.get(number)))
+        for number in raw.traces.lap_numbers()
+    )
+    return merge(
+        result.session.session_uid, ((n, trace) for n, trace in laps if trace is not None)
+    )
 
 
 def car_tables(raw: RawSession, uid: str, player_stints: list | None = None) -> dict:
@@ -449,9 +493,12 @@ class _Known:
     versions: dict[str, str]
     stored: dict[str, set[str]]
     live_uid: str | None
+    waiting: frozenset[str]
+    """Those listed as drives that this version can't show yet."""
 
 
 _CURRENT, _LIVE, _SHRINKS = "current", "being recorded", "would shrink"
+_WAITS = "waits for a later version"
 
 
 def _why_not_built(group: list[Path], known: _Known, *, force: bool) -> str | None:
@@ -465,6 +512,9 @@ def _why_not_built(group: list[Path], known: _Known, *, force: bool) -> str | No
         return _LIVE
     if stored - ids:
         return _SHRINKS
+    # A listed drive is looked at again, because this version may know its type by now.
+    if uid in known.waiting and uid not in known.versions and what_waits(group):
+        return _WAITS
     return None
 
 
@@ -492,6 +542,7 @@ def _ingest_all(paths, logs, report, progress, *, force, compress_logs) -> None:
         versions=catalog.stored_ingest_versions(paths),
         stored=catalog.stored_recording_ids(paths),
         live_uid=str((status.get("session") or {}).get("uid")) if status["recording"] else None,
+        waiting=frozenset(read_waiting(paths)),
     )
 
     def ingest(group: list[Path], *, counted: bool) -> None:
@@ -551,8 +602,9 @@ def _ingest_group(
 ) -> None:
     uid = session_uid_for(group[0])
     why_not = _why_not_built(group, known, force=force)
-    if why_not == _CURRENT:
-        report.sessions_skipped += 1
+    if why_not in (_CURRENT, _WAITS):
+        report.sessions_skipped += why_not == _CURRENT
+        report.waiting += why_not == _WAITS
         if compress_logs and uid != known.live_uid:
             # Left by a run that was interrupted, or that didn't compress.
             _compress_all(group, report, progress)
@@ -569,7 +621,17 @@ def _ingest_group(
         return
 
     try:
-        written = ingest_recordings(paths, group, stored=known.stored, report=report)
+        if drive := what_waits(group):
+            written = []
+            if uid in known.versions:
+                report.left_alone.append(
+                    f"session {uid} kept as it is: this version can't process its type"
+                )
+            else:
+                set_waiting(paths, uid, drive)
+                report.waiting += 1
+        else:
+            written = ingest_recordings(paths, group, stored=known.stored, report=report)
         report.logs_processed += len(group)
     except Exception as exc:  # one bad session must not stop the rest
         if any(is_gone(path) for path in group):
@@ -626,6 +688,8 @@ def _print_report(report: IngestReport) -> None:
     )
     if report.sessions_skipped:
         print(f"  skipped {report.sessions_skipped} already current or uninterpretable")
+    if report.waiting:
+        print(f"  {report.waiting} drive(s) saved that this version can't show yet")
     for line in report.left_alone:
         print(f"  {line}")
     if report.menu_records_discarded:

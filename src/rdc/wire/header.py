@@ -87,3 +87,55 @@ def peek_dispatch(buf: bytes | memoryview) -> tuple[int, int, int] | None:
     packet_version = buf[5]
     packet_id = buf[6]
     return (packet_format, packet_id, packet_version)
+
+
+# --------------------------------------------------------------------------------------
+# Assetto Corsa (spec 012, design 4.2)
+# --------------------------------------------------------------------------------------
+# The game sends no packets, so its values have no header. The recorder writes this one
+# before each copy it saves, and everything after it works as for F1 23.
+
+#: The packet format of Assetto Corsa records. No game uses it.
+AC_FORMAT = 1
+
+#: The record types, in the place of the packet id.
+AC_STATE = 0
+AC_COPY = 1
+AC_FILE = 2
+
+#: The layout of the memory that the parsers know, in the place of the packet version, and
+#: the version of the shared memory it belongs to.
+AC_LAYOUT = 1
+AC_MEMORY_VERSION = (1, 7)
+
+#: The layout version of a memory that this build doesn't know. No parser is registered for it.
+AC_LAYOUT_UNKNOWN = 0
+
+
+def pack_ac_header(
+    record_type: int,
+    drive: int,
+    seconds: float,
+    copy_number: int,
+    *,
+    memory_version: tuple[int, int] = AC_MEMORY_VERSION,
+    layout: int = AC_LAYOUT,
+) -> bytes:
+    """The header of one Assetto Corsa record.
+
+    *seconds* is the driving time and *copy_number* the number of the 16 ms step. Number 0
+    means "no number" (see :attr:`PacketHeader.has_frame_counter`), so copies count from 1.
+    """
+    return HEADER.pack(
+        AC_FORMAT,
+        0,
+        *memory_version,
+        layout,
+        record_type,
+        drive,
+        seconds,
+        copy_number,
+        copy_number,
+        0,
+        255,
+    )

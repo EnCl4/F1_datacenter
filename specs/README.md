@@ -17,6 +17,7 @@ One folder per feature. From 007 on, each has `requirements.md`, `design.md`, `v
 | [009](009-record-button/requirements.md) | Record button | Choose which drives are saved, without risk of losing one | Implemented |
 | [010](010-live-page/requirements.md) | Live page | A race engineer's screen beside the game, with a plan for the next stop | Implemented |
 | [011](011-rename/requirements.md) | Rename | One name everywhere: Racing Data Center | Implemented, Strategists pending |
+| [012](012-assetto-corsa/requirements.md) | Assetto Corsa | A second game in the recorder and the library | Implemented, checks with normal drives pending |
 
 `f1dc` in specs 001 to 010 is called `rdc` today ([old names](../docs/old-names.md)).
 

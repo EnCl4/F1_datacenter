@@ -5,9 +5,13 @@ processing a long race takes far longer than the driver should wait. So only the
 first recording and the end of the last one are read: the game repeats its list of finished
 laps about once a second, and the last one holds them all.
 
-The rules are those of ``sessionizer`` and ``laps``, so that the numbers here are the ones the
-library shows later. Nothing here loads duckdb or pyarrow, which takes longer than reading the
-recordings, unless a drive is already in the library.
+Assetto Corsa has no such list: each copy says how many laps are finished (spec 012). So there
+the first and the last copy of every recording of the drive are read.
+
+The rules are those of ``sessionizer`` and ``laps``, and of ``ac.drive`` for Assetto Corsa, so
+that the numbers here are the ones the library shows later. Nothing here loads duckdb or
+pyarrow, which takes longer than reading the recordings, unless a drive is already in the
+library.
 """
 
 from __future__ import annotations
@@ -31,11 +35,25 @@ from rdc.capture.rawlog import (
     read_file_header,
 )
 from rdc.config import Paths
+from rdc.ingest.ac.names import track_name, track_number
+from rdc.models import GAME_ASSETTO_CORSA, GAME_F1_23
 from rdc.store import layout
 from rdc.wire import f1_2023  # noqa: F401  registers the codecs
+from rdc.wire.ac import CopyCodec, Graphics, StateCodec, Static
+from rdc.wire.ac.settings import UI_TRACK
 from rdc.wire.f1_2023.session import SessionData
 from rdc.wire.f1_2023.session_history import SessionHistoryData
-from rdc.wire.header import HEADER_SIZE, MAX_CARS, decode_header
+from rdc.wire.header import (
+    AC_COPY,
+    AC_FILE,
+    AC_FORMAT,
+    AC_LAYOUT_UNKNOWN,
+    AC_STATE,
+    HEADER_SIZE,
+    MAX_CARS,
+    PacketHeader,
+    decode_header,
+)
 from rdc.wire.registry import default_registry
 
 SMALL_DRIVE_BYTES = 100_000
@@ -45,6 +63,10 @@ menus. That module isn't imported, because it loads pyarrow and duckdb."""
 START_BYTES = 1 << 20
 END_BYTES = (8 << 20, 64 << 20)
 """How much of the end is read. The second is for a drive followed by hours in the menus."""
+
+AC_END_BYTES = (1 << 18, 8 << 20)
+"""The same for Assetto Corsa, where a copy has about 1 kB and nothing is written in menus."""
+
 
 RECORDS_IN_A_ROW = 4
 """So many have to fit, one after the other, for a place to be the start of a record."""
@@ -66,6 +88,7 @@ class RecordedDrive:
 
     session_uid: str
     started_at: str
+    game: str
     track_id: int | None
     track_name: str
     session_type: int | None
@@ -178,7 +201,12 @@ def _drives_since(
     groups: dict[str, list[_File]] = {}
     for file in sorted(files, key=lambda f: (f.started, f.path.name)):
         groups.setdefault(file.uid, []).append(file)
-    groups = {uid: group for uid, group in groups.items() if not _is_small(group)}
+    # Assetto Corsa records nothing in its menus: every recording of it is of a drive.
+    groups = {
+        uid: group
+        for uid, group in groups.items()
+        if not _is_small(group) or _is_ac(group, strict=False)
+    }
     if not groups:
         return []
 
@@ -269,6 +297,7 @@ def _from_library(paths: Paths, uid: str) -> dict | None:
         return None
     known = session["track_id"] >= 0
     return {
+        "game": session["game"],
         "track_id": session["track_id"] if known else None,
         "track_name": session["track_name"] if known else UNKNOWN_CIRCUIT,
         "session_type": session["session_type"] if known else None,
@@ -297,16 +326,8 @@ class _Seen:
     """Laps whose time came with the first packet of the next lap."""
 
     def read(self, data: bytes, at: int) -> None:
-        """Every complete record from ``at`` on. The last one is often cut (design 6)."""
-        size = len(data)
-        while at + RECORD_HEADER.size <= size:
-            length, _ = RECORD_HEADER.unpack_from(data, at)
-            at += RECORD_HEADER.size
-            if length > MAX_DATAGRAM or at + length > size:
-                return
-            if length >= HEADER_SIZE:
-                self._packet(data[at : at + length])
-            at += length
+        for payload in _records(data, at):
+            self._packet(payload)
 
     def _packet(self, payload: bytes) -> None:
         header = decode_header(payload)
@@ -337,11 +358,31 @@ class _Seen:
                 self.history = codec.decode(payload)
 
 
+def _records(data: bytes, at: int) -> Iterator[bytes]:
+    """Every complete record from ``at`` on. The last one is often cut (design 6)."""
+    size = len(data)
+    while at + RECORD_HEADER.size <= size:
+        length, _ = RECORD_HEADER.unpack_from(data, at)
+        at += RECORD_HEADER.size
+        if length > MAX_DATAGRAM or at + length > size:
+            return
+        if length >= HEADER_SIZE:
+            yield data[at : at + length]
+        at += length
+
+
 def _from_recordings(uid: int, files: list[_File], *, strict: bool = False) -> dict:
-    """The start of the first recording that can be read, and the end of the last.
+    """What the recordings of a drive say about it, for either game.
 
     ``strict``: a recording that another program doesn't let us read is an error.
     """
+    if _is_ac(files, strict):
+        return {"game": GAME_ASSETTO_CORSA} | _from_ac_recordings(uid, files, strict)
+    return {"game": GAME_F1_23} | _from_f1_recordings(uid, files, strict)
+
+
+def _from_f1_recordings(uid: int, files: list[_File], strict: bool) -> dict:
+    """The start of the first recording that can be read, and the end of the last."""
     start = _Seen(uid)
     for file in files:
         start = _start_of(file, uid, strict)
@@ -358,15 +399,7 @@ def _from_recordings(uid: int, files: list[_File], *, strict: bool = False) -> d
     session = start.session or next((end.session for end in ends if end.session), None)
     laps = set().union(*(end.laps for end in ends))
     if session is None and not laps:
-        return {
-            "track_id": None,
-            "track_name": UNKNOWN_CIRCUIT,
-            "session_type": None,
-            "session_type_name": None,
-            "duration_s": None,
-            "full_laps": None,
-            "last_lap": None,
-        }
+        return _nothing_known(None)
 
     # As ``laps.build_laps``: also laps from before the recording, which the game still lists.
     timed = set().union(*(end.timed for end in ends))
@@ -406,6 +439,174 @@ def _end_of(file: _File, uid: int, player: int | None, strict: bool) -> _Seen:
     return seen
 
 
+# ---------------------------------------------------------------------- Assetto Corsa
+
+
+@dataclass
+class _AcStart:
+    """What the start of a recording says."""
+
+    unknown_layout: bool = False
+    static: Static | None = None
+    ui_track: bytes = b""
+    first: Graphics | None = None
+    """The first copy. After a restart, its lap clock, the time of its last lap and its car are
+    still those of the drive before (measured, see ``ac.drive``). None of them counts then: no
+    lap is finished. Its finished laps, session and time left are new."""
+
+
+def _is_ac(files: list[_File], strict: bool) -> bool:
+    """By the format of the first record there is, which also chooses the builder."""
+    for file in files:
+        with _as_far_as_possible(strict), _open(file) as handle:
+            read_file_header(handle)
+            head = handle.read(RECORD_HEADER.size + 2)
+            if len(head) == RECORD_HEADER.size + 2:
+                return int.from_bytes(head[-2:], "little") == AC_FORMAT
+    return False
+
+
+def _ac_records(data: bytes, at: int, uid: int) -> Iterator[tuple[PacketHeader, bytes]]:
+    for payload in _records(data, at):
+        header = decode_header(payload)
+        if header.packet_format == AC_FORMAT and header.session_uid == uid:
+            yield header, payload
+
+
+def _ac_decode(header: PacketHeader, payload: bytes):
+    """The content of a record, or None if it can't be read."""
+    codec = default_registry.get(header.dispatch_key)
+    if codec is None or len(payload) < codec.wire_size:
+        return None
+    if codec in (CopyCodec, StateCodec) and len(payload) != codec.wire_size:
+        return None
+    return codec.decode(payload)
+
+
+def _ac_start_of(file: _File, uid: int, strict: bool) -> _AcStart:
+    """The records up to the first copy."""
+    start = _AcStart()
+    with _as_far_as_possible(strict), _open(file) as handle:
+        read_file_header(handle)
+        for header, payload in _ac_records(handle.read(START_BYTES), 0, uid):
+            if header.packet_version == AC_LAYOUT_UNKNOWN:
+                start.unknown_layout = True
+                break
+            content = _ac_decode(header, payload)
+            if content is None:
+                continue
+            if header.packet_id == AC_STATE:
+                start.static = start.static or content
+            elif header.packet_id == AC_FILE and content.name == UI_TRACK:
+                start.ui_track = start.ui_track or content.content
+            elif header.packet_id == AC_COPY:
+                start.first = content.graphics
+                break
+    return start
+
+
+def _ac_end_of(file: _File, uid: int, strict: bool) -> Graphics | None:
+    """The last copy of a recording."""
+    with _as_far_as_possible(strict):
+        for data, whole in _ends(file, AC_END_BYTES):
+            at = FILE_HEADER.size if whole else _first_record(data)
+            if at is None:
+                continue
+            last = None
+            for header, payload in _ac_records(data, at, uid):
+                if header.packet_id == AC_COPY:
+                    last = header, payload
+            if last and (copy := _ac_decode(*last)):
+                return copy.graphics
+    return None
+
+
+def _from_ac_recordings(uid: int, files: list[_File], strict: bool) -> dict:
+    """As ``ac.drive`` and ``ac.builder``: the length is what the time left fell by, and a
+    finished lap has a time. Also a drive of a type that waits (spec 012, D9)."""
+    # Not at the top: it loads zstandard, which only some recordings of F1 23 need.
+    from rdc.ingest.ac.sessions import UNKNOWN_SESSION, session_name
+
+    static: Static | None = None
+    ui_track = b""
+    first: Graphics | None = None
+    last: Graphics | None = None
+    timed: set[int] = set()
+    done = 0
+    """The most laps that a copy has shown as finished."""
+    for file in files:
+        start = _ac_start_of(file, uid, strict)
+        if start.unknown_layout:  # not even the circuit: its place in the memory may differ
+            return _nothing_known(UNKNOWN_SESSION)
+        static = static or start.static
+        ui_track = ui_track or start.ui_track
+        if start.first is None:
+            continue
+        first = first or start.first
+        last = _ac_end_of(file, uid, strict) or start.first
+        before = start.first.completed_laps
+        # The lap before the recording: the game still shows its time.
+        if done < before and start.first.last_time_ms > 0:
+            timed.add(before)
+        timed.update(range(before + 1, last.completed_laps + 1))
+        done = max(done, last.completed_laps)
+
+    values = _nothing_known(None)
+    if static is not None:
+        track, track_layout = static.text("track"), static.text("track_configuration")
+        values["track_id"] = track_number(track, track_layout)
+        values["track_name"] = track_name(ui_track, track, track_layout)
+    if first is not None:
+        seconds = (first.session_time_left - last.session_time_left) / 1000
+        values["session_type"] = first.session
+        values["session_type_name"] = session_name(first.session)
+        values["duration_s"] = round(max(0.0, seconds), 1) if math.isfinite(seconds) else 0.0
+        values["full_laps"] = len(timed)
+        values["last_lap"] = done + 1
+    return values
+
+
+def circuit_name(paths: Paths, session_uid: str) -> str | None:
+    """The name of the circuit of a drive in Assetto Corsa as the game shows it, from the
+    start of its newest recording: for the recorder window, while the drive is recorded.
+
+    None while the recording doesn't say it, also if it can't be read.
+    """
+    try:
+        logs = sorted(paths.raw_dir.glob(f"*_{session_uid}.f1raw"))
+        static = None
+        with logs[-1].open("rb") as handle:
+            read_file_header(handle)
+            start = handle.read(START_BYTES)
+        for header, payload in _ac_records(start, 0, int(session_uid)):
+            content = _ac_decode(header, payload)
+            if header.packet_id == AC_STATE:
+                static = content
+            elif header.packet_id == AC_COPY:
+                break
+            elif header.packet_id == AC_FILE and content.name == UI_TRACK and static:
+                track = static.text("track"), static.text("track_configuration")
+                return track_name(content.content, *track)
+    except Exception:  # the window shows the game's short name: nothing may disturb it
+        pass
+    return None
+
+
+def _nothing_known(session_type_name: str | None) -> dict:
+    return {
+        "track_id": None,
+        "track_name": UNKNOWN_CIRCUIT,
+        "session_type": None,
+        "session_type_name": session_type_name,
+        "duration_s": None,
+        "full_laps": None,
+        "last_lap": None,
+    }
+
+
+# ---------------------------------------------------------------------- reading files
+
+
 @contextmanager
 def _as_far_as_possible(strict: bool) -> Iterator[None]:
     """What can't be read stays unknown, and the drive is still listed. A file that is gone is
@@ -436,12 +637,12 @@ def _open(file: _File) -> Iterator[BinaryIO]:
         raise RawLogError(f"{file.path.name} is damaged") from exc
 
 
-def _ends(file: _File) -> Iterator[tuple[bytes, bool]]:
+def _ends(file: _File, sizes: tuple[int, ...] = END_BYTES) -> Iterator[tuple[bytes, bool]]:
     """The last bytes, more each time, and whether they are the whole recording."""
     with _open(file) as handle:
         read_file_header(handle)
         if not file.compressed:
-            for size in END_BYTES:
+            for size in sizes:
                 handle.seek(max(0, file.size - size))
                 yield handle.read(), size >= file.size
                 if size >= file.size:
@@ -454,11 +655,11 @@ def _ends(file: _File) -> Iterator[tuple[bytes, bool]]:
         while chunk := handle.read(1 << 20):
             chunks.append(chunk)
             kept += len(chunk)
-            while kept - len(chunks[0]) >= END_BYTES[-1]:
+            while kept - len(chunks[0]) >= sizes[-1]:
                 kept -= len(chunks.popleft())
                 whole = False
     data = b"".join(chunks)
-    for size in END_BYTES:
+    for size in sizes:
         yield data[-size:], whole and size >= len(data)
         if size >= len(data):
             return

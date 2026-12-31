@@ -137,6 +137,8 @@ export function minutes(seconds) {
   const all = Math.round(seconds / 60);
   return all < 60 ? `${all} min` : `${Math.floor(all / 60)} h ${all % 60} min`;
 }
+export const gameName = (game) => (game === "assetto_corsa" ? "Assetto Corsa" : "F1 23");
+export const gameOf = (d) => d.game ?? "f1_23";
 export const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
 export const sessionType = (name) =>
   ({ "Time Trial": "Time trial", OSQ: "One-shot qualifying", "Short Q": "Short qualifying", "Short P": "Short practice" })[name] ?? name;

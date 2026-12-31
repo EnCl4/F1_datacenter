@@ -18,6 +18,7 @@ from rdc.capture.status import read_status
 from rdc.config import Paths
 from rdc.ingest import INGEST_VERSION
 from rdc.store import catalog
+from rdc.store.waiting import count_waiting
 
 router = APIRouter()
 
@@ -50,7 +51,8 @@ async def status(request: Request) -> dict[str, Any]:
     A status file stale by more than ten seconds reports as stopped, so a recorder that
     died without cleaning up never appears to still be running.
 
-    ``processing`` is what the library is doing with new recordings (feature 007).
+    ``processing`` is what the library is doing with new recordings (feature 007), and
+    ``waiting`` counts the drives that this version can't show yet (feature 012).
     """
     raw = read_status(_paths(request).status_path)
     processing = request.app.state.processing
@@ -65,6 +67,7 @@ async def status(request: Request) -> dict[str, Any]:
         "free_disk_gb": raw.get("free_disk_gb"),
         "message": raw.get("message"),
         "processing": asdict(state),
+        "waiting": count_waiting(_paths(request)),
     }
 
 

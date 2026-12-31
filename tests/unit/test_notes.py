@@ -17,6 +17,9 @@ from rdc.store.notes import Note, NotesUnreadable, add_note, read_notes, remove_
 from tests.conftest import FIXTURE_LOG_NAME
 
 NOTE = Note("111", "2026-10-24T14:19:04Z", 16, 10, 5959.1, 71)
+ASSETTO_CORSA = Note(
+    "333", "2026-10-26T09:00:00Z", 1_500_000_000, 0, 60.5, 2, "Circuit - Long", "Practice"
+)
 OTHER = Note("222", "2026-10-25T09:00:00+00:00", 11, 13, 120, 1)
 
 
@@ -52,6 +55,16 @@ def test_a_note_holds_only_what_the_glossary_lists(paths: Paths) -> None:
     assert read_notes(paths) == [NOTE]
 
 
+def test_a_note_of_assetto_corsa_holds_its_names(paths: Paths) -> None:
+    add_note(paths, NOTE)
+    [old] = json.loads(file(paths).read_text(encoding="utf-8"))
+    add_note(paths, ASSETTO_CORSA)
+    assert read_notes(paths) == [NOTE, ASSETTO_CORSA]
+    first, second = json.loads(file(paths).read_text(encoding="utf-8"))
+    assert first == old, "an old note stays as it was"
+    assert (second["track_name"], second["session_type_name"]) == ("Circuit - Long", "Practice")
+
+
 def test_the_same_drive_has_one_note(paths: Paths) -> None:
     add_note(paths, NOTE)
     before = file(paths).read_bytes()
@@ -68,7 +81,7 @@ def test_a_note_is_removed_and_the_others_stay(paths: Paths) -> None:
 
 
 def entry(**change: object) -> str:
-    return json.dumps([asdict(NOTE) | change])
+    return json.dumps([store._entry(NOTE) | change])
 
 
 @pytest.mark.parametrize(
@@ -88,6 +101,8 @@ def entry(**change: object) -> str:
         entry(session_type=True),
         entry(duration_s=None),
         entry(full_laps=-1),
+        json.dumps([asdict(ASSETTO_CORSA) | {"track_name": 5}]),
+        json.dumps([asdict(ASSETTO_CORSA) | {"track_name": None}]),
         "[" + entry()[1:-1].replace("5959.1", "NaN") + "]",
         "\udcff",
     ],

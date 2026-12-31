@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from rdc.ingest.validity import best_lap, evaluate
+from rdc.ingest.validity import best_lap, evaluate, evaluate_ac
 from rdc.models import (
     EXCLUSION_FIRST_LAP,
     EXCLUSION_IN_LAP,
@@ -172,3 +172,36 @@ def test_no_lap_was_invalidated_in_the_reference_race(ingested) -> None:
     laps = catalog.get_laps(ingested, REFERENCE_UID)
     assert all(lap["valid"] for lap in laps)
     assert any(not lap["counts"] for lap in laps), "yet most of them should not count"
+
+
+# ---------------------------------------------------------------- Assetto Corsa (feature 012)
+
+AC_CLEAN = {
+    "session_category": PRACTICE,
+    "lap_number": 2,
+    "lap_time_ms": 90_000,
+    "recorded": True,
+    "in_pit": False,
+    "off_track_ms": 0,
+}
+
+
+@pytest.mark.parametrize(
+    ("changed", "reason"),
+    [
+        ({}, None),
+        ({"lap_number": 1}, None),
+        ({"session_category": RACE}, None),
+        ({"session_category": RACE, "lap_number": 1}, "first_lap"),
+        ({"off_track_ms": 16}, "off_track"),
+        ({"off_track_ms": 16, "in_pit": True}, "pit"),
+        ({"off_track_ms": 16, "in_pit": True, "lap_time_ms": None}, "incomplete"),
+        ({"lap_time_ms": 0}, "incomplete"),
+        ({"recorded": False}, "incomplete"),
+        ({"recorded": False, "off_track_ms": 16}, "off_track"),
+        ({"session_category": RACE, "lap_number": 1, "off_track_ms": 16}, "off_track"),
+        ({"session_category": "unknown"}, None),
+    ],
+)
+def test_the_rule_for_assetto_corsa(changed: dict, reason: str | None) -> None:
+    assert evaluate_ac(**AC_CLEAN | changed) == (reason is None, reason)

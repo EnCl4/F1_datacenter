@@ -11,7 +11,8 @@ import {
 } from "./use_delete.mjs";
 import { expectedMonth, sameMonth, shownMonth } from "./use_home.mjs";
 import {
-  atEnd, clock, dayMonth, localDay, localMonth, minutes, monthName, must, notRun, plural, same, sessionType, sleep,
+  atEnd, clock, dayMonth, gameName, localDay, localMonth, minutes, monthName, must, notRun, plural, same,
+  sessionType, sleep,
   tempFolder,
 } from "./util.mjs";
 
@@ -46,7 +47,8 @@ function notesFile(data) {
 /** The invented notes around the drives of the library, and the month they are made for. */
 function invented(drives) {
   const newest = [...drives.full].sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
-  const [beside] = newest;
+  // An invented note has no name of its own, so it stands beside a drive of F1 23.
+  const beside = newest.find((d) => (d.game ?? "f1_23") === "f1_23") ?? newest[0];
   const month = localMonth(beside.started_at);
   const [year, m] = month.split("-").map(Number);
   const driven = new Set(drives.full.map((d) => localDay(d.started_at)));
@@ -215,7 +217,7 @@ export async function notesChecks(context) {
     await onDay(k, made.three, ".daynote", "Monza");
     const three = notes.slice(1, 4);
     const date = dayMonth(three[0].started_at);
-    same(await k.text("main section.rule h2"), `Monza, ${date}: 3 deleted drives`, "the heading of the box");
+    same(await k.text("main section.rule h2"), `Monza, ${gameName(three[0].game)}, ${date}: 3 deleted drives`, "the heading of the box");
     same(await k.texts("main section.rule tbody tr"), three.map((n) =>
       `${clock(n.started_at)} ${sessionType(n.session_type_name)} ${minutes(n.duration_s)} ${n.full_laps} Remove from the month`), "the rows");
     same(await k.address(), address, "the address");
@@ -333,8 +335,9 @@ export async function notesChecks(context) {
   }, { allow: (e) => e.status === 500 && e.url?.includes("deleted-drives") });
 
   await k.check("R7.4,R7.11", "a drive deleted in the library: the window names the note, and it shows without a reload", async () => {
-    const d = drives.full.find((x) => x !== made.beside && x.num_full_laps < 6 && localMonth(x.started_at) === month) ??
-      drives.full.find((x) => x !== made.beside);
+    // Written here without names, so it has to be a drive of F1 23.
+    const f1 = drives.full.filter((x) => x !== made.beside && (x.game ?? "f1_23") === "f1_23");
+    const d = f1.find((x) => x.num_full_laps < 6 && localMonth(x.started_at) === month) ?? f1[0];
     if (!d) notRun("no second drive with a full lap");
     // Deleting writes the note (design D9). Written here too, so that this checks the page
     // alone: it is hidden while the drive is in the library.
@@ -353,7 +356,7 @@ export async function notesChecks(context) {
     await tab.hash(`#/month/${there}`);
     await tab.until(() => !!document.querySelector(".cal .daynote"), [], "the note of the deleted drive");
     // The server says what type the drive had; the note written here may say another.
-    same(await k.texts(".cal .daynote"), [`${d.track_name} ${plural(d.num_full_laps, "lap")}, deleted`], "the note");
+    same(await k.texts(".cal .daynote"), [`${d.track_name} ${gameName(d.game)} ${plural(d.num_full_laps, "lap")}, deleted`], "the note");
     copy.restore(d);
   });
 

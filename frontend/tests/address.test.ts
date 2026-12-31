@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatAddress, nextAddress, parseAddress, parseLapRef, type Address } from "../src/address.ts";
+import {
+  formatAddress,
+  nextAddress,
+  parseAddress,
+  parseLapRef,
+  rememberedGame,
+  rememberGame,
+  type Address,
+} from "../src/address.ts";
 
 const UID = "16000000000000000001"; // larger than a number can hold exactly
 
@@ -103,4 +111,10 @@ test("the live page holds its view, and no drive", () => {
   assert.equal(formatAddress({ ...at("#/live"), drive: UID }), "#/live");
   assert.equal(nextAddress(at(`#/lap/${UID}/3`), { page: "live" }).push, true);
   assert.equal(nextAddress(at("#/live?view=all"), { params: { view: "drive" } }).push, false);
+});
+
+test("the game of Home is in the address, and kept for the way back", () => {
+  assert.deepEqual(at("#/?game=assetto_corsa").params, { game: "assetto_corsa" });
+  rememberGame("assetto_corsa");
+  assert.equal(rememberedGame(), "assetto_corsa");
 });

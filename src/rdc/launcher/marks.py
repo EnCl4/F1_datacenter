@@ -10,10 +10,19 @@ drive without a mark is kept too.
 
 from __future__ import annotations
 
-from rdc.capture.status import STATE_LISTENING, STATE_RECORDING
+from rdc.capture.status import (
+    GAME_ASSETTO_CORSA,
+    GAME_F1_23,
+    STATE_LISTENING,
+    STATE_RECORDING,
+)
 
-ARRIVES_PER_S = 100
-"""Packets per second. Measured: about 350 while driving, at most 23 in menus, none paused."""
+ARRIVES_PER_S = {GAME_F1_23: 100, GAME_ASSETTO_CORSA: 40}
+"""Packets per second, for the game of the drive that the status names.
+
+F1 23, measured: about 350 while driving, at most 23 in menus, none paused. Assetto Corsa: the
+recorder takes 62.5 copies per second while driving and 1 in a pause. The status counts both
+games together, so 40 is also above a paused drive with F1 23 in its menus."""
 
 QUIET_S = 2.0
 """A status that hasn't changed for this long says nothing about data still arriving. The
@@ -39,16 +48,18 @@ class Marks:
         since, at, packets = status.get("since"), status.get("updated_at"), status.get("packets")
         if not isinstance(at, int | float) or not isinstance(packets, int | float):
             return
+        session = status.get("session")
+        session = session if isinstance(session, dict) else {}
+        needed = ARRIVES_PER_S.get(session.get("game"), ARRIVES_PER_S[GAME_F1_23])
         if self._seen is None or since != self._seen[0] or packets < self._seen[2]:
             self._fast = False  # the first one of a recorder: it counts from 0 again
         elif at <= self._seen[1]:
             return  # not written again since the last look
         else:
-            self._fast = (packets - self._seen[2]) / (at - self._seen[1]) >= ARRIVES_PER_S
+            self._fast = (packets - self._seen[2]) / (at - self._seen[1]) >= needed
         self._seen, self._changed_at = (since, at, packets), now
 
-        session = status.get("session")
-        uid = session.get("uid") if isinstance(session, dict) else None
+        uid = session.get("uid")
         self.drive = None if uid is None else str(uid)
         if self.drive is not None:
             self._last = self.drive

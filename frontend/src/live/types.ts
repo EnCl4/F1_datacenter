@@ -12,11 +12,13 @@ export type LiveStatus = "no_recorder" | "waiting" | "live" | "silent" | "ended"
 /**
  * What is wrong: "port": another program has the page's port (`port`). "live_service": the
  * recorder is open, the live service isn't running. "recorder": its window was closed during
- * the drive. "unsupported": packets of another game. "incomplete": the drive so far couldn't
+ * the drive. "unsupported": packets of another game. "assetto_corsa": a drive of that game is
+ * being recorded, which the page doesn't support yet. "incomplete": the drive so far couldn't
  * be read completely. "error": packets fail to be read now, so values may be old.
  */
 export type Problem =
-  | "port" | "live_service" | "recorder" | "unsupported" | "incomplete" | "error";
+  | "port" | "live_service" | "recorder" | "unsupported" | "assetto_corsa" | "incomplete"
+  | "error";
 
 export interface StateMessage {
   state: LiveStatus;

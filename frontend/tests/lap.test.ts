@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Drive, LapRow, TrackLapRow, ZonesResult } from "../src/api.ts";
+import type { Drive, ExcursionRow, LapRow, TrackLapRow, ZonesResult } from "../src/api.ts";
+import { offTrackWords } from "../src/pages/lap/choices.ts";
 import {
   byLoss, changeIn, closeUp, defaultLap, direction, hasValues, inPart, isPart, lapsByDrive, minus, nameOf,
   onlyValue, partOf, referenceOf, viewOf, zoneRows,
@@ -100,5 +101,18 @@ test("laps to compare with: this drive first, then the newest, without drives th
   assert.deepEqual(
     lapsByDrive(rows, "1").map((laps) => laps.map((l) => `${l.session_uid}:${l.lap_number}`)),
     [["1:1", "1:2"], ["4:1"], ["3:1"]],
+  );
+});
+
+test("where the car left the track, with and without the surface", () => {
+  const place = (surface: string | null, wheels: string, start_m: number) =>
+    ({ surface, wheels, start_m, length_m: 40.4 }) as ExcursionRow;
+  assert.equal(
+    offTrackWords([place(null, "fl,fr,rl,rr", 895), place(null, "fl,fr,rl,rr", 2702)]),
+    "All four wheels left the track at 895 m, for 40 m; all four wheels left the track at 2702 m, for 40 m.",
+  );
+  assert.equal(
+    offTrackWords([place("grass,gravel", "fl,rl", 10)]),
+    "Wheels left the track at 10 m, for 40 m on grass and gravel.",
   );
 });

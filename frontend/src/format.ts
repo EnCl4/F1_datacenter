@@ -150,8 +150,63 @@ const EXCLUSIONS: Record<string, string> = {
   safety_car: "Safety car",
   first_lap: "First lap",
   incomplete: "Incomplete",
+  off_track: "Off track",
 };
 
-/** Why a lap doesn't count, from the server's code. "" for a lap that counts. */
-export const exclusion = (reason: string | null | undefined) =>
-  reason ? (EXCLUSIONS[reason] ?? reason) : "";
+/**
+ * Why a lap doesn't count, from the server's code. "" for a lap that counts. A lap that was
+ * also off the track says so, when the time off it is given (only Assetto Corsa gives it).
+ */
+export function exclusion(reason: string | null | undefined, offTrackMs?: Value): string {
+  if (!reason) return "";
+  const words = EXCLUSIONS[reason] ?? reason;
+  const off = reason !== "off_track" && known(offTrackMs) && offTrackMs > 0;
+  return off ? `${words}, off track` : words;
+}
+
+// --- the games ------------------------------------------------------------------------
+// A drive without a game was driven in F1 23.
+
+export const isAssettoCorsa = (game: string | null | undefined) => game === "assetto_corsa";
+
+export const gameName = (game: string | null | undefined) =>
+  isAssettoCorsa(game) ? "Assetto Corsa" : "F1 23";
+
+/** Fuel: F1 23 gives kilograms, Assetto Corsa litres. */
+export const fuelUnit = (game: string | null | undefined) => (isAssettoCorsa(game) ? "L" : "kg");
+
+export const fuel = (value: Value, game: string | null | undefined, digits = 1) =>
+  withUnit(value, digits, ` ${fuelUnit(game)}`);
+
+/** One drive of a type that waits, and several of them. */
+const WAITING: Record<string, [string, string]> = {
+  Practice: ["practice session", "practice sessions"],
+  Qualifying: ["qualifying session", "qualifying sessions"],
+  Race: ["race", "races"],
+  Hotlap: ["hotlap session", "hotlap sessions"],
+  "Time attack": ["time attack session", "time attack sessions"],
+  Drift: ["drift session", "drift sessions"],
+  Drag: ["drag session", "drag sessions"],
+  Unknown: ["drive of an unknown type", "drives of an unknown type"],
+};
+
+/** "a", "a and b", "a, b and c". */
+const listed = (words: readonly string[]) =>
+  words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+
+/** What Home says about the drives that this version can't show yet, or "" without any. */
+export function waitingLine(
+  waiting: readonly { game: string; session_type_name: string; drives: number }[],
+): string {
+  const found = waiting.filter((w) => w.drives > 0);
+  if (!found.length) return "";
+  const parts = found.map((w, i) => {
+    const [single, several] = WAITING[w.session_type_name] ?? WAITING.Unknown;
+    // The server keeps a game's drives together, so it is named once.
+    const game = i && found[i - 1].game === w.game ? "" : `${gameName(w.game)} `;
+    return `${w.drives} ${game}${w.drives === 1 ? single : several}`;
+  });
+  return found.length === 1 && found[0].drives === 1
+    ? `${parts[0]} is saved. This version can't show it yet.`
+    : `${listed(parts)} are saved. This version can't show them yet.`;
+}

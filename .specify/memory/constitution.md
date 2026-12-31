@@ -1,5 +1,24 @@
 <!--
 SYNC IMPACT REPORT
+Version change: 1.5.1 -> 1.6.0 (MINOR: materially expanded guidance; no principle removed)
+Date: 2026-12-31
+Trigger: feature 012 (Assetto Corsa): the first game that is read from shared memory.
+Modified principles:
+  - I (NON-NEGOTIABLE): copies of a game's memory and its settings files are raw data too.
+  - II (NON-NEGOTIABLE): the recorder may read a game's memory and settings files, never
+    write to them, and a thread that reads from a game never writes to the disk.
+  - III: data without a header gets one from the recorder.
+  - VI (NON-NEGOTIABLE): game, car model and track grip join the comparability context;
+    laps of different games are never compared.
+  Owner approval, required for NON-NEGOTIABLE principles: given 2026-12-31, on the exact
+  text in specs/012-assetto-corsa/design.md section 7.
+Modified sections:
+  - Technology Constraints: Assetto Corsa 1.16.4 is a target platform, and a type of session
+    is shown only after a real recording of it was checked.
+Added / removed sections: none
+Deferred TODOs: none
+
+Previous report (1.5.1, 2026-12-30):
 Version change: 1.5.0 -> 1.5.1 (PATCH: the title only; no rule changed)
 Date: 2026-12-30
 Trigger: feature 011 (rename): the project is called Racing Data Center everywhere.
@@ -99,16 +118,18 @@ Templates requiring review: .specify/templates/plan-template.md,
 
 ### I. Raw Capture Is Immutable and Authoritative (NON-NEGOTIABLE)
 
-Every UDP datagram received MUST be appended to a raw log before any parsing, filtering,
-or interpretation occurs. The raw log is the single source of truth and MUST be treated as
-append-only: once written, its bytes are never modified. A whole recording MAY be removed,
-but only by an explicit owner action (pruning by age, or deleting a session), and never as
-a side effect of any other operation. Removing a session MAY leave a note of it: when it
-was driven, where, its type, its length and its number of full laps. A note is the only
-information that can't be rebuilt from raw logs, so nothing but the calendar of what was
-driven may use it. Every derived artifact — parsed tables, resampled laps, aggregates, charts —
-MUST be fully reproducible from raw logs alone. No feature may depend on data that was not
-first captured raw.
+Every UDP datagram received, and every copy taken of a game's shared memory, MUST be
+appended to a raw log before any parsing, filtering, or interpretation occurs. A copy is
+stored exactly as it was read. For a game that keeps its settings in files, the recording of
+a drive MUST also hold those files as they were when the drive started. The raw log is the
+single source of truth and MUST be treated as append-only: once written, its bytes are never
+modified. A whole recording MAY be removed, but only by an explicit owner action (pruning by
+age, or deleting a session), and never as a side effect of any other operation. Removing a
+session MAY leave a note of it: when it was driven, where, its type, its length and its
+number of full laps. A note is the only information that can't be rebuilt from raw logs, so
+nothing but the calendar of what was driven may use it. Every derived artifact — parsed
+tables, resampled laps, aggregates, charts — MUST be fully reproducible from raw logs alone.
+No feature may depend on data that was not first captured raw.
 
 Rationale: F1 23 broadcasts one-way UDP with no replay and no backfill; a session not
 captured is gone permanently. Parsers and schemas will change repeatedly, and raw logs make
@@ -117,23 +138,28 @@ contained all 13 packet types, including four the project cannot yet parse.
 
 ### II. The Capture Path Never Blocks (NON-NEGOTIABLE)
 
-The recorder MUST perform only socket reads and byte appends -- plus, from the writer
-thread and never from the receive loop, one non-blocking forward of each datagram to a
-single loopback port for the live service. That forward MUST NOT wait, retry or raise into
-the capture path: if nothing is listening, or the send fails, the datagram is simply not
-forwarded. Parsing, database access, compression, aggregation, and UI updates are FORBIDDEN
-inside the capture path. Every session MUST record and report its own measured packet
-loss.
+The recorder MUST perform only socket reads, reads of a game's shared memory, reads of its
+settings files at the start of a drive, and byte appends -- plus, from the writer thread and
+never from the receive loop, one non-blocking forward of each datagram to a single loopback
+port for the live service. That forward MUST NOT wait, retry or raise into the capture path:
+if nothing is listening, or the send fails, the datagram is simply not forwarded. Parsing,
+database access, compression, aggregation, and UI updates are FORBIDDEN inside the capture
+path. Every session MUST record and report its own measured packet loss. A thread that reads
+from a game MUST NOT write to the disk. The recorder MUST NOT write to a game's memory,
+files or settings.
 
 Rationale: measured baseline on 2026-09-04 was 82 lost frames (0.205%) at ~108 Hz,
 including one 79-frame gap attributed to a filesystem stall. Any work added to the socket
-loop increases silent, unrecoverable data loss.
+loop increases silent, unrecoverable data loss. Measured 2026-12-30: a test reader that also
+wrote to the disk missed 1.1 % of the values, with gaps of up to 0.5 s.
 
 ### III. Parsers Are Selected by Wire Contract, Never Assumed
 
 Every parser MUST be dispatched on the tuple (packetFormat, packetId, packetVersion) read
 from the packet header. Hardcoding the 2023 format is FORBIDDEN. Unknown tuples MUST be
-logged and skipped — never guessed at, never coerced into a neighbouring parser.
+logged and skipped — never guessed at, never coerced into a neighbouring parser. Data that
+has no such header, like copies of shared memory, gets one from the recorder, with a
+packetFormat that no game uses.
 
 Rationale: keeps F1 24/25/26 support additive rather than a rewrite, and prevents a future
 game patch from silently corrupting historical analysis.
@@ -161,10 +187,11 @@ everywhere braking and cornering occur.
 
 ### VI. Never Present Incomparable Laps Side by Side (NON-NEGOTIABLE)
 
-Any lap time displayed alongside another MUST carry its comparability context: session type,
-car type, assist settings, tyre compound and age, fuel load, weather, track temperature, and
-AI difficulty. "Clean lap" MUST be defined once, MUST branch on session type, and MUST be
-applied uniformly by every statistic in the system.
+Any lap time displayed alongside another MUST carry its comparability context: game, session
+type, car model or car type, assist settings, tyre compound and age, fuel load, weather,
+track temperature, track grip where the game gives it, and AI difficulty. Laps of different
+games MUST NOT be compared. "Clean lap" MUST be defined once, MUST branch on session type,
+and MUST be applied uniformly by every statistic in the system.
 
 Rationale: assists alone change lap time fundamentally, so an unlabelled improvement may be
 a settings change rather than driver progress. Measured 2026-09-04: a Race session recorded
@@ -216,7 +243,9 @@ file handles on actively-written captures and will upload every byte.
   from SessionHistory, FinalClassification, Participants, Session, and TyreSets packets.
   Full-rate telemetry for non-player cars is explicitly out of scope, and remains
   recoverable from raw logs should that decision be revisited.
-- Target platform is F1 23, packet format 2023, at a 60 Hz send rate on Windows.
+- Target platforms are F1 23, packet format 2023, at a 60 Hz send rate, and Assetto Corsa
+  1.16.4 through its shared memory at 62.5 copies per second, on Windows. A type of session is
+  shown only after a real recording of it was checked.
 
 ## Development Workflow
 
@@ -252,4 +281,4 @@ Compliance is verified during `/speckit-analyze` before `/speckit-implement`. An
 task that violates a principle MUST either be revised or accompanied by a documented,
 approved exception recorded in the relevant plan file.
 
-**Version**: 1.5.1 | **Ratified**: 2026-09-04 | **Last Amended**: 2026-12-30
+**Version**: 1.6.0 | **Ratified**: 2026-09-04 | **Last Amended**: 2026-12-31

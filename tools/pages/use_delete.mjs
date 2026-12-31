@@ -165,6 +165,8 @@ export async function deleteChecks(context) {
     const left = before.filter((x) => x.session_uid !== d.session_uid);
     const chosen = newestFirst(left).find((x) => x.num_full_laps > 0);
     const second = fastest(left, d);
+    // Home shows one game at a time, and keeps the one chosen.
+    if (new Set(before.map((x) => x.game)).size > 1) await k.go(`#/?game=${d.game}`);
     await fromSummary(k, d);
     await typeName(k, d.track_name);
     const start = Date.now();

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { WHEEL_NAMES, WHEELS, type ChannelKey, type LapTrace, type Wheel } from "../../api";
 import { Chart, type ChartProps } from "../../draw/Chart";
 import type { Values } from "../../draw/scale";
-import { celsius, number, signed } from "../../format";
+import { celsius, isAssettoCorsa, number, signed } from "../../format";
 import { Toggles } from "../../parts/Toggles";
 import { hasValues, onlyValue, type Name } from "./choices";
 import { bothLines, type Shared } from "./WholeLap";
@@ -80,8 +80,10 @@ export function MoreCharts(
       onChange={setWheel}
     />
   );
+  // Assetto Corsa gives the surface in three parts, and no gap to another car.
+  const assettoCorsa = isAssettoCorsa(props.lap.game);
   const temperatures = [
-    { what: "tyre", title: "Tyre surface", prefix: "tyre_surface" },
+    { what: "tyre", title: assettoCorsa ? "Middle tyre surface" : "Tyre surface", prefix: "tyre_surface" },
     { what: "brake", title: "Brake", prefix: "brake" },
   ] as const;
   const traces = [props.lap, ...(props.reference ? [props.reference] : [])];
@@ -97,7 +99,11 @@ export function MoreCharts(
       {kept.some((value) => value === null) ? wheels : null}
       {temperatures.map(({ what, title, prefix }, i) =>
         kept[i] === undefined ? (
-          <Said key={what} title={`${title} temperature`} text={NOT_RECORDED} />
+          <Said
+            key={what}
+            title={`${title} temperature`}
+            text={assettoCorsa ? "Not available for this car." : NOT_RECORDED}
+          />
         ) : kept[i] !== null ? (
           <Said
             key={what}
@@ -117,7 +123,7 @@ export function MoreCharts(
           />
         ),
       )}
-      <Channel {...props} spec={GAP} />
+      {assettoCorsa ? null : <Channel {...props} spec={GAP} />}
     </>
   );
 }

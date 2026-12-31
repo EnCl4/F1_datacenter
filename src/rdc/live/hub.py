@@ -25,7 +25,7 @@ from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, replace
 from typing import Any
 
-from rdc.capture.status import STATE_LISTENING, STATE_RECORDING
+from rdc.capture.status import GAME_ASSETTO_CORSA, STATE_LISTENING, STATE_RECORDING
 from rdc.config import Paths
 from rdc.live import earlier as earlier_drives
 from rdc.live import messages
@@ -177,8 +177,10 @@ class _Watched:
     recorder_open: bool = False
     since: float | None = None
     recording: int | None = None
-    """The drive that the recorder has a file for."""
+    """The F1 23 drive that the recorder has a file for."""
     service_runs: bool = False
+    assetto_corsa: bool = False
+    """Whether what is recorded now is a drive in Assetto Corsa."""
 
 
 class Hub:
@@ -300,7 +302,9 @@ class Hub:
     def _look(self) -> None:
         status = recorder_status(self._paths.status_path)
         is_open = status["state"] in (STATE_LISTENING, STATE_RECORDING)
-        uid = (status.get("session") or {}).get("uid") if is_open else None
+        session = (status.get("session") or {}) if is_open else {}
+        other = session.get("game") == GAME_ASSETTO_CORSA
+        uid = None if other else session.get("uid")  # its recording isn't read here
 
         path = self._paths.data_dir / STATUS_FILE
         try:
@@ -311,7 +315,7 @@ class Hub:
                 self._service_seen = 0.0
         self._watched = _Watched(
             is_open, status.get("since"), int(uid) if uid else None,
-            time.time() - self._service_seen <= SERVICE_GONE_S,
+            time.time() - self._service_seen <= SERVICE_GONE_S, other,
         )
 
     # ------------------------------------------------------------------ receiving
@@ -615,6 +619,9 @@ class Hub:
         no_service = watched.recorder_open and not watched.service_runs and (
             watched.since is None or time.time() - watched.since > SERVICE_STARTS_S)
         quiet = math.inf if drive is None else now - drive.heard_at
+        if watched.assetto_corsa and quiet > SILENT_S:
+            # It isn't forwarded (spec 012, D13), and the drive shown so far isn't this one.
+            return ("waiting", reading, "assetto_corsa"), None
         if drive is None or quiet > SILENT_S:
             if self._strangers >= STRANGERS and now - self._stranger_at <= SILENT_S:
                 return ("waiting", reading, "unsupported"), None

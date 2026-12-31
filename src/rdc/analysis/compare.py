@@ -19,6 +19,7 @@ from typing import Any
 import duckdb
 
 from rdc.config import Paths
+from rdc.models import GAME_ASSETTO_CORSA, GAME_NAMES
 from rdc.store import catalog, layout
 
 LAP_REF = re.compile(r"^(\d+):(\d+)$")
@@ -36,7 +37,24 @@ CONTEXT_FIELDS = (
     "track_temp_c",
     "ai_difficulty",
 )
-#: Fuel within this many kilograms counts as the same.
+#: The same for Assetto Corsa (feature 012, R4.3). The game is never one of them, because laps
+#: of different games aren't compared.
+AC_CONTEXT_FIELDS = (
+    "session_type_name",
+    "formula",
+    "assists_summary",
+    "tyre",
+    "tyre_age_laps",
+    "tyre_wear_start_pct",
+    "fuel_in_tank_start",
+    "weather_name",
+    "air_temp_c",
+    "track_temp_c",
+    "grip",
+    "ai_difficulty",
+)
+#: Fuel within this many kilograms counts as the same. Only for F1 23: in Assetto Corsa, only
+#: values that look the same on the page count as the same.
 FUEL_TOLERANCE_KG = 1.0
 
 
@@ -103,6 +121,9 @@ def _unavailable(paths: Paths, ref: LapRef) -> CompareError:
 
 
 def sectors_m(lap: dict[str, Any]) -> list[float]:
+    """Where the sectors from the second on begin. Only Assetto Corsa can have more than three."""
+    if lap.get("sectors_start_m") is not None:
+        return lap["sectors_start_m"]
     return [v for v in (lap.get("sector2_start_m"), lap.get("sector3_start_m")) if v is not None]
 
 
@@ -116,8 +137,10 @@ def trace(paths: Paths, ref: LapRef) -> dict[str, Any]:
     return {
         "session_uid": ref.session_uid,
         "lap_number": ref.lap_number,
+        "game": session["game"],
         "track_id": session["track_id"],
         "track_name": session["track_name"],
+        "track_layout": session["track_layout"],
         "track_length_m": session["track_length_m"],
         "lap_time_ms": lap["lap_time_ms"],
         "counts": lap["counts"],
@@ -143,8 +166,36 @@ def default_reference(paths: Paths, lap: LapRef) -> LapRef:
     return LapRef(lap.session_uid, int(best))
 
 
+def check_same_place(lap: dict[str, Any], reference: dict[str, Any]) -> None:
+    """Refuse laps of different games, circuits or layouts. Takes sessions or traces.
+
+    A circuit's number holds its layout.
+    """
+    if lap["game"] != reference["game"]:
+        raise CompareError(
+            "different_games",
+            f"Cannot compare a lap in {GAME_NAMES[lap['game']]} with one in "
+            f"{GAME_NAMES[reference['game']]}: the cars and circuits of each game are different, "
+            f"so the lap times say nothing about your driving",
+            409,
+        )
+    if lap["track_id"] != reference["track_id"]:
+        here, there = lap["track_name"], reference["track_name"]
+        if here == there:  # only the layout tells them apart
+            here = f"{here} ({lap['track_layout'] or 'no layout'})"
+            there = f"{there} ({reference['track_layout'] or 'no layout'})"
+        raise CompareError(
+            "different_circuits",
+            f"Cannot compare a lap at {here} with one at "
+            f"{there}: track distance means a different place on each",
+            409,
+        )
+
+
 def context_of(session: dict[str, Any], lap: dict[str, Any]) -> dict[str, Any]:
-    return {
+    context = {
+        "game": session["game"],
+        "car_name": session["car_name"],
         "session_uid": session["session_uid"],
         "lap_number": lap["lap_number"],
         "started_at": session["started_at"],
@@ -163,14 +214,45 @@ def context_of(session: dict[str, Any], lap: dict[str, Any]) -> dict[str, Any]:
         "counts": lap["counts"],
         "exclusion_reason": lap["exclusion_reason"],
     }
+    if session["game"] == GAME_ASSETTO_CORSA:
+        grip = session["grip"] if lap["grip"] is None else lap["grip"]
+        context |= {
+            "assists_known": bool(session["assists_known"]),
+            "tyre_wear_start_pct": _most_worn(lap),
+            "air_temp_c": session["air_temp_c"],
+            "grip": None if grip is None else round(grip, 2),
+        }
+    return context
+
+
+def _most_worn(lap: dict[str, Any]) -> int | None:
+    """Wear of the most worn tyre when the lap started, in whole % as on the Car page."""
+    wear = [lap[f"tyre_wear_start_{wheel}"] for wheel in ("fl", "fr", "rl", "rr")]
+    return None if None in wear else round(max(wear))
+
+
+def not_known_fields(a: dict[str, Any], b: dict[str, Any]) -> list[str]:
+    """Conditions of Assetto Corsa that neither lap knows, so nobody can say they are the same.
+
+    No AI level isn't one of them: it means that there were no other cars.
+    """
+    missing = [
+        name
+        for name in AC_CONTEXT_FIELDS
+        if name != "ai_difficulty" and a[name] is None and b[name] is None
+    ]
+    if not a["assists_known"] and not b["assists_known"]:
+        missing.append("assists_summary")
+    return missing
 
 
 def differing_fields(a: dict[str, Any], b: dict[str, Any]) -> list[str]:
-    """Which lap-time-relevant conditions differ (FR-014)."""
+    """Which lap-time-relevant conditions differ (FR-014). Both laps are of the same game."""
     differs = []
-    for name in CONTEXT_FIELDS:
+    assetto_corsa = a.get("game") == GAME_ASSETTO_CORSA
+    for name in AC_CONTEXT_FIELDS if assetto_corsa else CONTEXT_FIELDS:
         x, y = a.get(name), b.get(name)
-        if name == "fuel_in_tank_start" and x is not None and y is not None:
+        if not assetto_corsa and name == "fuel_in_tank_start" and x is not None and y is not None:
             if abs(x - y) > FUEL_TOLERANCE_KG:
                 differs.append(name)
         elif x != y:
@@ -199,13 +281,7 @@ def compare(paths: Paths, lap_text: str, reference_text: str | None = None) -> d
     lap_session, ref_session = _session(paths, lap_ref.session_uid), _session(paths, ref_ref.session_uid)
     lap_row, ref_row = _lap(paths, lap_ref), _lap(paths, ref_ref)
 
-    if lap_session["track_id"] != ref_session["track_id"]:
-        raise CompareError(
-            "different_circuits",
-            f"Cannot compare a lap at {lap_session['track_name']} with one at "
-            f"{ref_session['track_name']}: track distance means a different place on each",
-            409,
-        )
+    check_same_place(lap_session, ref_session)
     if not ref_row["lap_time_ms"]:
         raise CompareError(
             "reference_incomplete",
@@ -215,16 +291,19 @@ def compare(paths: Paths, lap_text: str, reference_text: str | None = None) -> d
 
     lap_trace, ref_trace = trace(paths, lap_ref), trace(paths, ref_ref)
     lap_ctx, ref_ctx = context_of(lap_session, lap_row), context_of(ref_session, ref_row)
+    context = {
+        "lap": lap_ctx,
+        "reference": ref_ctx,
+        "differs": differing_fields(lap_ctx, ref_ctx),
+    }
+    if lap_session["game"] == GAME_ASSETTO_CORSA:
+        context["not_known"] = not_known_fields(lap_ctx, ref_ctx)
 
     return {
         "lap": lap_trace,
         "reference": ref_trace,
         "gap": running_gap(lap_trace["channels"], ref_trace["channels"]),
-        "context": {
-            "lap": lap_ctx,
-            "reference": ref_ctx,
-            "differs": differing_fields(lap_ctx, ref_ctx),
-        },
+        "context": context,
     }
 
 
@@ -265,8 +344,9 @@ def laps_at_track(paths: Paths, track_id: int) -> list[dict[str, Any]]:
     def read() -> list[tuple]:
         with catalog.connect(paths) as con:
             return con.execute(
-                f"SELECT s.session_uid, s.started_at, s.session_type_name, s.formula, l.lap_number, "
-                f"l.lap_time_ms, l.counts, l.exclusion_reason "
+                f"SELECT s.session_uid, s.started_at, s.session_type_name, s.game, s.car_name, "
+                f"s.formula, l.lap_number, "
+                f"l.lap_time_ms, l.counts, l.exclusion_reason, l.off_track_ms "
                 f"FROM {catalog.SESSION_VIEW} s JOIN {catalog.LAP_VIEW} l USING (session_uid) "
                 f"WHERE s.track_id = ? ORDER BY s.started_at DESC, l.lap_number",
                 [track_id],
@@ -274,12 +354,12 @@ def laps_at_track(paths: Paths, track_id: int) -> list[dict[str, Any]]:
 
     rows = catalog.read_retrying(read)
     traced = _laps_with_traces(paths)
-    keys = ("session_uid", "started_at", "session_type_name", "formula", "lap_number",
-            "lap_time_ms", "counts", "exclusion_reason")
+    keys = ("session_uid", "started_at", "session_type_name", "game", "car_name", "formula", "lap_number",
+            "lap_time_ms", "counts", "exclusion_reason", "off_track_ms")
     out = []
     for row in rows:
         item = dict(zip(keys, row, strict=True))
-        item["car_type_name"] = catalog.car_type_name(item.pop("formula"))
+        item["car_type_name"] = catalog.car_type_name(item["formula"], item["car_name"])
         item["has_trace"] = (item["session_uid"], item["lap_number"]) in traced
         out.append(item)
     return out
@@ -308,7 +388,7 @@ def _laps_with_traces(paths: Paths, session_uid: str | None = None) -> set[tuple
         with duckdb.connect(":memory:") as con:
             return con.execute(
                 f"SELECT DISTINCT session_uid, lap_number "
-                f"FROM read_parquet({catalog.sql_files(files)})"
+                f"FROM read_parquet({catalog.sql_files(files)}, union_by_name=true)"
             ).fetchall()
 
     try:

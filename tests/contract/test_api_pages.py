@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import shutil
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -18,7 +19,7 @@ from rdc.analysis.zones import zones_for
 from rdc.api.main import create_app
 from rdc.config import Paths
 from rdc.ingest import INGEST_VERSION
-from rdc.store import layout, schema
+from rdc.store import catalog, layout, schema
 
 LENGTH = 1000
 SLOWEST = 500
@@ -56,6 +57,8 @@ class Library:
         recording: bool = True,
         offset: float = 0.0,
         cars: int = 1,
+        session_values: dict | None = None,
+        lap_values: dict | None = None,
     ) -> str:
         started = f"2026-01-{day:02}T10:00:00+00:00"
         counting = {n: ms for n, ms in laps.items() if ms and n not in not_counting}
@@ -67,13 +70,13 @@ class Library:
             "session_type_name": type_name, "ingest_version": version, "num_laps": len(laps),
             "session_category": "race" if type_name == "Race" else "time_trial",
             "best_lap_number": best, "best_lap_ms": best and counting[best],
-        }
+        } | (session_values or {})
         rows = [
             {
                 "session_uid": uid, "lap_number": n, "lap_time_ms": ms, "counts": n in counting,
                 "penalties_s": 0, "pit_status": 0, "under_safety_car": False,
                 "tyre_visual_compound": 16, "tyre_age_laps": n, "car_position": 1,
-            }
+            } | (lap_values or {})
             for n, ms in laps.items()
         ]
         field = [
@@ -156,18 +159,18 @@ def test_circuits(library: Library) -> None:
 
     assert other["track_id"] == 91, "the circuit driven last is first"
     assert set(circuit) == {
-        "track_id", "track_name", "length_m", "drives", "last_at", "outline", "best"
+        "track_id", "track_name", "game", "length_m", "drives", "last_at", "outline", "best"
     }
     assert (circuit["track_name"], circuit["length_m"]) == ("Circuit 90", LENGTH)
     assert circuit["drives"] == 4, "a drive without a full lap isn't counted"
     assert circuit["last_at"] == "2026-01-04T10:00:00+00:00"
     assert circuit["best"] == [
         {"session_uid": uid, "lap_number": lap, "lap_time_ms": ms, "session_type_name": kind,
-         "car_type_name": car}
-        for uid, lap, ms, kind, car in (
-            ("4", 1, 59_000, "Race", "Car type 8"),
-            ("1", 2, 60_000, "Race", "F1 2023"),
-            ("3", 1, 62_000, "Time Trial", "F1 2023"),
+         "car_type_name": car, "formula": formula, "car_name": None}
+        for uid, lap, ms, kind, car, formula in (
+            ("4", 1, 59_000, "Race", "Car type 8", 8),
+            ("1", 2, 60_000, "Race", "F1 2023", 0),
+            ("3", 1, 62_000, "Time Trial", "F1 2023", 0),
         )
     ]
 
@@ -327,7 +330,8 @@ def test_laps_at_a_circuit_say_their_car_type(library: Library) -> None:
     [lap] = library.get("/laps?track_id=90")["items"]
     assert set(lap) == {
         "session_uid", "started_at", "session_type_name", "car_type_name", "lap_number",
-        "lap_time_ms", "counts", "exclusion_reason", "has_trace",
+        "lap_time_ms", "counts", "exclusion_reason", "off_track_ms", "has_trace", "game", "car_name",
+        "formula",
     }
     assert lap["car_type_name"] == "Car type 8"
 
@@ -364,3 +368,21 @@ def test_a_drive_that_is_being_replaced(library: Library) -> None:
     expected = library.get("/circuits"), library.get("/setups")
     layout.session_dir(library.paths, "1").rename(layout.old_session_dir(library.paths, "1"))
     assert (library.get("/circuits"), library.get("/setups")) == expected
+
+
+def test_questions_at_the_same_time_see_their_own_library(tmp_path) -> None:
+    """All queries of a program share one database, each with views of its own."""
+    libraries = [Library(Paths(tmp_path / str(n))) for n in range(3)]
+    for n, library in enumerate(libraries, 1):
+        for drive in range(n):
+            library.drive(str(drive + 1), {1: 60_000 + n})
+
+    def ask(n: int) -> tuple[int, int]:
+        paths = libraries[n % 3].paths
+        with catalog.connect(paths) as con:
+            drives = con.execute("SELECT count(*) FROM sessions").fetchone()[0]
+            return drives, con.execute("SELECT min(lap_time_ms) FROM laps").fetchone()[0]
+
+    with ThreadPoolExecutor(6) as pool:
+        answers = list(pool.map(ask, range(60)))
+    assert answers == [(n % 3 + 1, 60_001 + n % 3) for n in range(60)]

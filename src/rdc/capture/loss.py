@@ -99,3 +99,33 @@ class LossMeter:
         lost = self.frames_lost
         expected = self.frames_seen + self.burst_frames * self.send_ratio
         return 100.0 * lost / expected if expected > 0 else 0.0
+
+
+class CopyMeter:
+    """The same measurement for the copies of a game's shared memory (spec 012, design C1).
+
+    The recorder numbers the steps at which it copies, from 1, and a step that it missed uses up
+    its number too. So the loss is simply the numbers that aren't there, out of all numbers of
+    the recording. In a pause the number stands still.
+    """
+
+    __slots__ = ("copies", "last_number")
+
+    def __init__(self) -> None:
+        self.copies = 0
+        """Numbers that are there."""
+        self.last_number = 0
+
+    def observe(self, number: int) -> None:
+        """Call for each copy of one recording, in order. Number 0 means "no number"."""
+        if number > self.last_number:
+            self.copies += 1
+            self.last_number = number
+
+    @property
+    def frames_lost(self) -> int:
+        return self.last_number - self.copies
+
+    @property
+    def loss_pct(self) -> float:
+        return 100.0 * self.frames_lost / self.last_number if self.last_number else 0.0

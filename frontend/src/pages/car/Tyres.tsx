@@ -1,6 +1,6 @@
 /** "Tyres and brakes": the car with one value per tyre, that value lap by lap, and the circuit. */
 import type { ReactNode } from "react";
-import { WHEEL_NAMES, type Wheel } from "../../api";
+import { WHEEL_NAMES, type LapCarRow, type Wheel } from "../../api";
 import { LapChart } from "../../draw/LapChart";
 import * as format from "../../format";
 import { CarDrawing } from "../../parts/CarDrawing";
@@ -9,14 +9,18 @@ import { Toggles } from "../../parts/Toggles";
 import { Around } from "./Around";
 import { LapBar, LapTimes, type CarLaps } from "./common";
 import {
+  CORNER_NAMES,
   CORNERS,
   DAMAGE,
+  damageWords,
   extremes,
   fixedSentences,
   fixedTyres,
   heat,
   list,
-  METRICS,
+  metricInfo,
+  metricsOf,
+  notAvailable,
   perCorner,
   shareOf,
   tyreSentence,
@@ -27,6 +31,7 @@ import {
 interface TyresProps {
   uid: string;
   data: CarLaps;
+  assettoCorsa: boolean;
   metric: Metric;
   onMetric: (metric: Metric) => void;
   tyre: Wheel;
@@ -34,9 +39,9 @@ interface TyresProps {
   children: ReactNode;
 }
 
-export function Tyres({ uid, data, metric, onMetric, tyre, onTyre, children }: TyresProps) {
+export function Tyres({ uid, data, assettoCorsa, metric, onMetric, tyre, onTyre, children }: TyresProps) {
   const { shown, numbers, lapOf, lap, rows, choose } = data;
-  const { name, unit, digits, channel } = METRICS[metric];
+  const { name, unit, digits, channel } = metricInfo(metric, assettoCorsa);
   const write = (v: number) => format.number(v, digits);
 
   const seriesOf = (m: Metric) =>
@@ -50,7 +55,7 @@ export function Tyres({ uid, data, metric, onMetric, tyre, onTyre, children }: T
   let title: string;
   let detail: string | null;
   if (!all) {
-    title = `No ${name.toLowerCase()} was recorded for this drive.`;
+    title = assettoCorsa ? notAvailable(metric) : `No ${name.toLowerCase()} was recorded for this drive.`;
     detail = null;
   } else if (fixed) {
     const said = fixedSentences(metric, fixed);
@@ -81,6 +86,7 @@ export function Tyres({ uid, data, metric, onMetric, tyre, onTyre, children }: T
 
   const damaged = DAMAGE.filter(([column]) => (car?.[column] ?? 0) > 0);
   const damageKnown = DAMAGE.some(([column]) => car?.[column] != null);
+  const damage = damageWords(car?.car_damage);
   const changes = shown.filter((r) => r.tyre_change_in_lap).map((r) => String(r.lap_number));
 
   // The chosen tyre on top and thick, the rears dashed.
@@ -102,7 +108,7 @@ export function Tyres({ uid, data, metric, onMetric, tyre, onTyre, children }: T
       <div className="car-metrics">
         <Toggles
           label="Value of the tyres"
-          options={(Object.keys(METRICS) as Metric[]).map((m) => [m, METRICS[m].name])}
+          options={metricsOf(assettoCorsa).map((m) => [m, metricInfo(m, assettoCorsa).name] as const)}
           value={metric}
           onChange={onMetric}
         />
@@ -112,7 +118,9 @@ export function Tyres({ uid, data, metric, onMetric, tyre, onTyre, children }: T
           <LapBar data={data} />
           <CarDrawing
             title={`Your car with the ${name.toLowerCase()} of each tyre on lap ${lap}`}
-            tyres={tyres}
+            covered={assettoCorsa}
+            // Without a value in the whole drive, the tyres are plain.
+            tyres={assettoCorsa && !all ? undefined : tyres}
             chosen={tyre}
             onChoose={onTyre}
             damaged={damaged.map(([, part]) => part)}
@@ -128,22 +136,29 @@ export function Tyres({ uid, data, metric, onMetric, tyre, onTyre, children }: T
               </span>
             </div>
           )}
+          {assettoCorsa && metric.startsWith("surface") && <Surface lap={lap} car={car} />}
           <p className="car-damage">
-            {!damageKnown
-              ? `Damage on lap ${lap}: ${format.MISSING}`
-              : damaged.length
-                ? `Damage on lap ${lap}, dashed on the car: ${list(damaged.map(([column, , part]) => `${part.toLowerCase()} ${format.percent(car?.[column], 0)}`))}.`
-                : `No damage on lap ${lap}.`}
+            {assettoCorsa
+              ? damage
+                ? `${damage} on lap ${lap}.`
+                : `Damage on lap ${lap}: not available.`
+              : !damageKnown
+                ? `Damage on lap ${lap}: ${format.MISSING}`
+                : damaged.length
+                  ? `Damage on lap ${lap}, dashed on the car: ${list(damaged.map(([column, , part]) => `${part.toLowerCase()} ${format.percent(car?.[column], 0)}`))}.`
+                  : `No damage on lap ${lap}.`}
           </p>
-          <p className="m s">
-            {metric === "brake"
-              ? "The highest brake temperature of the lap. "
-              : metric === "wear"
-                ? "Wear at the end of the lap. "
-                : "The average of the lap. "}
-            {numbers.length > 1 && !fixed ? "Small numbers show the range over the drive. " : ""}
-            Pick a tyre to follow it in the charts.
-          </p>
+          {assettoCorsa && !all ? null : (
+            <p className="m s">
+              {metric === "brake"
+                ? "The highest brake temperature of the lap. "
+                : metric === "wear"
+                  ? "Wear at the end of the lap. "
+                  : "The average of the lap. "}
+              {numbers.length > 1 && !fixed ? "Small numbers show the range over the drive. " : ""}
+              Pick a tyre to follow it in the charts.
+            </p>
+          )}
         </div>
         <div>
           {!fixed && all && (
@@ -168,7 +183,46 @@ export function Tyres({ uid, data, metric, onMetric, tyre, onTyre, children }: T
           )}
         </div>
       </div>
-      {!fixed && all && channel && <Around uid={uid} lap={lap} metric={metric} tyre={tyre} />}
+      {!fixed && all && channel && (
+        <Around uid={uid} lap={lap} assettoCorsa={assettoCorsa} metric={metric} tyre={tyre} />
+      )}
     </>
+  );
+}
+
+/** The three parts of the surface side by side: together they show how a tyre leans. */
+function Surface({ lap, car }: { lap: number; car: LapCarRow | undefined }) {
+  const parts = ["surface_in", "surface", "surface_out"] as const;
+  if (!CORNERS.some((w) => parts.some((part) => tyreValue(part, w, car, undefined) !== null))) return null;
+  return (
+    <table className="tight s">
+      <caption className="m">Surface temperature on lap {lap}, °C, the average of the lap</caption>
+      <thead>
+        <tr>
+          <th scope="col">Tyre</th>
+          <th scope="col" className="n">
+            Inner
+          </th>
+          <th scope="col" className="n">
+            Middle
+          </th>
+          <th scope="col" className="n">
+            Outer
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {CORNERS.map((w) => (
+          <tr key={w}>
+            <th scope="row">{CORNER_NAMES[w]}</th>
+            {parts.map((part) => (
+              <td key={part} className="n r">
+                {format.number(tyreValue(part, w, car, undefined))}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }

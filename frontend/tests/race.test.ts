@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { RaceCar, RaceResult } from "../src/api.ts";
+import type { LapRow, RaceCar, RaceResult } from "../src/api.ts";
 import * as words from "../src/pages/race/words.ts";
 
 /** A car and a race made for the test. */
@@ -139,4 +139,19 @@ test("tyre sets by compound", () => {
     ]),
     [{ tyre: "Soft", sets: 2, available: 1, mostWorn: 12 }],
   );
+});
+
+test("a race of Assetto Corsa: your place and your pit stops", () => {
+  const lap = (lap_number: number, num_pit_stops: number, lap_time_ms: number | null = 80_000) =>
+    ({ lap_number, num_pit_stops, lap_time_ms, car_position: 3 }) as LapRow;
+  const laps = [lap(1, 0), lap(2, 0), lap(3, 1), lap(4, 1), lap(5, 2), lap(6, 2, null)];
+  assert.deepEqual(words.pitStopLaps(laps), [3, 5]);
+  assert.deepEqual(words.ownHeadline(laps), {
+    title: "You were 3rd after lap 5.",
+    sub: "2 pit stops, on laps 3 and 5.",
+  });
+  assert.deepEqual(words.ownHeadline([lap(1, 0, null)]), {
+    title: "No lap of this race was finished.",
+    sub: "No pit stop.",
+  });
 });

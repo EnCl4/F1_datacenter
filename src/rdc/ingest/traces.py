@@ -29,6 +29,7 @@ This module takes plain numbers, not codec objects, so it can be tested without 
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -91,7 +92,12 @@ EXTRA_CONTINUOUS = (
     *(f"pressure_{w}" for w in _WHEELS),
 )
 EXTRA_DISCRETE = ("off_track",)
-EXTRA = EXTRA_CONTINUOUS + EXTRA_DISCRETE
+#: Only Assetto Corsa has them (feature 012). Last, so that the rows of F1 23 stay the same.
+SURFACE_SIDES = (
+    *(f"tyre_surface_in_{w}" for w in _WHEELS),
+    *(f"tyre_surface_out_{w}" for w in _WHEELS),
+)
+EXTRA = EXTRA_CONTINUOUS + EXTRA_DISCRETE + SURFACE_SIDES
 CHANNELS = BASE_CHANNELS + EXTRA
 _BASE_WIDTH = 13
 
@@ -271,7 +277,7 @@ def resample(
     grid = np.arange(0, end + 1, dtype=np.float64)
 
     out: dict[str, np.ndarray] = {}
-    for name in CONTINUOUS + EXTRA_CONTINUOUS:
+    for name in CONTINUOUS + EXTRA_CONTINUOUS + SURFACE_SIDES:
         values = source[name]
         known = ~np.isnan(values)
         if known.sum() < 2:
@@ -329,3 +335,16 @@ def to_rows(session_uid: str, lap_number: int, trace: dict[str, np.ndarray]) -> 
         columns[name] = [None if math.isnan(v) else float(v) for v in values.tolist()]
     # Every TRACE_SCHEMA column is present; channels this writer does not produce yet are null.
     return {name: columns.get(name, [None] * n) for name in TRACE_SCHEMA.names}
+
+
+def merge(session_uid: str, traces: Iterable[tuple[int, dict[str, np.ndarray]]]) -> dict | None:
+    """The rows of all laps of a session, given as (lap number, trace). None without any."""
+    merged: dict[str, list] | None = None
+    for number, trace in traces:
+        columns = to_rows(session_uid, number, trace)
+        if merged is None:
+            merged = columns
+        else:
+            for name, values in columns.items():
+                merged[name].extend(values)
+    return merged

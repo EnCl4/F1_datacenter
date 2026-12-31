@@ -27,6 +27,9 @@ STATE_RECORDING = "recording"
 STATE_STOPPED = "stopped"
 STATE_ERROR = "error"
 
+GAME_F1_23 = "f1_23"
+GAME_ASSETTO_CORSA = "assetto_corsa"
+
 
 @dataclass
 class SessionStatus:
@@ -35,6 +38,20 @@ class SessionStatus:
     session_type: int
     current_lap: int
     started_late: bool
+    game: str = GAME_F1_23
+    circuit: str | None = None
+    """The game's own short names, ``<circuit>/<layout>`` if there are several layouts. Only for
+    a game without numbers for them: its ``track_id`` is -1 and its ``session_type`` 0."""
+
+    car: str | None = None
+
+
+def unknown_memory_message(version: str) -> str:
+    """Assetto Corsa shows its values in a layout that this build doesn't know (R1.11)."""
+    return (
+        f"this version of Assetto Corsa isn't known (shared memory {version or 'unnamed'}): "
+        f"the drive is saved, but can't be shown yet"
+    )
 
 
 @dataclass

@@ -23,6 +23,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from rdc.capture.loss import LossMeter
+from rdc.capture.memory import MemoryRecorder, MemorySource
 from rdc.capture.rawlog import RawLogWriter
 from rdc.capture.status import (
     STATE_ERROR,
@@ -44,6 +45,11 @@ RECV_BUFFER = 4096
 SOCKET_TIMEOUT = 0.5
 QUEUE_MAXSIZE = 16384
 STATUS_INTERVAL = 0.5
+
+#: The last drive of the memory reader, next to the status file (spec 012).
+MEMORY_STATE_FILE = "recorder-ac.json"
+#: F1 23 counts as silent after this many seconds without a packet of its session.
+F1_SILENT_AFTER = 1.0
 
 #: Exit codes, per contracts/cli.md.
 EXIT_OK = 0
@@ -121,6 +127,7 @@ class Recorder:
         host: str = "0.0.0.0",
         queue_maxsize: int = QUEUE_MAXSIZE,
         forward_port: int = 0,
+        memory: MemorySource | None = None,
     ) -> None:
         self.raw_dir = Path(raw_dir)
         self.status_path = Path(status_path)
@@ -146,6 +153,14 @@ class Recorder:
         self._forward: socket.socket | None = None
         self.forwarded = 0
         self.forward_errors = 0
+
+        # Feature 012: a second game, with threads and recordings of its own.
+        self.memory: MemoryRecorder | None = None
+        if memory is not None:
+            state_path = self.status_path.with_name(MEMORY_STATE_FILE)
+            self.memory = MemoryRecorder(self.raw_dir, state_path, memory)
+        self._f1_seen: tuple[int, int] | None = None
+        self._f1_seen_at = 0.0
 
     # ---------------------------------------------------------------- preflight
 
@@ -213,6 +228,7 @@ class Recorder:
         status_thread = threading.Thread(target=self._status_loop, name="rdc-status", daemon=True)
         writer_thread.start()
         status_thread.start()
+        self._start_memory()
 
         try:
             self._receive_loop()
@@ -226,9 +242,25 @@ class Recorder:
             if self._forward is not None:
                 self._forward.close()
             self._close_session()
+            self._stop_memory()
             clear_status(self.status_path)
 
         return RecorderResult(EXIT_OK, sessions=self.sessions)
+
+    def _start_memory(self) -> None:
+        """The memory reader may fail, but never the recording of F1 23 with it."""
+        try:
+            if self.memory is not None:
+                self.memory.start()
+        except Exception:
+            log.exception("could not start the memory reader")
+
+    def _stop_memory(self) -> None:
+        try:
+            if self.memory is not None:
+                self.memory.stop()
+        except Exception:
+            log.exception("could not stop the memory reader")
 
     # ---------------------------------------------------------------- the hot path
 
@@ -390,8 +422,21 @@ class Recorder:
             write_status(self.status_path, self.snapshot())
             self._stop.wait(STATUS_INTERVAL)
 
+    def _memory_was_last(self, cur: SessionRecord) -> bool:
+        """Whether the memory reader is the one that still gets data; F1 23 if both do."""
+        now = time.monotonic()
+        seen = (cur.session_uid, cur.packets)
+        if seen != self._f1_seen:
+            self._f1_seen, self._f1_seen_at = seen, now
+        silent = now - self._f1_seen_at > F1_SILENT_AFTER
+        return silent and self.memory.last_copy_at > self._f1_seen_at
+
     def snapshot(self) -> RecorderStatus:
         cur = self.current
+        memory = self.memory
+        drive = memory.snapshot() if memory is not None else None
+        if drive is not None and cur is not None and not self._memory_was_last(cur):
+            drive = None
         session = None
         state = STATE_LISTENING
         if cur is not None:
@@ -403,6 +448,9 @@ class Recorder:
                 current_lap=cur.current_lap,
                 started_late=cur.started_late,
             )
+        if drive is not None:
+            state = STATE_RECORDING
+            session = drive
 
         try:
             free = shutil.disk_usage(self.raw_dir).free
@@ -415,18 +463,24 @@ class Recorder:
                 f"{self.dropped_by_backpressure} packet(s) dropped: the disk could not "
                 f"keep up with the telemetry stream"
             )
+        elif memory is not None and memory.message:
+            message = memory.message
         elif 0 < free < WARN_FREE_BYTES:
             message = f"only {free / 1024**3:.1f} GB free; about {free / 1.3e9:.1f} hours left"
+
+        loss_pct = cur.loss_pct if cur else 0.0
+        if drive is not None:
+            loss_pct = memory.loss_pct
 
         return RecorderStatus(
             state=state,
             since=self._started_at,
             session=session,
-            packets=self.total_packets,
-            bytes=self.total_bytes,
-            loss_pct=round(cur.loss_pct, 4) if cur else 0.0,
+            packets=self.total_packets + (memory.total_copies if memory else 0),
+            bytes=self.total_bytes + (memory.total_bytes if memory else 0),
+            loss_pct=round(loss_pct, 4),
             queue_high_water=self.queue_high_water,
             free_disk_gb=round(free / 1024**3, 1),
-            sessions_recorded=len(self.sessions),
+            sessions_recorded=len(self.sessions) + (memory.drives_recorded if memory else 0),
             message=message,
         )

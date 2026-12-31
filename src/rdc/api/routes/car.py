@@ -16,6 +16,8 @@ from fastapi import APIRouter, Request
 
 from rdc.analysis import car as car_data
 from rdc.config import Paths
+from rdc.ingest.ac.names import FIRST_NUMBER
+from rdc.models import GAME_ASSETTO_CORSA, GAME_F1_23
 from rdc.store import layout
 from rdc.store.delete import DeleteError, delete_session
 from rdc.store.lock import WriteLockBusy, write_lock
@@ -75,8 +77,9 @@ async def deleted_drives(request: Request) -> dict[str, Any]:
         "items": [
             asdict(n)
             | {
-                "track_name": track_name(n.track_id),
-                "session_type_name": session_type_name(n.session_type),
+                "game": GAME_ASSETTO_CORSA if n.track_id >= FIRST_NUMBER else GAME_F1_23,
+                "track_name": n.track_name or track_name(n.track_id),
+                "session_type_name": n.session_type_name or session_type_name(n.session_type),
             }
             for n in notes
             if n.session_uid not in there

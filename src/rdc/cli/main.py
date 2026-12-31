@@ -164,6 +164,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def cmd_record(args: argparse.Namespace) -> int:
+    from rdc.capture.memory import MemorySource
     from rdc.capture.recorder import Recorder
 
     paths = load_paths(args.data_dir, allow_sync_root=args.allow_sync_root)
@@ -173,6 +174,7 @@ def cmd_record(args: argparse.Namespace) -> int:
         port=args.port,
         host=args.host,
         forward_port=args.forward_port,
+        memory=MemorySource(),
     )
 
     def handle(_sig: int, _frame: object) -> None:

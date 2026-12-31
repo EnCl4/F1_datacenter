@@ -2,7 +2,7 @@
  * The page's address (design 4.6): the only place that says which page, drive and lap are
  * shown, so that reload, "back" and the summary after a drive work.
  *
- *   #/   #/drive/<uid>   #/lap/<uid>/<lap>?…   #/car/<uid>/<lap>?…   #/race/<uid>?…   #/month/2026-12
+ *   #/?game=…   #/drive/<uid>   #/lap/<uid>/<lap>?…   #/car/<uid>/<lap>?…   #/race/<uid>?…   #/month/2026-12
  *   #/live?view=drive|all
  *
  * Changing page, drive, lap or month adds a step to the browser's history. Changing
@@ -13,7 +13,7 @@ import { useMemo, useSyncExternalStore } from "react";
 export type Page = "home" | "drive" | "lap" | "car" | "race" | "month" | "live";
 
 /** Everything that can stand after "?". */
-export const PARAMS = ["view", "against", "zone", "from", "to", "rival", "show"] as const;
+export const PARAMS = ["view", "against", "zone", "from", "to", "rival", "show", "game"] as const;
 export type Param = (typeof PARAMS)[number];
 export type Params = Partial<Record<Param, string>>;
 /** A value sets the parameter, `null` removes it, a parameter not named is left alone. */
@@ -135,6 +135,15 @@ let lastDrive: string | null = null;
 /* What is shown while nothing was chosen. It isn't kept: a newer drive takes its place. */
 let shownDrive: string | null = null;
 const listeners = new Set<() => void>();
+
+/* The game chosen on Home. The links to Home don't name it, so it is kept here. */
+let lastGame: string | null = null;
+
+export const rememberedGame = (): string | null => lastGame;
+
+export function rememberGame(game: string): void {
+  lastGame = game;
+}
 
 const stateDrive = (): string | null =>
   (window.history.state as { drive?: string } | null)?.drive ?? null;

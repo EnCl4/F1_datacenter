@@ -42,6 +42,7 @@ from tkinter import font as tkfont
 from tkinter import messagebox
 
 from rdc.capture.status import (
+    GAME_ASSETTO_CORSA,
     STATE_ERROR,
     STATE_LISTENING,
     STATE_RECORDING,
@@ -52,6 +53,7 @@ from rdc.capture.status import (
     write_status,
 )
 from rdc.config import ConfigError, Paths, load_paths
+from rdc.ingest import recorded
 from rdc.launcher.marks import Marks
 from rdc.launcher.question import (
     AMBER,
@@ -69,6 +71,7 @@ from rdc.launcher.question import (
     start_time,
 )
 from rdc.live.config import STATUS_FILE as LIVE_STATUS_FILE
+from rdc.models import GAME_NAMES
 from rdc.store.window import STATE_CHOOSING, clear_window, read_window, write_window
 from rdc.wire.f1_2023 import enums
 
@@ -384,6 +387,8 @@ class LauncherApp:
     _pages: tuple[subprocess.Popen, ...] = ()
     """What "Live page" started and hasn't ended yet. One of them may be the library."""
     _page_quiet_until = 0.0
+    _circuit_named: tuple[str, str] | None = None
+    """An Assetto Corsa drive and the name of its circuit, once its recording said it."""
 
     def __init__(self, paths: Paths, port: int) -> None:
         self.paths = paths
@@ -972,10 +977,8 @@ class LauncherApp:
         self.page_button.configure(state="normal" if running else "disabled")
 
         if state == STATE_RECORDING and (session := status.get("session")):
-            track = enums.track_name(session.get("track_id", -1))
-            stype = enums.session_type_name(session.get("session_type", 0))
             lap = session.get("current_lap", 0)
-            detail = f"{track}, {stype}"
+            detail = self._where(session)
             if lap:
                 detail += f", lap {lap}"
 
@@ -1002,6 +1005,26 @@ class LauncherApp:
 
         else:
             self._set(DIM, "Starting…", "", "", line=self._next_line())
+
+    def _where(self, session: dict) -> str:
+        """The circuit and type of an F1 23 drive; the game and circuit of another, whose
+        types of session the status doesn't name."""
+        if session.get("game") != GAME_ASSETTO_CORSA:
+            track = enums.track_name(session.get("track_id", -1))
+            return f"{track}, {enums.session_type_name(session.get('session_type', 0))}"
+        circuit = self._circuit(session)
+        game = GAME_NAMES[GAME_ASSETTO_CORSA]
+        return f"{game}, {circuit}" if circuit else game
+
+    def _circuit(self, session: dict) -> str:
+        """The name the game shows, or its short name while the recording doesn't say it."""
+        uid = str(session.get("uid"))
+        if self._circuit_named is None or self._circuit_named[0] != uid:
+            name = recorded.circuit_name(self.paths, uid)
+            if name is None:
+                return str(session.get("circuit") or "")
+            self._circuit_named = uid, name
+        return self._circuit_named[1]
 
     def _set(
         self,

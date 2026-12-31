@@ -142,7 +142,12 @@ export function AfterDrive({ drive, address, go, setParams, askDelete }: PagePro
         </div>
         {/* Loading and a failure are said once, at the left. */}
         {zones.data ? (
-          <ZoneRanking zones={zones.data} counting={drive.num_counting_laps > 0} go={go} />
+          <ZoneRanking
+            zones={zones.data}
+            counting={drive.num_counting_laps > 0}
+            assettoCorsa={format.isAssettoCorsa(drive.game)}
+            go={go}
+          />
         ) : null}
       </div>
 
@@ -162,6 +167,7 @@ export function AfterDrive({ drive, address, go, setParams, askDelete }: PagePro
                   laps={items}
                   stints={stints.data?.items ?? []}
                   race={race}
+                  assettoCorsa={format.isAssettoCorsa(drive.game)}
                   onLap={onLap}
                 />
               )}

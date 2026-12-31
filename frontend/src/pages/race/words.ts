@@ -2,7 +2,7 @@
  * What the Race page writes and draws from the server's answer (design 4.2): it chooses
  * and words the server's numbers. No JSX here: `npm test` loads this file.
  */
-import type { RaceCar, RaceEvent, RaceResult, TyreSetRow } from "../../api.ts";
+import type { LapRow, RaceCar, RaceEvent, RaceResult, TyreSetRow } from "../../api.ts";
 import type { LapRun } from "../../draw/LapChart.tsx";
 import { celsius, lapTime, MISSING, ordinal, plural, seconds } from "../../format.ts";
 
@@ -60,6 +60,32 @@ export function headline(race: RaceResult): { title: string; sub: string } {
   else sub.push(`${plural(pits.length, "pit stop")}, after ${pits.length > 1 ? "laps" : "lap"} ${list(pits)}.`);
   if (!race.finished) sub.push(`The recording ends there; the race has ${race.total_laps} laps.`);
   return { title, sub: sub.join(" ") };
+}
+
+// --- a race of Assetto Corsa ----------------------------------------------------------
+// Only your own car is recorded, so the page works from your laps (feature 012, R5.7).
+
+export const OTHERS_NOT_RECORDED =
+  "The other cars of Assetto Corsa aren't recorded, so there are no gaps and no lap times of theirs.";
+
+/** The laps on which you went into your pit box. The game counts the times you did. */
+export const pitStopLaps = (laps: readonly LapRow[]): number[] =>
+  laps
+    .filter((lap, i) => (lap.num_pit_stops ?? 0) > (laps[i - 1]?.num_pit_stops ?? 0))
+    .map((lap) => lap.lap_number);
+
+export function ownHeadline(laps: readonly LapRow[]): { title: string; sub: string } {
+  const last = laps.filter((lap) => lap.lap_time_ms !== null).at(-1);
+  const title = !last
+    ? "No lap of this race was finished."
+    : last.car_position
+      ? `You were ${ordinal(last.car_position)} after lap ${last.lap_number}.`
+      : `The recording ends after lap ${last.lap_number}.`;
+  const pits = pitStopLaps(laps);
+  const sub = pits.length
+    ? `${plural(pits.length, "pit stop")}, on ${pits.length > 1 ? "laps" : "lap"} ${list(pits)}.`
+    : "No pit stop.";
+  return { title, sub };
 }
 
 /** Where a car ended up against you, in words. "" for your own car. */

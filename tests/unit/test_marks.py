@@ -1,11 +1,13 @@
 """Which drive is saved and which unwanted (feature 009, design D2 and 5.1).
 
 The rates are the ones measured: about 350 packets per second while driving, at most 23 in
-the game's menus, none while paused.
+the game's menus, none while paused. Assetto Corsa (feature 012): 62.5 copies per second while
+driving, 1 in a pause.
 """
 
 from __future__ import annotations
 
+from rdc.capture.status import GAME_ASSETTO_CORSA, GAME_F1_23
 from rdc.launcher.marks import Marks
 
 A, B = "1111", "2222"
@@ -17,20 +19,25 @@ class Game:
 
     def __init__(self, marks: Marks, since: float = 1000.0) -> None:
         self.marks, self.since = marks, since
-        self.now, self.packets, self.uid = 0.0, 0, None
+        self.now, self.packets, self.uid = 0.0, 0.0, None
+        self.game: str | None = None
+        """None: a status of a recorder that only knew F1 23."""
         self.last: dict = {}
 
     def step(self, uid: str | None, per_second: float, steps: int = 1) -> None:
         for _ in range(steps):
             self.now += STEP
-            self.packets += round(per_second * STEP)
+            self.packets += per_second * STEP
             self.uid = uid
+            session = {"uid": uid} if uid else None
+            if session and self.game:
+                session["game"] = self.game
             self.last = {
                 "state": "recording" if uid else "listening",
                 "since": self.since,
                 "updated_at": self.since + self.now,
-                "packets": self.packets,
-                "session": {"uid": uid} if uid else None,
+                "packets": round(self.packets),
+                "session": session,
             }
             self.marks.status(self.last, self.now)
 
@@ -263,3 +270,65 @@ def test_listening_names_no_drive() -> None:
     g.step(None, 0)
     assert marks.drive is None
     assert marks.mark(A) is True
+
+
+# ---------------------------------------------------------------- each game has its own limit
+
+
+def ac() -> tuple[Marks, Game]:
+    marks, g = game()
+    g.game = GAME_ASSETTO_CORSA
+    return marks, g
+
+
+def test_a_drive_of_assetto_corsa_is_marked_at_its_rate() -> None:
+    marks, g = ac()
+    g.press()
+    g.step(A, 62.5, 4)
+    assert marks.arrives(g.now)
+    assert marks.mark(A) is False
+    g.step(A, 1)
+    g.press()  # on again, in a pause
+    assert marks.mark(A) is True
+
+
+def test_a_paused_drive_of_assetto_corsa_is_not_marked() -> None:
+    """Not by its own copies, nor with F1 23 in its menus at the same time."""
+    marks, g = ac()
+    g.step(A, 62.5, 4)
+    for per_second in (1, 2, 25):
+        g.step(A, per_second, 4)
+        assert not marks.arrives(g.now)
+    g.press()  # only the position changes
+    assert marks.mark(A) is True
+    g.step(A, 62.5, 1)
+    assert marks.mark(A) is False
+
+
+def test_the_limit_of_assetto_corsa_is_40_copies_per_second() -> None:
+    marks, g = ac()
+    g.press()
+    g.step(A, 38, 4)
+    assert marks.mark(A) is None
+    g.step(A, 40, 1)
+    assert marks.mark(A) is False
+
+
+def test_the_limit_of_f1_23_did_not_move_with_it() -> None:
+    marks, g = game()
+    g.game = GAME_F1_23
+    g.press()
+    g.step(A, 62.5, 4)
+    assert marks.mark(A) is None
+    g.step(A, 100, 1)
+    assert marks.mark(A) is False
+
+
+def test_the_limit_follows_the_game_of_the_drive_that_is_named() -> None:
+    marks, g = game()
+    g.drive(A)
+    g.pause()
+    g.press()
+    g.game = GAME_ASSETTO_CORSA
+    g.step(B, 62.5, 2)
+    assert (marks.mark(A), marks.mark(B)) == (True, False)

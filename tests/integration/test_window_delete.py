@@ -38,7 +38,7 @@ from rdc.ingest.pipeline import run_ingest
 from rdc.store import catalog, delete, journal, layout, notes
 from rdc.store.delete import DeleteError, delete_session, delete_window_drives
 from rdc.store.lock import write_lock
-from rdc.store.notes import Note, notes_path, read_notes
+from rdc.store.notes import FIELDS, Note, notes_path, read_notes
 from tests.integration.test_ingest_child import A, B, C, name_of, write_log
 
 REPO = Path(__file__).parents[2]
@@ -835,7 +835,9 @@ def test_the_note_has_the_values_of_the_list(new: Paths) -> None:
     listed = {drive.session_uid: drive.to_dict() for drive in recorded.drives_since(new, SINCE)}
     run(new, A, B)
     for note in read_notes(new):
-        assert listed[note.session_uid].items() >= asdict(note).items()
+        # The names are only in a note of Assetto Corsa (feature 012).
+        values = {name: v for name, v in asdict(note).items() if v is not None}
+        assert values.keys() == FIELDS and listed[note.session_uid].items() >= values.items()
 
 
 if __name__ == "__main__":

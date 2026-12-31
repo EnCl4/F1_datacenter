@@ -84,7 +84,8 @@ export function DeleteDrive({
       <form onSubmit={submit}>
         <h2 id="delete-title">Delete this drive?</h2>
         <p>
-          {drive.track_name}, {format.sessionType(drive.session_type_name).toLowerCase()},{" "}
+          {format.gameName(drive.game)}, {drive.track_name},{" "}
+          {format.sessionType(drive.session_type_name).toLowerCase()},{" "}
           {drive.car_type_name ? `${drive.car_type_name}, ` : ""}
           {format.dayLong(drive.started_at)} at {format.clock(drive.started_at)},{" "}
           {format.plural(drive.num_full_laps, "lap")}

@@ -1,11 +1,12 @@
 /**
  * Car (R8): the tyres and brakes, fuel and battery, the setup and every value of a drive.
  * The lap, the view and the value of the tyres are in the address:
- * `#/car/<uid>/<lap>?view=tyres&show=core`.
+ * `#/car/<uid>/<lap>?view=tyres&show=core`. Assetto Corsa gives no setup.
  */
 import { useState } from "react";
 import { ask, useAnswer, type Wheel } from "../api";
 import type { PageProps } from "../App";
+import { isAssettoCorsa } from "../format";
 import { Head } from "../parts/Head";
 import { Shown } from "../parts/Shown";
 import { Toggles } from "../parts/Toggles";
@@ -14,7 +15,7 @@ import { carLaps } from "./car/common";
 import { Fuel } from "./car/Fuel";
 import { Setup } from "./car/Setup";
 import { Tyres } from "./car/Tyres";
-import { isMetric } from "./car/values";
+import { isMetric, metricsOf } from "./car/values";
 
 type View = "tyres" | "fuel" | "setup" | "all";
 
@@ -24,8 +25,10 @@ export function Car({ drive, drives, address, go, setParams }: PageProps) {
   const laps = useAnswer(ask.laps(uid));
   const [tyre, setTyre] = useState<Wheel>("fl");
 
+  const assettoCorsa = isAssettoCorsa(drive.game);
   const { view: asked, show } = address.params;
-  const view: View = asked === "fuel" || asked === "setup" || asked === "all" ? asked : "tyres";
+  const view: View =
+    asked === "fuel" || (asked === "setup" && !assettoCorsa) || asked === "all" ? asked : "tyres";
   const battery = car.data?.laps.some((r) => r.ers_start_mj !== null) ?? true;
   const views = (
     <Toggles<View>
@@ -33,7 +36,7 @@ export function Car({ drive, drives, address, go, setParams }: PageProps) {
       options={[
         ["tyres", "Tyres and brakes"],
         ["fuel", battery ? "Fuel and battery" : "Fuel"],
-        ["setup", "Setup"],
+        ...(assettoCorsa ? [] : [["setup", "Setup"] as const]),
         ["all", "All values"],
       ]}
       value={view}
@@ -66,17 +69,24 @@ export function Car({ drive, drives, address, go, setParams }: PageProps) {
   );
   if (view === "all") {
     return (
-      <AllValues rows={data.rows} lapOf={data.lapOf}>
+      <AllValues rows={data.rows} lapOf={data.lapOf} assettoCorsa={assettoCorsa}>
         {views}
       </AllValues>
     );
   }
-  if (view === "fuel") return <Fuel data={data}>{views}</Fuel>;
+  if (view === "fuel") {
+    return (
+      <Fuel data={data} game={drive.game}>
+        {views}
+      </Fuel>
+    );
+  }
   return (
     <Tyres
       uid={uid}
       data={data}
-      metric={isMetric(show) ? show : "core"}
+      assettoCorsa={assettoCorsa}
+      metric={isMetric(show) && metricsOf(assettoCorsa).includes(show) ? show : "core"}
       onMetric={(metric) => setParams({ show: metric })}
       tyre={tyre}
       onTyre={setTyre}

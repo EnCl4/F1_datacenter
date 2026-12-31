@@ -86,6 +86,7 @@ def test_a_real_race(paths, fixture_path, ingested) -> None:
     assert drive.to_dict() == {
         "session_uid": REFERENCE_UID,
         "started_at": "2026-09-04T11:04:12Z",
+        "game": "f1_23",
         "track_id": 16,
         "track_name": "Interlagos",
         "session_type": 10,

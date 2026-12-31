@@ -307,17 +307,11 @@ def _reference(paths: Paths, session: dict[str, Any], ref: LapRef) -> _Reference
     """A lap of any drive at this circuit, chosen by the driver.
 
     Raises:
-        CompareError: the lap doesn't exist, is at another circuit, wasn't completed or has
+        CompareError: the lap doesn't exist, is of another game or circuit, wasn't completed or has
             no trace; the same errors as ``compare``.
     """
     lap = compare.trace(paths, ref)
-    if lap["track_id"] != session["track_id"]:
-        raise CompareError(
-            "different_circuits",
-            f"Cannot compare a lap at {session['track_name']} with one at "
-            f"{lap['track_name']}: track distance means a different place on each",
-            409,
-        )
+    compare.check_same_place(session, lap)
     if not lap["lap_time_ms"]:
         raise CompareError(
             "reference_incomplete",

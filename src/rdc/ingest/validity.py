@@ -9,6 +9,9 @@ corners, and manufactures false personal bests.
 Computed once here during ingest and stored on the lap, so no client can re-derive it
 differently. That is why the API returns every lap with its ``exclusion_reason`` rather
 than a pre-filtered list.
+
+Assetto Corsa has a rule of its own (feature 012): it says how many wheels are off the track,
+but it doesn't invalidate a lap in the way F1 23 does.
 """
 
 from __future__ import annotations
@@ -18,6 +21,7 @@ from rdc.models import (
     EXCLUSION_IN_LAP,
     EXCLUSION_INCOMPLETE,
     EXCLUSION_INVALIDATED,
+    EXCLUSION_OFF_TRACK,
     EXCLUSION_OUT_LAP,
     EXCLUSION_PIT,
     EXCLUSION_SAFETY_CAR,
@@ -81,6 +85,33 @@ def evaluate(
     # Unknown category: be conservative rather than inventing a personal best.
     if not valid:
         return False, EXCLUSION_INVALIDATED
+    return True, None
+
+
+def evaluate_ac(
+    *,
+    session_category: str,
+    lap_number: int,
+    lap_time_ms: int | None,
+    recorded: bool,
+    in_pit: bool,
+    off_track_ms: int | None,
+) -> tuple[bool, str | None]:
+    """The same for a lap in Assetto Corsa (design 012, 5.2).
+
+    ``recorded``: whether all of it was. In a missing stretch, the car may have been off the
+    track or in the pit lane, so nobody can say that the lap was clean.
+    """
+    if lap_time_ms is None or lap_time_ms <= 0:
+        return False, EXCLUSION_INCOMPLETE
+    if in_pit:
+        return False, EXCLUSION_PIT
+    if off_track_ms:
+        return False, EXCLUSION_OFF_TRACK
+    if not recorded:
+        return False, EXCLUSION_INCOMPLETE
+    if session_category == RACE and lap_number <= 1:
+        return False, EXCLUSION_FIRST_LAP
     return True, None
 
 

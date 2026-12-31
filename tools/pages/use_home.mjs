@@ -2,17 +2,20 @@
 // the server's answers.
 import { several } from "./use_choose.mjs";
 import {
-  dayShort, lapTime, localDay, localMonth, minutes, monthName, must, notRun, plural, same, sessionType,
-  zoneDiff,
+  dayShort, gameName, gameOf, lapTime, localDay, localMonth, minutes, monthName, must, notRun, plural, same,
+  sessionType, zoneDiff,
 } from "./util.mjs";
 
 const seconds = (ms) => (Math.abs(ms) / 1000).toFixed(2);
 const newestFirst = (drives) => [...drives].sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
-const comparable = (d) => `${d.track_id}|${d.session_type_name}|${d.formula}`;
+const comparable = (d) => `${gameOf(d)}|${d.track_id}|${d.session_type_name}|${d.formula}`;
+/** Home shows one game at a time. These checks are made on F1 23, where the library has it. */
+const homeGame = (drives) => (drives.all.some((d) => gameOf(d) === "f1_23") ? "f1_23" : gameOf(drives.all[0]));
+const homeAddress = (drives) => `#/?game=${homeGame(drives)}`;
 
 /** The newest drive with a counting lap, its zones, and the zone and lap Home has to name. */
 async function headline({ drives, api }) {
-  const list = newestFirst(drives.full);
+  const list = newestFirst(drives.full.filter((d) => gameOf(d) === homeGame(drives)));
   const drive = list.find((d) => d.num_counting_laps > 0) ?? list[0];
   const zones = await api.once(`sessions/${drive.session_uid}/zones`);
   let zone = null;
@@ -36,10 +39,10 @@ async function home(k) {
 
   await k.check("R3.1,R3.2", "the newest drive with a counting lap, its zone to work on, and that zone's lap", async () => {
     const { drive, zone, lap } = await headline(k);
-    await k.go("#/");
+    await k.go(homeAddress(drives));
     const counts = drive.num_counting_laps > 0;
     const first = await k.text(".last p.m");
-    for (const part of [drive.track_name, sessionType(drive.session_type_name).toLowerCase(), drive.car_type_name]) {
+    for (const part of [gameName(drive.game), drive.track_name, sessionType(drive.session_type_name).toLowerCase(), drive.car_type_name]) {
       must(first?.includes(part), `the line above the headline lacks "${part}": ${first}`);
     }
     if (!counts) return "no drive with a counting lap";
@@ -58,7 +61,7 @@ async function home(k) {
     const usual = zoneDiff(zone.usual_loss_ms).replace(" s", "");
     const loss = lap.zones.find((v) => v.number === zone.number).loss_ms;
     const here = zoneDiff(loss).replace(" s", "");
-    await k.go("#/");
+    await k.go(homeAddress(drives));
     must((await k.text(".last")).includes(`About ${usual.replace("+", "")} s there`), `Home does not say ${usual}`);
     await k.go(`#/drive/${drive.session_uid}`);
     const row = (await k.texts("button.crow")).find((t) => t.startsWith(`${zone.number} `));
@@ -79,9 +82,10 @@ async function home(k) {
   });
 
   await k.check("R3.3", "every circuit with a full lap, at one scale, with best lap, drives and last date", async () => {
-    const circuits = (await api("circuits")).items;
-    same([...new Set(drives.full.map((d) => d.track_name))].sort(), circuits.map((c) => c.track_name).sort(), "circuits with a full lap against the server's circuits");
-    await k.go("#/");
+    const every = (await api("circuits")).items;
+    same([...new Set(drives.full.map((d) => d.track_id))].sort(), every.map((c) => c.track_id).sort(), "circuits with a full lap against the server's circuits");
+    const circuits = every.filter((c) => gameOf(c) === homeGame(drives));
+    await k.go(homeAddress(drives));
     const cards = await tab.run(() => window.$$(".wall > button").map((b) => {
       const svg = b.querySelector("svg");
       const box = svg.querySelector("path").getBBox();
@@ -113,10 +117,10 @@ async function home(k) {
   });
 
   await k.check("R3.5", "a drive opened from its circuit shows its summary", async () => {
-    const circuits = (await api("circuits")).items;
+    const circuits = (await api("circuits")).items.filter((c) => gameOf(c) === homeGame(drives));
     for (const [i, c] of circuits.slice(0, 3).entries()) {
       const here = newestFirst(drives.full.filter((d) => d.track_id === c.track_id));
-      await k.go("#/");
+      await k.go(homeAddress(drives));
       await tab.click((n) => window.$$(".wall > button")[n], i);
       await tab.until(() => !!document.querySelector("section.open .row button"), [], "the circuit opened");
       const buttons = await k.texts("section.open .row button");
@@ -231,7 +235,7 @@ export function expectedMonth(full, notes, m) {
       const several = here.length > 1 ? `, ${here.length} drives` : "";
       const end = here[0].full_laps !== undefined ? ", deleted"
         : here.some((d) => bests.has(d.session_uid)) ? " new best" : "";
-      return [day, `${here[0].track_name} ${plural(lapsOf(here), "lap")}${several}${end}`];
+      return [day, `${here[0].track_name} ${gameName(here[0].game)} ${plural(lapsOf(here), "lap")}${several}${end}`];
     });
   const better = list.filter((d) => bests.has(d.session_uid));
   const word = plural(new Set(all.map((d) => localDay(d.started_at))).size, "day");
@@ -244,7 +248,7 @@ export function expectedMonth(full, notes, m) {
       `Circuits ${new Set(all.map((d) => d.track_id)).size}`,
     ],
     cells,
-    better: better.map((d) => [d.track_name, dayShort(d.started_at), sessionType(d.session_type_name), d.car_type_name, String(d.num_full_laps), lapTime(d.best_lap_ms), "Open"].join(" ")),
+    better: better.map((d) => [d.track_name, dayShort(d.started_at), gameName(d.game), sessionType(d.session_type_name), d.car_type_name, String(d.num_full_laps), lapTime(d.best_lap_ms), "Open"].join(" ")),
   };
 }
 
