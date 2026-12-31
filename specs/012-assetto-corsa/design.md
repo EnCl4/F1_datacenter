@@ -240,7 +240,7 @@ Branch `proposal/012-assetto-corsa` from `main`, approved and merged by Enzo bef
 ## 10. Open points
 | # | Point | Action |
 |---|---|---|
-| 1 | The meaning of the numbers in `assists.ini`. The file says ABS 2, traction control 2 and stability control 50, but during the test drive the memory said 0 for stability | Enzo says what the game's menu shows; then both are compared |
+| 1 | The meaning of the numbers in `assists.ini`. The file says ABS 2, traction control 2 and stability control 50, but during the test drive the memory said 0 for stability | The meaning is known (C16). In three more drives with 50% in the file, the memory said 0 for stability again. The reason isn't known, so the app uses only the file |
 | 2 | Q4 (no effect on the game) can't be checked without a drive | Checked with Enzo's first normal drives; the feature isn't closed before |
 | 3 | Two parts of one drive are only told apart by time. A restart while the recorder is closed for longer than the drive had lasted looks like the same drive | Accepted: rare, and the laps show it |
 
@@ -264,3 +264,4 @@ These replace the text above where they differ.
 | C13 | §4.5, wind | `wind_kmh` | Stays empty for now | The unit of the game's value isn't proven. The value is in the recording, so it can be added later |
 | C14 | §5.6, Car | not said which car is drawn | A neutral car with covered wheels for every car of Assetto Corsa. F1 23 keeps the single-seater | The game doesn't say which shape a car has. Chosen by Enzo |
 | C15 | §4.5, library | every question opens a database of its own | One database without data stays open in the program, and each question gets a connection with views of its own | Joining the columns by name made each list 45 ms slower with 51 drives, and a deleted drive took longer than 1 s to disappear (Q5). Now it takes as long as before |
+| C16 | §5.4, assists | the numbers of `assists.ini`, because their meaning wasn't known | The words of the game's menu. ABS and traction control: 0 off, 1 factory, 2 on. Stability control: a percentage. Any other number stays a number | Enzo read the settings in the menu, and the files of the menu give the number of each |

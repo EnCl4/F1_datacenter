@@ -650,8 +650,8 @@ def test_processing_again_gives_the_same_bytes(paths: Paths) -> None:
     shutil.copy(SLICE, paths.raw_dir / f"2026-01-01T10-00-00_{uid}.f1raw")
     session = ingest(paths)[uid]
     assert (session["track_name"], session["car_name"]) == ("mugello", "ks_porsche_panamera")
-    assert "ABS setting 2" in session["assists_summary"]
-    assert "stability control setting 50" in session["assists_summary"]
+    assert "ABS on" in session["assists_summary"]
+    assert "stability control 50%" in session["assists_summary"]
     before = digest(paths)
     ingest(paths, force=True)  # now from the compressed recording
     assert digest(paths) == before
