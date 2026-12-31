@@ -31,7 +31,7 @@ Result: ⬜ not run · ✅ pass · ❌ fail · ⚠️ exception accepted by Enzo
 | R1.8 | T | End the stand-in game by force, and the recorder by force, 20 times each at random moments | Every recording can be processed; at most the last 3 s are missing | ⬜ | | |
 | R1.9 | T | Both games at the same time for 10 minutes; make the Assetto Corsa reader fail once | Two recordings; the F1 23 one is equal to the packets sent, 0 lost, also after the failure | ⬜ | | |
 | R1.10 | T | The status "off" and "replay" for 60 s each | No file | ⬜ | | |
-| R1.11 | T | Another version, and an area that is too small | Saved; the window says that the version isn't known; no values in the library | ⬜ | | |
+| R1.11 | T | Another version, and no version at all | Saved; the window says that the version isn't known; no values in the library | ⬜ | | |
 
 ### 2.2 Drives
 | Req | Method | How to check | Pass when | Result | Evidence | Date |
@@ -47,8 +47,8 @@ Result: ⬜ not run · ✅ pass · ❌ fail · ⚠️ exception accepted by Enzo
 ### 2.3 Laps
 | Req | Method | How to check | Pass when | Result | Evidence | Date |
 |---|---|---|---|---|---|---|
-| R3.1 | T | The test drive against §5 of the requirements and the game's `race_out.json` | 169,732, 166,460 and 163,023 ms, and all 9 sectors, equal to the millisecond | ⬜ | | |
-| R3.2 | T | The grid of each lap | One point per metre; distance within 5 m of the speed added up over time, at the end of a lap | ⬜ | | |
+| R3.1 | T | The test drive against §5 of the requirements and the game's `race_out.json` | All 3 lap times and all 9 sectors equal to the millisecond. The values are kept outside the repository | ⬜ | | |
+| R3.2 | T | The grid of each lap | One point per metre, from the start line to the track length, always forward. The game's own distance counter equals the speed added up, within 2 m per lap | ⬜ | | |
 | R3.2 | T | Signs of steering, g-force and the drawing: 5 corners and 5 braking zones of the test drive | The same signs as F1 23; the circuit isn't mirrored, compared with the game's `map.png` | ⬜ | | |
 | R3.3, R3.4, R3.6 | T | The three laps of the test drive, and laps made up by a test | None of the three counts. Reasons: pit, pit, pit; laps 1 and 2 also marked "off track". A clean lap counts | ⬜ | | |
 | R3.5 | T | The rule with a made-up race | Lap 1 doesn't count, with its reason | ⬜ | | |
@@ -70,7 +70,7 @@ Result: ⬜ not run · ✅ pass · ❌ fail · ⚠️ exception accepted by Enzo
 | R5.1, R5.8 | T | `check_pages.mjs use` on a library with both games | The game in words on each page; the Month totals equal the sum of both | ⬜ | | |
 | R5.2 | T | Libraries with one game and with both | The choice only with both; Home opens with the game of the newest drive | ⬜ | | |
 | R5.3 | T | All cars and circuits of the installed game; a missing and a broken file | The names of the game; otherwise its short name | ⬜ | | |
-| R5.4 | T | After the drive and Lap with two laps of the test drive | Every part works; the time gap at the line equals the difference of the lap times | ⬜ | | |
+| R5.4 | T | After the drive and Lap with two laps of the test drive. None of its laps counts, so one is marked as counting in a temporary copy | Every part works; the time gap at the line equals the difference of the lap times | ⬜ | | |
 | R5.5 | T | Car, against values read directly from the test drive | Equal for tyres, fuel, damage and brakes | ⬜ | | |
 | R5.6 | T | The test drive: brake temperature, ERS, DRS and setup | "Not available", or not there; no 0 and no flat line | ⬜ | | |
 | R5.7 | T | The Race page with a made-up race | Own place, laps and stops; the sentence about other cars | ⬜ | | |

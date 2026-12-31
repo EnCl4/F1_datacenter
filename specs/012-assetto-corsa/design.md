@@ -1,6 +1,6 @@
 # Assetto Corsa: Design
 
-> Status: approved 2026-12-31
+> Status: approved 2026-12-31, with corrections C1 to C13 (§11) approved the same day
 > Requirements: `requirements.md` · Verification: `verification.md` · Tasks: `tasks.md`
 
 ## 1. Overview
@@ -243,3 +243,22 @@ Branch `proposal/012-assetto-corsa` from `main`, approved and merged by Enzo bef
 | 1 | The meaning of the numbers in `assists.ini`. The file says ABS 2, traction control 2 and stability control 50, but during the test drive the memory said 0 for stability | Enzo says what the game's menu shows; then both are compared |
 | 2 | Q4 (no effect on the game) can't be checked without a drive | Checked with Enzo's first normal drives; the feature isn't closed before |
 | 3 | Two parts of one drive are only told apart by time. A restart while the recorder is closed for longer than the drive had lasted looks like the same drive | Accepted: rare, and the laps show it |
+
+## 11. Corrections found while building
+These replace the text above where they differ.
+
+| # | Where | Was | Now | Why |
+|---|---|---|---|---|
+| C1 | §4.2, loss | `LossMeter` reports missing copies as for F1 23 | A small meter of its own in `capture/loss.py`: missing = numbers skipped, out of all numbers of the recording. `LossMeter` doesn't change | It counts only packet types 0, 2 and 6 and ignores short gaps, so it would never report a missing copy |
+| C2 | §4.2, number of the copy | not said where it starts | Copies count from 1. State and file records have number 0, which means "no number" | The header code already treats 0 that way |
+| C3 | §5.1, started late | a finished lap, or more than 30 s of driving | A finished lap, or a lap clock above 30 s, in the first copy that the recorder sees of the game. A drive that begins while the recorder watches is never late | The seconds of driving start at 0 in each recording, so they can't show it |
+| C4 | §5.1, start and end | not said | No copies are written while the status is "off". Old values at the start don't count: after the restart, lap clock and position stay old for about 40 ms, and before the first physics (0.23 s) fuel, wear and temperatures are 0 | Measured in the test drive |
+| C5 | §5.1, settings | "the game's folder in Documents" | The recorder asks Windows where Documents is | On this PC it's in OneDrive |
+| C6 | §4.5, columns | the list of new columns | Also, for laps: tyre wear at the start (`tyre_wear_start_*`) and where each sector begins (`sectors_start_m`). The note of a deleted Assetto Corsa drive also keeps the name of the circuit and of the type | The wear that exists is from the end of the lap, but §5.4 compares the start. Only three sectors had a place (R3.8). The app can't find these names by number |
+| C7 | §6, another layout | An area that is smaller than expected, or another version | Only the version decides | Windows shows memory in blocks of 4096 bytes, so a smaller area can't be told from the right one |
+| C8 | §4.2, files | Files up to 256 KB | Files up to 64 KB | A recording can't hold a longer record. The largest file of this kind in the installed game has 4.6 KB |
+| C9 | §4.3, reading thread | not said | It runs with higher priority | With all cores busy, a third of the steps came too late at normal priority, and none at the higher one. It uses less than 1 % of one core. The effect on the game's frame rate is part of Q4 |
+| C10 | §4.3 and §5.1, the same drive again | The state file holds the seconds of driving. Only a recorder that is started again goes on with a drive | It holds the time left. The number also goes on if the game was "off" for more than 5 s, by the same rule | The seconds start at 0 in each recording, so they can't be compared |
+| C11 | §4.5, damage | not said how damage is stored | The game's five values are stored as they are, in one column `car_damage`. The page says only "no damage" or "damaged" until their scale is known | They don't fit the eight parts of F1 23, and they were 0 during the whole test drive |
+| C12 | §5.2, counts | no lap time → incomplete · pit → pit · off the track → off track | Also: a lap with more than 1 s that wasn't recorded has its time, but doesn't count, with the reason "incomplete" | In the missing part, the car could have been off the track or in the pits. The shortest time off the track in the test drive was 2 s |
+| C13 | §4.5, wind | `wind_kmh` | Stays empty for now | The unit of the game's value isn't proven. The value is in the recording, so it can be added later |

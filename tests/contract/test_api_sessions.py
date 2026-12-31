@@ -69,8 +69,9 @@ def test_status_without_processing(client) -> None:
     }
     assert set(body) == {
         "recording", "state", "since", "session", "stale", "loss_pct", "free_disk_gb",
-        "message", "processing",
+        "message", "processing", "waiting",
     }
+    assert body["waiting"] == []
 
 
 def test_status_reports_the_processing(client) -> None:

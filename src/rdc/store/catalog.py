@@ -28,7 +28,8 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from rdc.config import Paths
-from rdc.store import layout
+from rdc.models import GAME_ASSETTO_CORSA, GAME_F1_23
+from rdc.store import layout, schema
 
 SESSION_VIEW = "sessions"
 LAP_VIEW = "laps"
@@ -44,6 +45,9 @@ RETRY_AFTER_SECONDS = 0.02
 #: The names of the game's ``formula`` numbers. The others keep their number, because nobody
 #: has confirmed their name yet (feature 008, D16).
 CAR_TYPES = {0: "F1 2023", 5: "Supercar"}
+
+#: What the app says if the game's file with the assists couldn't be read (feature 012, R4.4).
+ASSISTS_NOT_KNOWN = "assists not known"
 
 
 def has_data(paths: Paths) -> bool:
@@ -119,8 +123,16 @@ def _session_rows(
     return read_retrying(read)
 
 
-def connect(paths: Paths) -> duckdb.DuckDBPyConnection:
+def connect(
+    paths: Paths, views: Collection[str] = (SESSION_VIEW, LAP_VIEW)
+) -> duckdb.DuckDBPyConnection:
     """In-memory connection with views over the derived Parquet files.
+
+    Sessions processed by different versions are joined by the names of their columns, and
+    every view has every column of its schema (feature 012, D11).
+
+    ``views``: the ones that the query needs. Each one opens a file of every session, which is
+    most of the time that a query takes.
 
     Raises:
         duckdb.IOException: a session was replaced meanwhile, or no session has one of the
@@ -130,17 +142,25 @@ def connect(paths: Paths) -> duckdb.DuckDBPyConnection:
     try:
         folders = layout.readable_session_dirs(paths)
         if folders:
-            for view, filename, options in (
-                (SESSION_VIEW, layout.SESSION_FILE, ""),
-                (LAP_VIEW, layout.LAPS_FILE, ""),
-                (STINT_VIEW, layout.STINTS_FILE, ", union_by_name=true"),
+            for view, filename, columns, changed in (
+                (SESSION_VIEW, layout.SESSION_FILE, schema.SESSION_SCHEMA,
+                 f"REPLACE (coalesce(game, '{GAME_F1_23}') AS game)"),
+                (LAP_VIEW, layout.LAPS_FILE, schema.LAP_SCHEMA, ""),
+                (STINT_VIEW, layout.STINTS_FILE, schema.STINT_SCHEMA, ""),
             ):
+                if view not in views:
+                    continue
                 files = _files_in(paths, folders, filename)
                 if not files:
                     raise duckdb.IOException(f"no session has a {filename}")
+                # No rows, but the columns that the files of older versions don't have. It is a
+                # table of DuckDB's own, because some queries fail on a view with an Arrow one.
+                con.register("empty", columns.empty_table())
+                con.execute(f"CREATE TABLE {view}_columns AS SELECT * FROM empty")
                 con.execute(
-                    f"CREATE VIEW {view} AS "
-                    f"SELECT * FROM read_parquet({sql_files(files)}{options})"
+                    f"CREATE VIEW {view} AS SELECT * {changed} FROM ("
+                    f"SELECT * FROM read_parquet({sql_files(files)}, union_by_name=true) "
+                    f"UNION ALL BY NAME SELECT * FROM {view}_columns)"
                 )
     except (FileNotFoundError, PermissionError) as exc:
         con.close()
@@ -187,9 +207,21 @@ def set_starred(paths: Paths, session_uid: str, starred: bool) -> None:
 # ---------------------------------------------------------------------------- queries
 
 
-def car_type_name(formula: int | None) -> str | None:
-    """What the app calls a car type, or None if the session doesn't say which it was."""
+def car_type_name(formula: int | None, car_name: str | None = None) -> str | None:
+    """What the app calls a car type, or None if the session doesn't say which it was.
+
+    ``car_name``: of the session. Only Assetto Corsa has one.
+    """
+    if car_name:
+        return car_name
     return None if formula is None else CAR_TYPES.get(formula, f"Car type {formula}")
+
+
+def _in_words(session: dict[str, Any]) -> None:
+    """Add what the app says about any session, wherever it was read from."""
+    session["car_type_name"] = car_type_name(session["formula"], session["car_name"])
+    if session["game"] == GAME_ASSETTO_CORSA and not session["assists_known"]:
+        session["assists_summary"] = ASSISTS_NOT_KNOWN
 
 
 def list_sessions(
@@ -249,7 +281,7 @@ def list_sessions(
     starred = get_starred(paths)
     for item in items:
         item["starred"] = item["session_uid"] in starred
-        item["car_type_name"] = car_type_name(item["formula"])
+        _in_words(item)
     return total, items
 
 
@@ -268,9 +300,11 @@ def get_session(paths: Paths, session_uid: str) -> dict[str, Any] | None:
     rows, recording_ids, lap_times = read_retrying(read)
     if not rows:
         return None
-    session = rows[0]
+    # A file of an older version doesn't have every column.
+    session = dict.fromkeys(schema.SESSION_SCHEMA.names) | rows[0]
+    session["game"] = session["game"] or GAME_F1_23
     session["starred"] = session_uid in get_starred(paths)
-    session["car_type_name"] = car_type_name(session["formula"])
+    _in_words(session)
     # `num_laps` also counts an unfinished lap.
     session["num_full_laps"] = sum(bool(ms) for ms in lap_times)
     # More than one when the recorder was restarted during the session (feature 006).
@@ -285,7 +319,9 @@ def get_laps(paths: Paths, session_uid: str) -> list[dict[str, Any]]:
     a pre-filtered list -- is what keeps the validity rule in exactly one place
     (constitution principle VI).
     """
-    return _session_rows(paths, session_uid, layout.LAPS_FILE, "lap_number")
+    every = dict.fromkeys(schema.LAP_SCHEMA.names)  # an older version doesn't have them all
+    laps = _session_rows(paths, session_uid, layout.LAPS_FILE, "lap_number")
+    return [every | lap for lap in laps]
 
 
 def get_stints(paths: Paths, session_uid: str) -> list[dict[str, Any]]:
@@ -297,7 +333,7 @@ def list_tracks(paths: Paths) -> list[dict[str, Any]]:
         return []
 
     def read() -> list[dict[str, Any]]:
-        with connect(paths) as con:
+        with connect(paths, [SESSION_VIEW]) as con:
             return query_rows(
                 con,
                 f"SELECT track_id, any_value(track_name) AS track_name, "
@@ -313,7 +349,7 @@ def session_count(paths: Paths) -> int:
         return 0
 
     def read() -> int:
-        with connect(paths) as con:
+        with connect(paths, [SESSION_VIEW]) as con:
             return con.execute(f"SELECT count(*) FROM {SESSION_VIEW}").fetchone()[0]
 
     return read_retrying(read)
@@ -380,11 +416,15 @@ def find_path(paths: Paths, session_uid: str) -> Path:
 
 _TRACE_KEY_COLUMNS = ("session_uid", "lap_number")
 
+#: Columns that only Assetto Corsa fills.
+_SURFACE_SIDES = ("tyre_surface_in_", "tyre_surface_out_")
+
 
 def get_trace(paths: Paths, session_uid: str, lap_number: int) -> dict[str, list] | None:
     """One lap's per-metre trace, columnar: column name -> values in distance order.
 
     Reads only this session's traces file. Float NaNs (a recording gap) come back as None.
+    The inside and outside of the tyres are left out if the game doesn't give them.
     """
 
     def read() -> pa.Table | None:
@@ -401,6 +441,7 @@ def get_trace(paths: Paths, session_uid: str, lap_number: int) -> dict[str, list
         name: column_to_list(table.column(name))
         for name in table.column_names
         if name not in _TRACE_KEY_COLUMNS
+        and not (name.startswith(_SURFACE_SIDES) and table[name].null_count == table.num_rows)
     }
 
 

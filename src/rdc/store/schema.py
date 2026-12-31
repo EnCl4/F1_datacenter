@@ -19,7 +19,7 @@ SESSION_SCHEMA = pa.schema(
         ("started_at", pa.string()),
         ("ended_at", pa.string()),
         ("duration_s", pa.float64()),
-        ("track_id", pa.int16()),
+        ("track_id", pa.int32()),
         ("track_name", pa.string()),
         ("track_length_m", pa.int32()),
         ("session_type", pa.int16()),
@@ -31,7 +31,7 @@ SESSION_SCHEMA = pa.schema(
         ("air_temp_c", pa.int16()),
         ("track_temp_c", pa.int16()),
         ("ai_difficulty", pa.int16()),
-        ("formula", pa.int16()),
+        ("formula", pa.int32()),
         ("game_mode", pa.int16()),
         ("rule_set", pa.int16()),
         ("network_game", pa.bool_()),
@@ -60,6 +60,14 @@ SESSION_SCHEMA = pa.schema(
         ("assist_anti_lock_brakes", pa.int16()),
         ("assists_summary", pa.string()),
         ("incomplete", pa.bool_()),
+        # Feature 012, empty for F1 23. `track_id` and `formula` are 32 bits wide for the
+        # numbers of Assetto Corsa's circuits and cars.
+        ("game", pa.string()),
+        ("car_name", pa.string()),
+        ("track_layout", pa.string()),
+        ("grip", pa.float64()),
+        ("wind_kmh", pa.float64()),
+        ("assists_known", pa.bool_()),
     ]
 )
 
@@ -119,6 +127,15 @@ LAP_SCHEMA = pa.schema(
         # reference race: 1 167.5-1 168.4 m and 3 113.3-3 114.3 m across laps.
         ("sector2_start_m", pa.float32()),
         ("sector3_start_m", pa.float32()),
+        # Feature 012, empty for F1 23. The wear above is at the end of the lap.
+        ("off_track_ms", pa.int32()),
+        ("sectors_ms", pa.list_(pa.int32())),
+        ("sectors_start_m", pa.list_(pa.float32())),
+        ("grip", pa.float64()),
+        ("tyre_wear_start_rl", pa.float64()),
+        ("tyre_wear_start_rr", pa.float64()),
+        ("tyre_wear_start_fl", pa.float64()),
+        ("tyre_wear_start_fr", pa.float64()),
     ]
 )
 
@@ -156,6 +173,9 @@ TRACE_SCHEMA = pa.schema(
         *_wheels("pressure", pa.float32()),
         ("gap_ahead_ms", pa.float32()),
         ("off_track", pa.float32()),
+        # Feature 012, empty for F1 23: `tyre_surface` is the middle of the tyre.
+        *_wheels("tyre_surface_in", pa.float32()),
+        *_wheels("tyre_surface_out", pa.float32()),
     ]
 )
 
@@ -202,6 +222,14 @@ LAP_CAR_SCHEMA = pa.schema(
         ("gap_ahead_ms_at_line", pa.int32()),
         ("corner_warnings", pa.int16()),
         ("penalties_s", pa.int16()),
+        # Feature 012, empty for F1 23.
+        *_wheels("tyre_surface_in_avg", pa.float32()),
+        *_wheels("tyre_surface_in_max", pa.float32()),
+        *_wheels("tyre_surface_out_avg", pa.float32()),
+        *_wheels("tyre_surface_out_max", pa.float32()),
+        # The game's five values, the highest of the lap. Nobody knows their scale yet: they
+        # were 0 during the only drive that was measured.
+        ("car_damage", pa.list_(pa.float32())),
     ]
 )
 

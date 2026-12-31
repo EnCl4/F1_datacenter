@@ -56,6 +56,8 @@ class Library:
         recording: bool = True,
         offset: float = 0.0,
         cars: int = 1,
+        session_values: dict | None = None,
+        lap_values: dict | None = None,
     ) -> str:
         started = f"2026-01-{day:02}T10:00:00+00:00"
         counting = {n: ms for n, ms in laps.items() if ms and n not in not_counting}
@@ -67,13 +69,13 @@ class Library:
             "session_type_name": type_name, "ingest_version": version, "num_laps": len(laps),
             "session_category": "race" if type_name == "Race" else "time_trial",
             "best_lap_number": best, "best_lap_ms": best and counting[best],
-        }
+        } | (session_values or {})
         rows = [
             {
                 "session_uid": uid, "lap_number": n, "lap_time_ms": ms, "counts": n in counting,
                 "penalties_s": 0, "pit_status": 0, "under_safety_car": False,
                 "tyre_visual_compound": 16, "tyre_age_laps": n, "car_position": 1,
-            }
+            } | (lap_values or {})
             for n, ms in laps.items()
         ]
         field = [
@@ -156,18 +158,18 @@ def test_circuits(library: Library) -> None:
 
     assert other["track_id"] == 91, "the circuit driven last is first"
     assert set(circuit) == {
-        "track_id", "track_name", "length_m", "drives", "last_at", "outline", "best"
+        "track_id", "track_name", "game", "length_m", "drives", "last_at", "outline", "best"
     }
     assert (circuit["track_name"], circuit["length_m"]) == ("Circuit 90", LENGTH)
     assert circuit["drives"] == 4, "a drive without a full lap isn't counted"
     assert circuit["last_at"] == "2026-01-04T10:00:00+00:00"
     assert circuit["best"] == [
         {"session_uid": uid, "lap_number": lap, "lap_time_ms": ms, "session_type_name": kind,
-         "car_type_name": car}
-        for uid, lap, ms, kind, car in (
-            ("4", 1, 59_000, "Race", "Car type 8"),
-            ("1", 2, 60_000, "Race", "F1 2023"),
-            ("3", 1, 62_000, "Time Trial", "F1 2023"),
+         "car_type_name": car, "formula": formula, "car_name": None}
+        for uid, lap, ms, kind, car, formula in (
+            ("4", 1, 59_000, "Race", "Car type 8", 8),
+            ("1", 2, 60_000, "Race", "F1 2023", 0),
+            ("3", 1, 62_000, "Time Trial", "F1 2023", 0),
         )
     ]
 
@@ -327,7 +329,8 @@ def test_laps_at_a_circuit_say_their_car_type(library: Library) -> None:
     [lap] = library.get("/laps?track_id=90")["items"]
     assert set(lap) == {
         "session_uid", "started_at", "session_type_name", "car_type_name", "lap_number",
-        "lap_time_ms", "counts", "exclusion_reason", "has_trace",
+        "lap_time_ms", "counts", "exclusion_reason", "has_trace", "game", "car_name",
+        "formula",
     }
     assert lap["car_type_name"] == "Car type 8"
 

@@ -13,6 +13,11 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+# The games. A session without one was driven in F1 23: older files don't say it.
+GAME_F1_23 = "f1_23"
+GAME_ASSETTO_CORSA = "assetto_corsa"
+GAME_NAMES = {GAME_F1_23: "F1 23", GAME_ASSETTO_CORSA: "Assetto Corsa"}
+
 # End reasons, in order of confidence.
 END_CHEQUERED = "chequered"
 END_SESSION_END = "session_end"
@@ -27,6 +32,7 @@ EXCLUSION_PIT = "pit"
 EXCLUSION_SAFETY_CAR = "safety_car"
 EXCLUSION_FIRST_LAP = "first_lap"
 EXCLUSION_INCOMPLETE = "incomplete"
+EXCLUSION_OFF_TRACK = "off_track"
 
 
 def _clean(value: Any) -> Any:
@@ -111,6 +117,16 @@ class Session:
     assist_anti_lock_brakes: int
     assists_summary: str
 
+    # Only for Assetto Corsa (feature 012); empty for F1 23.
+    game: str | None = None
+    car_name: str | None = None
+    track_layout: str | None = None
+    grip: float | None = None
+    """As the game gives it: 1.0 is the full grip."""
+    wind_kmh: float | None = None
+    assists_known: bool | None = None
+    """False if the game's file with the assists couldn't be read."""
+
     @property
     def incomplete(self) -> bool:
         """Drives the visible marking required by FR-023."""
@@ -192,6 +208,19 @@ class Lap:
     sector2_start_m: float | None = None
     sector3_start_m: float | None = None
     """Where sectors 2 and 3 begin on track, for chart markers (feature 002)."""
+
+    # Only for Assetto Corsa (feature 012); empty for F1 23.
+    off_track_ms: int | None = None
+    sectors_ms: list[int] | None = None
+    """Every sector, however many the circuit has."""
+    sectors_start_m: list[float] | None = None
+    """Where each sector from the second on begins on track."""
+    grip: float | None = None
+    tyre_wear_start_rl: float | None = None
+    tyre_wear_start_rr: float | None = None
+    tyre_wear_start_fl: float | None = None
+    tyre_wear_start_fr: float | None = None
+    """At the start of the lap; ``tyre_wear_*`` is at its end."""
 
     def to_row(self) -> dict[str, Any]:
         return asdict(self)

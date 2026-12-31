@@ -30,9 +30,13 @@ class Note:
     session_type: int
     duration_s: float
     full_laps: int
+    track_name: str | None = None
+    session_type_name: str | None = None
+    """Only for Assetto Corsa: the app can't find these names by their numbers (feature 012)."""
 
 
-FIELDS = {f.name for f in fields(Note)}
+NAMES = {"track_name", "session_type_name"}
+FIELDS = {f.name for f in fields(Note)} - NAMES
 
 
 class NotesUnreadable(Exception):
@@ -46,11 +50,13 @@ def notes_path(paths: Paths) -> Path:
 def _checked(entry: object) -> Note:
     """The note that *entry* holds, or ValueError. A key too many counts: writing the file
     again would lose it."""
-    if not isinstance(entry, dict) or entry.keys() != FIELDS:
+    if not isinstance(entry, dict) or entry.keys() - NAMES != FIELDS:
         raise ValueError("not a note")
     note = Note(**entry)
     if not isinstance(note.session_uid, str) or not isinstance(note.started_at, str):
         raise ValueError("not a text")
+    if not all(isinstance(entry[name], str) for name in entry.keys() & NAMES):
+        raise ValueError("not a name")
     datetime.fromisoformat(note.started_at)
     if not all(type(v) is int for v in (note.track_id, note.session_type, note.full_laps)):
         raise ValueError("not a whole number")
@@ -59,6 +65,11 @@ def _checked(entry: object) -> Note:
     if note.duration_s < 0 or note.full_laps < 0:
         raise ValueError("below zero")
     return note
+
+
+def _entry(note: Note) -> dict:
+    """The note as the file holds it: without the names if it has none."""
+    return {k: v for k, v in asdict(note).items() if k not in NAMES or v is not None}
 
 
 def read_notes(paths: Paths) -> list[Note]:
@@ -92,7 +103,7 @@ def add_note(paths: Paths, note: Note) -> bool:
         ValueError: the note holds something that couldn't be read back.
         OSError: the file couldn't be written; it stays as it was.
     """
-    _checked(asdict(note))
+    _checked(_entry(note))
     notes = read_notes(paths)
     if any(n.session_uid == note.session_uid for n in notes):
         return False
@@ -123,7 +134,7 @@ def _write(paths: Paths, notes: list[Note]) -> None:
     temp = target.with_name(target.name + layout.TEMP_SUFFIX)
     try:
         with temp.open("w", encoding="utf-8") as out:
-            json.dump([asdict(n) for n in notes], out, indent=1)
+            json.dump([_entry(n) for n in notes], out, indent=1)
             out.flush()
             os.fsync(out.fileno())
         # Windows refuses to replace a file that somebody is reading.

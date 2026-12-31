@@ -30,9 +30,10 @@ from pathlib import Path
 
 from rdc.config import Paths
 from rdc.ingest import recorded
+from rdc.ingest.ac.names import FIRST_NUMBER
 from rdc.store import catalog, journal, layout
 from rdc.store.lock import WriteLockBusy, write_lock
-from rdc.store.notes import Note, NotesUnreadable, add_note, read_notes
+from rdc.store.notes import FIELDS, NAMES, Note, NotesUnreadable, add_note, read_notes
 from rdc.store.recorder import recorder_status
 from rdc.store.window import started_at
 
@@ -177,7 +178,8 @@ def _note(paths: Paths, session_uid: str, *, whole: bool) -> tuple[Note | None, 
         ) from exc
     if drive is None or not drive["full_laps"]:
         return None, noted
-    return Note(**{name: drive[name] for name in Note.__dataclass_fields__}), noted
+    named = FIELDS | NAMES if drive["track_id"] >= FIRST_NUMBER else FIELDS
+    return Note(**{name: drive[name] for name in named}), noted
 
 
 def _undone(paths: Paths, deletion: journal.Deletion, doing: str, exc: Exception) -> DeleteError:
@@ -253,7 +255,7 @@ def _other_sessions_sharing(paths: Paths, session: dict) -> list[str]:
     """Sessions interpreted from the same recording as this one."""
 
     def read() -> list[tuple]:
-        with catalog.connect(paths) as con:
+        with catalog.connect(paths, [catalog.SESSION_VIEW]) as con:
             return con.execute(
                 f"SELECT session_uid FROM {catalog.SESSION_VIEW} "
                 f"WHERE recording_id = ? AND session_uid <> ?",

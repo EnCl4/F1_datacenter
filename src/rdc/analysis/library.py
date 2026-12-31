@@ -28,7 +28,7 @@ Points = list[list[int]]
 def circuits(paths: Paths) -> list[Row]:
     """Every circuit with a full lap, the one driven last first.
 
-    ``best`` holds the fastest counting lap of each session type and car type, fastest first;
+    ``best`` holds the fastest counting lap of each session type and car, fastest first;
     of equal laps, the one driven first. It is empty if no lap at the circuit counts.
     """
     if not catalog.has_data(paths):
@@ -40,13 +40,14 @@ def circuits(paths: Paths) -> list[Row]:
             found = catalog.query_rows(
                 con,
                 f"SELECT track_id, any_value(track_name) AS track_name, "
+                f"any_value(game) AS game, "
                 f"arg_max(track_length_m, started_at) AS length_m, "
                 f"count(DISTINCT session_uid) AS drives, max(started_at) AS last_at "
                 f"FROM {laps} WHERE lap_time_ms > 0 GROUP BY track_id ORDER BY last_at DESC",
             )
             counting = catalog.query_rows(
                 con,
-                f"SELECT track_id, formula, session_uid, lap_number, lap_time_ms, "
+                f"SELECT track_id, formula, car_name, session_uid, lap_number, lap_time_ms, "
                 f"session_type_name FROM {laps} WHERE counts AND lap_time_ms > 0 "
                 f"ORDER BY lap_time_ms, started_at, lap_number",
             )
@@ -65,7 +66,9 @@ def circuits(paths: Paths) -> list[Row]:
                 "lap_number": lap["lap_number"],
                 "lap_time_ms": lap["lap_time_ms"],
                 "session_type_name": lap["session_type_name"],
-                "car_type_name": catalog.car_type_name(lap["formula"]),
+                "formula": lap["formula"],
+                "car_name": lap["car_name"],
+                "car_type_name": catalog.car_type_name(lap["formula"], lap["car_name"]),
             }
             for lap in best.values()
         ]
@@ -119,10 +122,10 @@ def setups(paths: Paths) -> Row:
 
     def read() -> tuple[list[Row], list[str]]:
         files = catalog.session_files(paths, layout.SETUP_FILE)
-        with catalog.connect(paths) as con:
+        with catalog.connect(paths, [catalog.SESSION_VIEW]) as con:
             laps = files and catalog.query_rows(
                 con,
-                f"SELECT l.* FROM read_parquet({catalog.sql_files(files)}) l "
+                f"SELECT l.* FROM read_parquet({catalog.sql_files(files)}, union_by_name=true) l "
                 f"JOIN {catalog.SESSION_VIEW} s USING (session_uid) "
                 f"ORDER BY s.started_at DESC, session_uid, lap_number",
             )
