@@ -4,6 +4,7 @@ import { kit } from "./kit.mjs";
 import { carChecks } from "./use_car.mjs";
 import { chooseChecks, theme } from "./use_choose.mjs";
 import { deleteChecks } from "./use_delete.mjs";
+import { gameChecks } from "./use_games.mjs";
 import { homeChecks } from "./use_home.mjs";
 import { notesChecks } from "./use_notes.mjs";
 import { lapChecks, replayChecks } from "./use_lap.mjs";
@@ -21,7 +22,7 @@ export async function use(context) {
     await k.tab.close();
   };
   await Promise.all([
-    theme(context).then(() => tab(chooseChecks, homeChecks)),
+    theme(context).then(() => tab(chooseChecks, homeChecks, gameChecks)),
     tab(lapChecks, carChecks),
     // Deleting goes last: its repeats fill what is left of the minute.
     tab(replayChecks).then(() => deleteChecks(context)),

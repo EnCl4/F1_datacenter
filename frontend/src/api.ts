@@ -18,7 +18,17 @@
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
+/** A session without a game was driven in F1 23: older files don't say it. */
+export type Game = "f1_23" | "assetto_corsa";
+
 // --- the recorder and the processing (/status) ------------------------------------------
+
+/** Drives that are saved but that this version can't show yet, by game and type. */
+export interface Waiting {
+  game: Game;
+  session_type_name: string;
+  drives: number;
+}
 
 /** The library processing new recordings while it is open. */
 export interface Processing {
@@ -46,6 +56,7 @@ export interface RecorderState {
   } | null;
   /** Missing from a server that doesn't report processing. */
   processing?: Processing;
+  waiting?: Waiting[];
 }
 
 // --- drives (/sessions) ----------------------------------------------------------------
@@ -53,6 +64,7 @@ export interface RecorderState {
 /** One row of the list of drives. */
 export interface Drive {
   session_uid: string;
+  game: Game;
   started_at: string;
   track_id: number;
   track_name: string;
@@ -64,6 +76,14 @@ export interface Drive {
   formula: number;
   /** Design 4.5. Show it with every best lap (R11.3). */
   car_type_name: string;
+  /** Only Assetto Corsa: the name of the car model, as are the next four. */
+  car_name: string | null;
+  track_layout: string | null;
+  /** 1 is the full grip. */
+  grip: number | null;
+  wind_kmh: number | null;
+  /** `false`: the game's file with the assists couldn't be read. */
+  assists_known: boolean | null;
   duration_s: number;
   total_laps: number;
   /** Rows of the lap table, with the unfinished lap. */
@@ -73,10 +93,11 @@ export interface Drive {
   num_counting_laps: number;
   best_lap_ms: number | null;
   best_lap_number: number | null;
-  weather_name: string;
-  air_temp_c: number;
-  track_temp_c: number;
-  ai_difficulty: number;
+  weather_name: string | null;
+  air_temp_c: number | null;
+  track_temp_c: number | null;
+  /** `null` in Assetto Corsa when there were no other cars. */
+  ai_difficulty: number | null;
   assists_summary: string;
   ended_naturally: boolean;
   end_reason: string;
@@ -117,6 +138,11 @@ export interface LapRow {
   corner_cutting_warnings: number;
   /** Without one, the lap has no charts. */
   has_trace: boolean;
+  /* Only Assetto Corsa; missing or `null` for F1 23. */
+  off_track_ms?: number | null;
+  /** Every sector of the circuit; `null` is one that isn't known. */
+  sectors_ms?: (number | null)[] | null;
+  num_pit_stops?: number | null;
 }
 
 export interface StintRow {
@@ -167,6 +193,9 @@ export interface TraceChannels {
 export type ExtraTraceChannels = {
   [W in Wheel as `tyre_surface_${W}` | `tyre_inner_${W}` | `brake_${W}` | `pressure_${W}`]?: Column;
 } & {
+  /* Only Assetto Corsa: the inner and outer part of the surface; `tyre_surface_` is its middle. */
+  [W in Wheel as `tyre_surface_in_${W}` | `tyre_surface_out_${W}`]?: Column;
+} & {
   gap_ahead_ms?: Column;
   /** 1 while any wheel is off the track, else 0. */
   off_track?: Column;
@@ -175,6 +204,7 @@ export type ExtraTraceChannels = {
 export type ChannelKey = keyof TraceChannels | keyof ExtraTraceChannels;
 
 export interface LapTrace {
+  game?: Game;
   session_uid: string;
   lap_number: number;
   track_id: number;
@@ -183,12 +213,13 @@ export interface LapTrace {
   lap_time_ms: number | null;
   counts: boolean;
   exclusion_reason: string | null;
-  /** Distances where sectors 2 and 3 begin. */
+  /** Distances where the sectors from the second on begin. */
   sectors_m: number[];
   channels: TraceChannels & ExtraTraceChannels;
 }
 
 export interface LapContext {
+  game?: Game;
   session_uid: string;
   lap_number: number;
   started_at: string;
@@ -204,6 +235,12 @@ export interface LapContext {
   ai_difficulty: number | null;
   counts: boolean;
   exclusion_reason: string | null;
+  /* Only Assetto Corsa. */
+  assists_known?: boolean;
+  /** Wear of the most worn tyre when the lap started. */
+  tyre_wear_start_pct?: number | null;
+  air_temp_c?: number | null;
+  grip?: number | null;
 }
 
 export interface CompareContext {
@@ -211,6 +248,8 @@ export interface CompareContext {
   reference: LapContext;
   /** Names of the LapContext fields whose values differ between the two laps. */
   differs: string[];
+  /** Only Assetto Corsa: conditions that neither lap knows. */
+  not_known?: string[];
 }
 
 export interface CompareResult {
@@ -231,6 +270,8 @@ export interface TrackLapRow {
   lap_time_ms: number | null;
   counts: boolean;
   exclusion_reason: string | null;
+  /** Only Assetto Corsa. */
+  off_track_ms?: number | null;
   has_trace: boolean;
 }
 
@@ -346,6 +387,7 @@ export interface CircuitBest {
 }
 
 export interface Circuit {
+  game: Game;
   track_id: number;
   track_name: string;
   length_m: number;
@@ -380,9 +422,17 @@ export interface Setups {
 // --- the car (today's routes) ------------------------------------------------------------
 
 type PerWheel<P extends string> = { [W in Wheel as `${P}_${W}`]: number | null };
+/** Only Assetto Corsa gives these: the inner and outer part of the tyre's surface. */
+type Sides = Partial<
+  PerWheel<"tyre_surface_in_avg"> &
+    PerWheel<"tyre_surface_in_max"> &
+    PerWheel<"tyre_surface_out_avg"> &
+    PerWheel<"tyre_surface_out_max">
+>;
 
 /** One row per lap. Wheel columns are always suffixed, never positional. */
-export type LapCarRow = PerWheel<"tyre_surface_avg"> &
+export type LapCarRow = Sides &
+  PerWheel<"tyre_surface_avg"> &
   PerWheel<"tyre_surface_max"> &
   PerWheel<"tyre_inner_avg"> &
   PerWheel<"tyre_inner_max"> &
@@ -414,6 +464,8 @@ export type LapCarRow = PerWheel<"tyre_surface_avg"> &
     damage_gearbox: number | null;
     damage_engine: number | null;
     damage_increased: boolean;
+    /** Only Assetto Corsa: the game's own five values, of a scale that isn't known. */
+    car_damage?: number[] | null;
     excursions: number | null;
     excursion_m: number | null;
     drs_pct: number | null;
@@ -430,8 +482,8 @@ export interface ExcursionRow {
   length_m: number;
   /** e.g. "fl,fr" */
   wheels: string;
-  /** e.g. "grass" */
-  surface: string;
+  /** e.g. "grass"; `null` if the game doesn't say. */
+  surface: string | null;
   session_time_s: number;
 }
 
@@ -451,6 +503,7 @@ export interface TyreSetRow {
 /** What stays of a deleted drive, for the Month page (feature 009, design 4.4 and 4.5). */
 export interface DeletedDrive {
   session_uid: string;
+  game: Game;
   started_at: string;
   track_id: number;
   track_name: string;

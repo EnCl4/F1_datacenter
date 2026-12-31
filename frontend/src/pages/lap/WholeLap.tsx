@@ -6,7 +6,7 @@ import { brakingAndThrottle, lostAndGained } from "../../draw/geometry";
 import { CircuitMap } from "../../draw/Map";
 import type { Range, Values } from "../../draw/scale";
 import * as format from "../../format";
-import { changeIn, direction, inPart, isPart } from "./choices";
+import { changeIn, direction, inPart, isPart, offTrackWords } from "./choices";
 import type { ViewProps } from "./Drawn";
 import { MoreCharts } from "./MoreCharts";
 import { ZoneList } from "./ZoneList";
@@ -218,17 +218,9 @@ function Difference({ gap, name, hint, ...shared }: Shared & { gap: { distance_m
 /** The crosses of the map in words, also for those who can't point at them. */
 function OffTrack({ places }: { places: ExcursionRow[] }) {
   if (!places.length) return null;
-  const wheels = (text: string) => (text.split(",").length > 1 ? "Wheels" : "A wheel");
   return (
     <p className="m s" style={{ marginTop: 8 }}>
-      <b>✕</b>{" "}
-      {places
-        .map(
-          (p, i) =>
-            `${i ? wheels(p.wheels).toLowerCase() : wheels(p.wheels)} left the track at ${format.metres(p.start_m)}, for ${format.metres(Math.max(1, p.length_m))} on ${p.surface.replace(/,/g, " and ")}`,
-        )
-        .join("; ")}
-      .
+      <b>✕</b> {offTrackWords(places)}
     </p>
   );
 }

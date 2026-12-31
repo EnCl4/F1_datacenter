@@ -1,6 +1,6 @@
 import { memo, useMemo } from "react";
 import type { Params, ParamChanges } from "../../address";
-import type { Drive, LapKey, LapTrace } from "../../api";
+import type { Drive, LapKey, LapRow, LapTrace } from "../../api";
 import { cursor } from "../../draw/cursor";
 import { Replay } from "../../draw/Replay";
 import * as format from "../../format";
@@ -41,6 +41,8 @@ export interface ViewProps {
 
 interface DrawnProps {
   shown: LapView;
+  /** Every lap of the drive: only they say how long a lap was off the track. */
+  laps: readonly LapRow[];
   drive: Drive;
   drives: readonly Drive[];
   best: LapKey | null;
@@ -49,7 +51,7 @@ interface DrawnProps {
 }
 
 /** Everything that is about the numbers of the shown laps. */
-export const Drawn = memo(function Drawn({ shown, drive, drives, best, params, setParams }: DrawnProps) {
+export const Drawn = memo(function Drawn({ shown, laps, drive, drives, best, params, setParams }: DrawnProps) {
   const { lap, reference, zones, context } = shown;
   const rows = useMemo(() => zoneRows(zones, lap.lap_number), [zones, lap]);
   const name = reference && nameOf(reference, best, drive, drives);
@@ -67,14 +69,18 @@ export const Drawn = memo(function Drawn({ shown, drive, drives, best, params, s
   const zone =
     rows.find((row) => row.number === asked) ?? (reference ? byLoss(rows) : rows)[0] ?? null;
 
+  /** Why a lap doesn't count, in a sentence. A lap of another drive has no time off the track. */
+  const why = (of: LapTrace) => {
+    const row = of.session_uid === drive.session_uid ? laps.find((l) => l.lap_number === of.lap_number) : null;
+    return format.exclusion(of.exclusion_reason, row?.off_track_ms).toLowerCase();
+  };
+
   const notes = [
-    lap.lap_time_ms !== null && !lap.counts
-      ? `This lap does not count: ${format.exclusion(lap.exclusion_reason).toLowerCase()}.`
-      : "",
+    lap.lap_time_ms !== null && !lap.counts ? `This lap does not count: ${why(lap)}.` : "",
     drive.best_lap_number === null && best && (isBest || sameLap(reference, best))
       ? `No lap of this drive counts, so your fastest lap, lap ${best.lap_number}, takes the place of the best one.`
       : reference && !reference.counts
-        ? `The reference does not count: ${format.exclusion(reference.exclusion_reason).toLowerCase()}.`
+        ? `The reference does not count: ${why(reference)}.`
         : "",
   ].filter(Boolean);
 

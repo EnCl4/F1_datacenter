@@ -30,3 +30,18 @@ export function lapTimes(rows: readonly LapRow[]) {
   const slowest = Math.max(fastest + CHART_SPAN_MS, ...counting);
   return { full, fastest, slowest, cut: full.some((r) => r.lap_time_ms > slowest) };
 }
+
+/**
+ * The sector columns of the lap table. F1 23 has three. Assetto Corsa has as many as the
+ * circuit, in `sectors_ms` (feature 012, R3.8): none if no lap says.
+ */
+export function sectorsOf(laps: readonly LapRow[], assettoCorsa: boolean) {
+  const count = assettoCorsa ? Math.max(0, ...laps.map((l) => l.sectors_ms?.length ?? 0)) : 3;
+  return {
+    names: Array.from({ length: count }, (_, i) => `Sector ${i + 1}`),
+    of: (lap: LapRow): (number | null)[] =>
+      assettoCorsa
+        ? Array.from({ length: count }, (_, i) => lap.sectors_ms?.[i] ?? null)
+        : [lap.sector1_ms, lap.sector2_ms, lap.sector3_ms],
+  };
+}

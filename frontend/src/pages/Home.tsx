@@ -1,20 +1,46 @@
-import { ask, useAnswer, type Circuit, type Drive, type ZonesResult } from "../api";
+import { useEffect, useMemo } from "react";
+import { rememberedGame, rememberGame } from "../address";
+import { ask, useAnswer, type Circuit, type Drive, type Game, type ZonesResult } from "../api";
 import { commonScale } from "../draw/geometry";
 import { Outline } from "../draw/Map";
+import { drivesOfGame, gamesOf } from "../drives";
 import * as format from "../format";
 import type { PageProps } from "../App";
 import { Shown } from "../parts/Shown";
-import { headlineDrive, zoneToWorkOn } from "./home/pick";
+import { Toggles } from "../parts/Toggles";
+import { gameShown, headlineDrive, zoneToWorkOn } from "./home/pick";
 import { Wall } from "./home/Wall";
 
-export function Home({ drives, go }: PageProps) {
+/** In this order, whichever was driven last: the buttons keep their places. */
+const GAMES: readonly Game[] = ["f1_23", "assetto_corsa"];
+
+export function Home({ drives, address, go, setParams }: PageProps) {
   const circuits = useAnswer(ask.circuits());
-  const drive = headlineDrive(drives);
+  // Everything on the page is of one game (feature 012, R5.2).
+  const asked = address.params.game ?? rememberedGame();
+  const game = gameShown(drives, asked);
+  const games = gamesOf(drives);
+  const here = useMemo(() => drivesOfGame(drives, game), [drives, game]);
+  const drive = headlineDrive(here);
   const zones = useAnswer(drive ? ask.zones(drive.session_uid) : null);
   const circuit = circuits.data?.items.find((c) => c.track_id === drive?.track_id);
 
+  useEffect(() => {
+    if (address.params.game) rememberGame(address.params.game);
+  }, [address.params.game]);
+
   return (
     <>
+      {games.length > 1 ? (
+        <div className="row" style={{ marginBottom: 20 }}>
+          <Toggles
+            label="Game"
+            options={GAMES.map((g) => [g, format.gameName(g)] as const)}
+            value={game}
+            onChange={(g) => setParams({ game: g })}
+          />
+        </div>
+      ) : null}
       {drive ? (
         <div className="last">
           <Headline drive={drive} zones={zones.data} error={zones.error?.message} />
@@ -23,13 +49,16 @@ export function Home({ drives, go }: PageProps) {
         </div>
       ) : (
         <div className="head">
-          <h1>No full lap yet. Finish a lap to see where you lose time.</h1>
+          <h1>No full lap in {format.gameName(game)} yet. Finish a lap to see where you lose time.</h1>
         </div>
       )}
       <Shown answer={circuits}>
-        {(data) =>
-          data.items.length ? <Wall circuits={data.items} drives={drives} go={go} /> : null
-        }
+        {(data) => {
+          const shown = data.items.filter((c) => (c.game ?? "f1_23") === game);
+          return shown.length ? (
+            <Wall key={game} game={game} circuits={shown} drives={here} go={go} />
+          ) : null;
+        }}
       </Shown>
     </>
   );
@@ -74,7 +103,8 @@ function Headline({
   return (
     <div>
       <p className="m">
-        {counts ? "Last drive with a counting lap" : "Last drive"}: {drive.track_name},{" "}
+        {counts ? "Last drive with a counting lap" : "Last drive"}: {format.gameName(drive.game)},{" "}
+        {drive.track_name},{" "}
         {format.sessionType(drive.session_type_name).toLowerCase()}, {drive.car_type_name},{" "}
         {format.dayMonth(drive.started_at)}
       </p>

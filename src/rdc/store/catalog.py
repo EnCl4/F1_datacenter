@@ -17,8 +17,10 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import time
 from collections.abc import Callable, Collection, Iterable
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -123,10 +125,40 @@ def _session_rows(
     return read_retrying(read)
 
 
+@cache
+def _database() -> duckdb.DuckDBPyConnection:
+    """One database for all queries of this program, because making it takes as long as a query.
+
+    It holds no data: per view a table without rows, which gives the columns that the files of
+    older versions don't have. They are tables of DuckDB's own, because some queries fail on a
+    view with an Arrow one.
+    """
+    database = duckdb.connect(":memory:")
+    database.execute("SET enable_external_file_cache = false")  # a session can be replaced
+    for view, columns in (
+        (SESSION_VIEW, schema.SESSION_SCHEMA),
+        (LAP_VIEW, schema.LAP_SCHEMA),
+        (STINT_VIEW, schema.STINT_SCHEMA),
+    ):
+        database.register("empty", columns.empty_table())
+        database.execute(f"CREATE TABLE {view}_columns AS SELECT * FROM empty")
+        database.unregister("empty")
+    return database
+
+
+_DATABASE_LOCK = threading.Lock()
+
+
+def _own_connection() -> duckdb.DuckDBPyConnection:
+    """A connection whose views only it sees. Queries run in several threads at once."""
+    with _DATABASE_LOCK:
+        return _database().cursor()
+
+
 def connect(
     paths: Paths, views: Collection[str] = (SESSION_VIEW, LAP_VIEW)
 ) -> duckdb.DuckDBPyConnection:
-    """In-memory connection with views over the derived Parquet files.
+    """Connection of its own with views over the derived Parquet files.
 
     Sessions processed by different versions are joined by the names of their columns, and
     every view has every column of its schema (feature 012, D11).
@@ -138,27 +170,23 @@ def connect(
         duckdb.IOException: a session was replaced meanwhile, or no session has one of the
             files. A query can raise it too, so do both inside ``read_retrying``.
     """
-    con = duckdb.connect(":memory:")
+    con = _own_connection()
     try:
         folders = layout.readable_session_dirs(paths)
         if folders:
-            for view, filename, columns, changed in (
-                (SESSION_VIEW, layout.SESSION_FILE, schema.SESSION_SCHEMA,
+            for view, filename, changed in (
+                (SESSION_VIEW, layout.SESSION_FILE,
                  f"REPLACE (coalesce(game, '{GAME_F1_23}') AS game)"),
-                (LAP_VIEW, layout.LAPS_FILE, schema.LAP_SCHEMA, ""),
-                (STINT_VIEW, layout.STINTS_FILE, schema.STINT_SCHEMA, ""),
+                (LAP_VIEW, layout.LAPS_FILE, ""),
+                (STINT_VIEW, layout.STINTS_FILE, ""),
             ):
                 if view not in views:
                     continue
                 files = _files_in(paths, folders, filename)
                 if not files:
                     raise duckdb.IOException(f"no session has a {filename}")
-                # No rows, but the columns that the files of older versions don't have. It is a
-                # table of DuckDB's own, because some queries fail on a view with an Arrow one.
-                con.register("empty", columns.empty_table())
-                con.execute(f"CREATE TABLE {view}_columns AS SELECT * FROM empty")
                 con.execute(
-                    f"CREATE VIEW {view} AS SELECT * {changed} FROM ("
+                    f"CREATE TEMP VIEW {view} AS SELECT * {changed} FROM ("
                     f"SELECT * FROM read_parquet({sql_files(files)}, union_by_name=true) "
                     f"UNION ALL BY NAME SELECT * FROM {view}_columns)"
                 )

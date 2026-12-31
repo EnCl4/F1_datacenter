@@ -110,3 +110,18 @@ test("the laps of a setup in words", () => {
     "laps 1 to 5 and 9 to 12",
   );
 });
+
+test("Assetto Corsa gives the surface in three parts", () => {
+  assert.deepEqual(values.metricsOf(true), ["core", "surface_in", "surface", "surface_out", "brake", "pressure", "wear"]);
+  assert.deepEqual(values.metricsOf(false), ["core", "surface", "brake", "pressure", "wear"]);
+  assert.equal(values.metricInfo("surface", true).name, "Middle surface temperature");
+  assert.equal(values.metricInfo("surface", false).name, "Surface temperature");
+  assert.equal(values.notAvailable("brake"), "Brake temperature is not available for this car.");
+});
+
+test("damage of Assetto Corsa is only said as yes or no", () => {
+  assert.equal(values.damageWords([0, 0, 0, 0, 0]), "No damage");
+  assert.equal(values.damageWords([0, 0, 3.5, 0, 0]), "Damaged");
+  assert.equal(values.damageWords(null), null);
+  assert.equal(values.damageWords(undefined), null);
+});

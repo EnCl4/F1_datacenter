@@ -346,7 +346,7 @@ def laps_at_track(paths: Paths, track_id: int) -> list[dict[str, Any]]:
             return con.execute(
                 f"SELECT s.session_uid, s.started_at, s.session_type_name, s.game, s.car_name, "
                 f"s.formula, l.lap_number, "
-                f"l.lap_time_ms, l.counts, l.exclusion_reason "
+                f"l.lap_time_ms, l.counts, l.exclusion_reason, l.off_track_ms "
                 f"FROM {catalog.SESSION_VIEW} s JOIN {catalog.LAP_VIEW} l USING (session_uid) "
                 f"WHERE s.track_id = ? ORDER BY s.started_at DESC, l.lap_number",
                 [track_id],
@@ -355,7 +355,7 @@ def laps_at_track(paths: Paths, track_id: int) -> list[dict[str, Any]]:
     rows = catalog.read_retrying(read)
     traced = _laps_with_traces(paths)
     keys = ("session_uid", "started_at", "session_type_name", "game", "car_name", "formula", "lap_number",
-            "lap_time_ms", "counts", "exclusion_reason")
+            "lap_time_ms", "counts", "exclusion_reason", "off_track_ms")
     out = []
     for row in rows:
         item = dict(zip(keys, row, strict=True))

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import shutil
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -18,7 +19,7 @@ from rdc.analysis.zones import zones_for
 from rdc.api.main import create_app
 from rdc.config import Paths
 from rdc.ingest import INGEST_VERSION
-from rdc.store import layout, schema
+from rdc.store import catalog, layout, schema
 
 LENGTH = 1000
 SLOWEST = 500
@@ -329,7 +330,7 @@ def test_laps_at_a_circuit_say_their_car_type(library: Library) -> None:
     [lap] = library.get("/laps?track_id=90")["items"]
     assert set(lap) == {
         "session_uid", "started_at", "session_type_name", "car_type_name", "lap_number",
-        "lap_time_ms", "counts", "exclusion_reason", "has_trace", "game", "car_name",
+        "lap_time_ms", "counts", "exclusion_reason", "off_track_ms", "has_trace", "game", "car_name",
         "formula",
     }
     assert lap["car_type_name"] == "Car type 8"
@@ -367,3 +368,21 @@ def test_a_drive_that_is_being_replaced(library: Library) -> None:
     expected = library.get("/circuits"), library.get("/setups")
     layout.session_dir(library.paths, "1").rename(layout.old_session_dir(library.paths, "1"))
     assert (library.get("/circuits"), library.get("/setups")) == expected
+
+
+def test_questions_at_the_same_time_see_their_own_library(tmp_path) -> None:
+    """All queries of a program share one database, each with views of its own."""
+    libraries = [Library(Paths(tmp_path / str(n))) for n in range(3)]
+    for n, library in enumerate(libraries, 1):
+        for drive in range(n):
+            library.drive(str(drive + 1), {1: 60_000 + n})
+
+    def ask(n: int) -> tuple[int, int]:
+        paths = libraries[n % 3].paths
+        with catalog.connect(paths) as con:
+            drives = con.execute("SELECT count(*) FROM sessions").fetchone()[0]
+            return drives, con.execute("SELECT min(lap_time_ms) FROM laps").fetchone()[0]
+
+    with ThreadPoolExecutor(6) as pool:
+        answers = list(pool.map(ask, range(60)))
+    assert answers == [(n % 3 + 1, 60_001 + n % 3) for n in range(60)]

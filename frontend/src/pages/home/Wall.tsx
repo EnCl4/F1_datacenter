@@ -1,5 +1,5 @@
 import { Fragment, useState } from "react";
-import type { Circuit, Drive } from "../../api";
+import type { Circuit, Drive, Game } from "../../api";
 import { commonScale } from "../../draw/geometry";
 import { Outline } from "../../draw/Map";
 import * as format from "../../format";
@@ -12,10 +12,13 @@ const WIDTH = 240;
 const HEIGHT = 166;
 
 export function Wall({
+  game,
   circuits,
   drives,
   go,
 }: {
+  /** All of these circuits and drives are of this game. */
+  game: Game;
   circuits: Circuit[];
   drives: readonly Drive[];
   go: PageProps["go"];
@@ -29,7 +32,7 @@ export function Wall({
   return (
     <>
       <div className="head wallhead">
-        <h2>Your circuits</h2>
+        <h2>Your circuits in {format.gameName(game)}</h2>
         <p className="m s">All at the same scale. A thicker line means more drives.</p>
       </div>
       <div className="wall wallflow">
@@ -86,6 +89,7 @@ function Opened({
   const here = drives.filter((d) => d.track_id === circuit.track_id && d.num_full_laps > 0);
   const openDrive = (uid: string) => go({ page: "drive", drive: uid });
   const bestDrive = here.find((d) => d.session_uid === best?.session_uid);
+  const sameCar = format.isAssettoCorsa(circuit.game) ? "the same car" : "the same type of car";
   // Named only when they differ, so that two lines of the chart can be told apart.
   const assists = new Set(here.map((d) => d.assists_summary)).size > 1;
 
@@ -113,8 +117,8 @@ function Opened({
               {format.dayShort(bestDrive.started_at)}.{" "}
             </>
           ) : null}
-          Lines join only drives of the same type, with the same driving assists and the same type
-          of car. Other drives stand alone.
+          Lines join only drives of the same type, with the same driving assists and {sameCar}.
+          Other drives stand alone.
         </p>
         <Progress drives={drives} trackId={circuit.track_id} onOpen={openDrive} />
         <p className="m s">Open a drive:</p>

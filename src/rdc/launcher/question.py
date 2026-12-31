@@ -10,6 +10,8 @@ import tkinter as tk
 from collections.abc import Callable
 from datetime import datetime
 
+from rdc.models import GAME_ASSETTO_CORSA, GAME_NAMES
+
 BG = "#15161a"
 FG = "#e8e8ea"
 DIM = "#8b8d98"
@@ -57,7 +59,10 @@ def ringed(parent: tk.Misc, kind: type, **options) -> tk.Widget:
 
 
 def drive_name(drive: dict) -> str:
+    """With the game in front, as in the window. F1 23 isn't named there either."""
     name = drive.get("track_name") or "Unknown circuit"
+    if drive.get("game") == GAME_ASSETTO_CORSA:
+        name = f"{GAME_NAMES[GAME_ASSETTO_CORSA]}, {name}"
     kind = drive.get("session_type_name")
     return f"{name}, {kind}" if kind else name
 

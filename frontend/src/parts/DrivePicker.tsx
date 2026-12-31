@@ -69,7 +69,8 @@ export function DrivePicker(props: PickerProps) {
         >
           <span className="big r">{drive.track_name}</span>
           <span>
-            {format.sessionType(drive.session_type_name)}, {format.dayLong(drive.started_at)} at{" "}
+            {format.gameName(drive.game)}, {format.sessionType(drive.session_type_name)},{" "}
+            {format.dayLong(drive.started_at)} at{" "}
             {format.clock(drive.started_at)}
             {drive.car_type_name ? `, ${drive.car_type_name}` : ""}
           </span>
@@ -106,7 +107,15 @@ function DriveList({ drives, drive, filter, onFilter, onChoose, onDelete }: Pick
     () => new Map(circuits?.items.map((c): [number, Circuit["outline"]] => [c.track_id, c.outline])),
     [circuits],
   );
-  const names = useMemo(() => drivesOf.circuitsOf(drives), [drives]);
+  // Each game has its own list of circuits, so that the two never mix.
+  const circuitLists = useMemo(
+    () =>
+      drivesOf.gamesOf(drives).map((game) => ({
+        game,
+        circuits: drivesOf.circuitsOf(drivesOf.drivesOfGame(drives, game)),
+      })),
+    [drives],
+  );
   const fastest = useMemo(() => drivesOf.fastestDrives(drives), [drives]);
   const months = useMemo(() => {
     const groups: [string, Drive[]][] = [];
@@ -142,11 +151,20 @@ function DriveList({ drives, drive, filter, onFilter, onChoose, onDelete }: Pick
           onChange={(e) => set({ trackId: e.target.value === "" ? null : Number(e.target.value) })}
         >
           <option value="">All circuits</option>
-          {names.map((c) => (
-            <option key={c.track_id} value={c.track_id}>
-              {c.track_name}
-            </option>
-          ))}
+          {circuitLists.map(({ game, circuits }) => {
+            const options = circuits.map((c) => (
+              <option key={c.track_id} value={c.track_id}>
+                {c.track_name}
+              </option>
+            ));
+            return circuitLists.length > 1 ? (
+              <optgroup key={game} label={format.gameName(game)}>
+                {options}
+              </optgroup>
+            ) : (
+              options
+            );
+          })}
         </select>
         <div className="row">
           <label className="row s">
@@ -232,7 +250,8 @@ const Row = memo(function Row({
         <span className="s">{fastest ? "Your best here" : ""}</span>
         <span className="what">
           <span className="m">
-            {format.plural(d.num_counting_laps, "counting lap")} · {format.minutes(d.duration_s)} ·{" "}
+            {format.gameName(d.game)} · {format.plural(d.num_counting_laps, "counting lap")} ·{" "}
+            {format.minutes(d.duration_s)} ·{" "}
             <DriveConditions drive={d} />
           </span>{" "}
           <Marks drive={d} />

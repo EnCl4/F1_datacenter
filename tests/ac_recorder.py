@@ -75,11 +75,21 @@ def f1_packets() -> list[bytes]:
 class RecorderProcess:
     """The recorder as the window starts it: a process that ends by being killed."""
 
-    def __init__(self, data_dir: Path, prefix: str, pid: int, *, memory: bool = True) -> None:
+    def __init__(
+        self,
+        data_dir: Path,
+        prefix: str,
+        pid: int,
+        *,
+        memory: bool = True,
+        folder: Path | None = None,
+    ) -> None:
+        """*folder* stands for the game's folder, with the files of the names."""
         self.port = free_port()
         command = [sys.executable, str(Path(__file__).resolve()), "run", str(data_dir), prefix]
         command += [str(pid), "--port", str(self.port)]
         command += [] if memory else ["--no-memory"]
+        command += ["--folder", str(folder)] if folder else []
         self._process = subprocess.Popen(
             command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8"
         )
@@ -133,7 +143,7 @@ def _cycles_per_second() -> float:
 
 
 def _run(args) -> int:
-    source = StandInSource(args.prefix, args.pid, args.data_dir / "documents")
+    source = StandInSource(args.prefix, args.pid, args.data_dir / "documents", args.folder)
     recorder = Recorder(
         args.data_dir / "raw",
         args.data_dir / "recorder-status.json",
@@ -252,6 +262,7 @@ def main() -> int:
     run.add_argument("pid", type=int)
     run.add_argument("--port", type=int, required=True)
     run.add_argument("--no-memory", action="store_true")
+    run.add_argument("--folder", type=Path)
     long = commands.add_parser("measure")
     long.add_argument("--seconds", type=float, default=60)
     long.add_argument("--load-mb", type=int, default=0)

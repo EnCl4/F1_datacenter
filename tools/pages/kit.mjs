@@ -1,6 +1,6 @@
 // One tab with what the `use` checks need: going to a page, reading it, and a check that
 // also fails on an error in the console and starts the next one from a fresh page.
-import { dayLong, clock, fail, sessionType } from "./util.mjs";
+import { dayLong, clock, fail, gameName, sessionType } from "./util.mjs";
 
 /**
  * Edge writes a refused request to the console. Only the server's `not_a_race` is expected,
@@ -108,5 +108,5 @@ export async function kit(context, settings = {}) {
 /** How `picked()` has to read for a drive. */
 export const pickedFor = (d) => [
   d.track_name,
-  `${sessionType(d.session_type_name)}, ${dayLong(d.started_at)} at ${clock(d.started_at)}, ${d.car_type_name}`,
+  `${gameName(d.game)}, ${sessionType(d.session_type_name)}, ${dayLong(d.started_at)} at ${clock(d.started_at)}, ${d.car_type_name}`,
 ];

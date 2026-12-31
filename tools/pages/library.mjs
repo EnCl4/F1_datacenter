@@ -118,7 +118,8 @@ export async function drivesOf(api) {
   const runs = new Map();
   for (const item of setups.items) runs.set(item.session_uid, (runs.get(item.session_uid) ?? 0) + 1);
   pick.twoSetups = full.find((d) => runs.get(d.session_uid) > 1);
-  pick.noSetup = full.find((d) => !runs.has(d.session_uid));
+  // Only F1 23 has setups, so only its drives can be without one.
+  pick.noSetup = full.find((d) => (d.game ?? "f1_23") === "f1_23" && !runs.has(d.session_uid));
   // A race that was recorded only in part.
   for (const race of races) {
     const data = await api.once(`sessions/${race.session_uid}/race`).catch(() => null);

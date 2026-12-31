@@ -1,6 +1,6 @@
 # Assetto Corsa: Design
 
-> Status: approved 2026-12-31, with corrections C1 to C13 (§11) approved the same day
+> Status: approved 2026-12-31, with corrections C1 to C15 (§11) approved the same day
 > Requirements: `requirements.md` · Verification: `verification.md` · Tasks: `tasks.md`
 
 ## 1. Overview
@@ -262,3 +262,5 @@ These replace the text above where they differ.
 | C11 | §4.5, damage | not said how damage is stored | The game's five values are stored as they are, in one column `car_damage`. The page says only "no damage" or "damaged" until their scale is known | They don't fit the eight parts of F1 23, and they were 0 during the whole test drive |
 | C12 | §5.2, counts | no lap time → incomplete · pit → pit · off the track → off track | Also: a lap with more than 1 s that wasn't recorded has its time, but doesn't count, with the reason "incomplete" | In the missing part, the car could have been off the track or in the pits. The shortest time off the track in the test drive was 2 s |
 | C13 | §4.5, wind | `wind_kmh` | Stays empty for now | The unit of the game's value isn't proven. The value is in the recording, so it can be added later |
+| C14 | §5.6, Car | not said which car is drawn | A neutral car with covered wheels for every car of Assetto Corsa. F1 23 keeps the single-seater | The game doesn't say which shape a car has. Chosen by Enzo |
+| C15 | §4.5, library | every question opens a database of its own | One database without data stays open in the program, and each question gets a connection with views of its own | Joining the columns by name made each list 45 ms slower with 51 drives, and a deleted drive took longer than 1 s to disappear (Q5). Now it takes as long as before |

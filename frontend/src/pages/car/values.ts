@@ -22,19 +22,22 @@ export const perCorner = <T>(value: (wheel: Wheel) => T): PerCorner<T> => ({
   rr: value("rr"),
 });
 
-export type Metric = "core" | "surface" | "brake" | "pressure" | "wear";
+/** `surface_in` and `surface_out` are only Assetto Corsa's; its `surface` is the middle. */
+export type Metric = "core" | "surface_in" | "surface" | "surface_out" | "brake" | "pressure" | "wear";
 
 interface MetricInfo {
   name: string;
   unit: string;
   digits: number;
   /** The name of the trace column without its wheel. None: no value around the circuit. */
-  channel: "tyre_inner" | "tyre_surface" | "brake" | "pressure" | null;
+  channel: "tyre_inner" | "tyre_surface" | "tyre_surface_in" | "tyre_surface_out" | "brake" | "pressure" | null;
 }
 
 export const METRICS: Record<Metric, MetricInfo> = {
   core: { name: "Core temperature", unit: "°C", digits: 0, channel: "tyre_inner" },
+  surface_in: { name: "Inner surface temperature", unit: "°C", digits: 0, channel: "tyre_surface_in" },
   surface: { name: "Surface temperature", unit: "°C", digits: 0, channel: "tyre_surface" },
+  surface_out: { name: "Outer surface temperature", unit: "°C", digits: 0, channel: "tyre_surface_out" },
   brake: { name: "Brake peak", unit: "°C", digits: 0, channel: "brake" },
   pressure: { name: "Pressure", unit: "psi", digits: 1, channel: "pressure" },
   wear: { name: "Wear", unit: "%", digits: 0, channel: null },
@@ -42,6 +45,30 @@ export const METRICS: Record<Metric, MetricInfo> = {
 
 export const isMetric = (name: string | undefined): name is Metric =>
   name !== undefined && Object.prototype.hasOwnProperty.call(METRICS, name);
+
+/** The values of the tyres that a game gives, in the order of the buttons. */
+export const metricsOf = (assettoCorsa: boolean): readonly Metric[] =>
+  assettoCorsa
+    ? ["core", "surface_in", "surface", "surface_out", "brake", "pressure", "wear"]
+    : ["core", "surface", "brake", "pressure", "wear"];
+
+export const metricInfo = (metric: Metric, assettoCorsa: boolean): MetricInfo =>
+  assettoCorsa && metric === "surface"
+    ? { ...METRICS.surface, name: "Middle surface temperature" }
+    : METRICS[metric];
+
+/** What the page says when the car has no value of this kind at all (feature 012, R5.6). */
+export const notAvailable = (metric: Metric): string =>
+  `${metric === "brake" ? "Brake temperature" : metricInfo(metric, true).name} is not available for this car.`;
+
+/**
+ * The game's five values of damage, of a scale that isn't known: only whether there is any
+ * (feature 012, C11). Never a number, nor which part.
+ */
+export function damageWords(damage: readonly number[] | null | undefined): "Damaged" | "No damage" | null {
+  if (!damage) return null;
+  return damage.some((value) => value > 0) ? "Damaged" : "No damage";
+}
 
 /** The value of one tyre on one lap. Temperatures and pressure are the lap's average. */
 export function tyreValue(
@@ -53,7 +80,9 @@ export function tyreValue(
   if (metric === "wear") return lap?.[`tyre_wear_${wheel}`] ?? null;
   const column = {
     core: `tyre_inner_avg_${wheel}`,
+    surface_in: `tyre_surface_in_avg_${wheel}`,
     surface: `tyre_surface_avg_${wheel}`,
+    surface_out: `tyre_surface_out_avg_${wheel}`,
     brake: `brake_max_${wheel}`,
     pressure: `pressure_avg_${wheel}`,
   }[metric] as keyof LapCarRow;

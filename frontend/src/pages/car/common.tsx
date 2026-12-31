@@ -48,7 +48,9 @@ export function LapBar({ data }: { data: CarLaps }) {
     chosen?.lap_time_ms ? format.lapTime(chosen.lap_time_ms) : "no lap time",
     lap === best ? "your best lap" : lap === usual && best === null && chosen?.lap_time_ms ? "your fastest lap" : "",
     best === null ? "no lap of this drive counts" : "",
-    chosen && !chosen.counts && best !== null ? format.exclusion(chosen.exclusion_reason) : "",
+    chosen && !chosen.counts && best !== null
+      ? format.exclusion(chosen.exclusion_reason, chosen.off_track_ms)
+      : "",
   ];
   return (
     <div className="row car-lapbar">

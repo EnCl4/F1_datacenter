@@ -25,6 +25,7 @@
  *
  * What the shell does, so the pages don't:
  * - It draws the choice of a drive above After the drive, Lap, Car and Race.
+ * - On Home, it says which drives are saved but can't be shown yet (feature 012, 5.5).
  * - On those four, a page starts again (new `key`) when another drive is chosen.
  * - It replaces the address of a drive that doesn't exist.
  * - A page reads its data with `useAnswer(ask.…)` from `api.ts` and draws it with
@@ -76,7 +77,7 @@ import {
   type RecorderState,
 } from "./api";
 import { chosenDrive, NO_FILTER } from "./drives";
-import { dayMonth, localMonth } from "./format";
+import { dayMonth, localMonth, waitingLine } from "./format";
 import { AfterDrive } from "./pages/AfterDrive";
 import { Car } from "./pages/Car";
 import { Home } from "./pages/Home";
@@ -261,6 +262,9 @@ export function App() {
   const live = address.page === "live";
   const view: LiveView = address.params.view === "drive" ? "drive" : "all";
 
+  const waiting = waitingLine(status?.waiting ?? []);
+  const waits = waiting ? <p className="m waiting">{waiting}</p> : null;
+
   let page: ReactElement | null;
   if (live) {
     page = <Live view={view} />;
@@ -275,9 +279,12 @@ export function App() {
       </p>
     );
   } else if (!drive) {
-    const none = processing?.running ? null : (
-      <p className="m">No sessions recorded yet. Start the recorder, then drive.</p>
-    );
+    // With drives that wait, something was recorded.
+    const none =
+      waits ??
+      (processing?.running ? null : (
+        <p className="m">No sessions recorded yet. Start the recorder, then drive.</p>
+      ));
     // The notes of deleted drives stay in their months (feature 009).
     page =
       address.page === "month" ? (
@@ -304,6 +311,7 @@ export function App() {
     const oneDrive = ONE_DRIVE.includes(address.page);
     page = (
       <>
+        {address.page === "home" ? waits : null}
         {oneDrive ? (
           <DrivePicker
             drives={drives}
