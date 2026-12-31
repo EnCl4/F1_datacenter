@@ -75,14 +75,14 @@
 **Gate:** Enzo approves the commit
 
 ## Step 3: what the driver sees
-### [x] T6. Window, question and live message
+### [x] T6. Window, question and live message (`9045328`)
 - **Do:** game, circuit and lap in the window; the messages for "started late" and an unknown version; the question and the note for these drives; the sentence on the live page
 - **Files:** `launcher/app.py`, `launcher/question.py`, `ingest/recorded.py`, `live/hub.py`, `frontend/src/live/`; tests of spec 009 for both games
 - **Read:** design D13, §5.1, §5.5, §5.6, §6
 - **Done when:** R1.2, R2.6, R5.9 and R6.3 pass, and the tests of specs 009 and 010 still pass
 - **Req:** R1.2, R1.4, R1.11, R2.6, R5.9, R6.2, R6.3
 
-### [x] T7. Pages
+### [x] T7. Pages (`9045328`)
 - **Do:** the choice of game, the game on each page, any number of sectors, "not available", the waiting drives, the tyres with three surface values
 - **Files:** `frontend/src/` without `live/`, `frontend/tests/`, `tools/pages/`
 - **Read:** design §4.5, §4.6, §5.4 to §5.6
@@ -93,7 +93,7 @@
 **Gate:** Enzo sees the pages with the test drive, then approves the commit
 
 ## Last step: verification
-### [ ] T8. Run every check of verification §2.1 to §2.7 and fill in results and evidence
+### [x] T8. Run every check of verification §2.1 to §2.7 and fill in results and evidence
 - Then update `CHANGELOG.md`, `specs/README.md`, `README.md`, `Implementation.md` (with the open checks of §2.8) and the vault notes
 
 **Gate:** all rows of §2.1 to §2.7 ✅ or ⚠️, then "Ready to merge" into `dev`

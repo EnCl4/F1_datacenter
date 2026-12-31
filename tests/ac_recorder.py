@@ -233,6 +233,7 @@ def measure(seconds: float, load_mb: int, *, memory: bool = True, busy: bool = F
             with RecorderProcess(data_dir, prefix, game.pid, memory=memory) as recorder:
                 load = _busy_cores(seconds) if busy else []
                 load += [_write_load(data_dir, load_mb, seconds)] if load_mb else []
+                time.sleep(1)  # it says that it's ready a moment before it listens
                 sent = _send_f1(recorder.port, seconds)
                 time.sleep(0.5)
                 report = recorder.stop()

@@ -4,12 +4,18 @@ The only place in this repo that says what comes next. Finished work is in [`CHA
 
 ## Next version (v0.3)
 
-**011 Rename** is done. Proposed next: other games, starting with Assetto Corsa (#10).
+**011 Rename** is done. **012 Assetto Corsa** records and processes practice drives. It is closed after its checks with normal drives (below). Next: the gaps and places of the other cars, and the live page and the wheel for Assetto Corsa (#10).
 
 ## Pending checks
 
 | Check | Needs | From |
 |---|---|---|
+| The recorder with the real game: found without a click, lap times equal, menus, replay, restart | the first normal drives in Assetto Corsa with the recorder open | 012 §2.8 |
+| Laps marked "off track", on more circuits | the same drives | 012 R3.3 |
+| The assists in the game's menu against `assists.ini`. The file says ABS 2, traction control 2, stability control 50 | a look at the menu when the game is open | 012 R4.4, R4.5 |
+| Missing copies in at least 30 minutes of drives; the frame rate with and without the recorder | the same drives, and one replay played 6 times | 012 Q1, Q2, Q4 |
+| The Lap page opens in 1.2 s with 1,000 drives, the limit is 1 s. It takes 0.45 s with 53 drives, and was the same before 012 | a library of several hundred drives | 008 Q1, 012 Q5 |
+| A deleted drive takes 1.03 s to disappear in a library with both games, the limit is 1 s. Sometimes it takes 1.3 to 4.9 s, which also happened before 012 | a look at what the server and the PC do at that moment | 008 R12.3 |
 | The live page says "not known" behind a real safety car (checked with a virtual one) | a race with a safety car | 010 R4.10 |
 | The new name in Strategists: `CLAUDE.md`, `Implementation.md` and the speed test, where the command to record is now `rdc record` | `feature/speed-test` merged there | 011 R5.4 |
 | The line of this project in the vault's `Standards/Version Control.md`: the name, and that it has `dev` | the open changes in that file committed | 011 R5.1 |
@@ -55,7 +61,7 @@ Everything below isn't built yet:
 | 7 | Saved comparisons | analysis | spec 002 |
 | 8 | Vertical forces and elevation | analysis | spec 002 |
 | 9 | Automatic raw-log pruning | data | plan 001 *Deferred by design* |
-| 10 | Other games: Assetto Corsa, iRacing, F1 24 and 25 | capture + wire | spec 001; owner, 2026-12-27 |
+| 10 | Other games: the rest of Assetto Corsa, iRacing, F1 24 and 25 | capture + wire + live | spec 001, 012; owner, 2026-12-27 |
 | 11 | Red flag on the wheel | live | spec 004 FR-022 |
 | 12 | Penalty reasons on the wheel | live | owner, 2026-12-18 |
 | 13 | More wheel data (damage, fuel mix, lap/sector times, pit window, rain) | live | owner, 2026-12-18 |
@@ -117,9 +123,9 @@ Everything below isn't built yet:
 
 ## 10. Other games
 
-- **What**: record and analyse Assetto Corsa, iRacing and newer F1 games. The pages of 008 and 010 are already designed for more than F1.
-- **Why deferred**: v0.1 targets F1 23 only (spec 001); the design must not prevent other titles (constitution III). How Assetto Corsa and iRacing send their data must be found out first.
-- **How it integrates**: for a newer F1 game, add a `wire/f1_2024/` package of codecs registered with `@register` (`wire/registry.py`), which dispatches on (packetFormat, packetId, packetVersion). Each codec must be tested against real bytes (constitution IV).
+- **What**: for Assetto Corsa: races, qualifying, hotlaps, time attacks and online sessions in the library, the gaps and places of the other cars, and the live page and the wheel. Then iRacing and newer F1 games.
+- **Why deferred**: 012 was built from one recorded practice. Each other type of session needs a real recording first. How iRacing sends its data must be found out first.
+- **How it integrates**: a type of session of Assetto Corsa appears once it is in `MEASURED_SESSIONS` (`ingest/ac/sessions.py`); its waiting recordings are then processed by themselves. The live page and the wheel read F1 23 packets in `LiveEngine.feed()`, and `Hub` (`live/hub.py`) says that Assetto Corsa isn't supported. For iRacing, `capture/memory.py` shows how a game without packets is recorded. For a newer F1 game, add a `wire/f1_2024/` package of codecs registered with `@register` (`wire/registry.py`), which dispatches on (packetFormat, packetId, packetVersion). Each codec must be tested against real bytes (constitution IV).
 
 ## 11. Red flag on the wheel
 

@@ -1,6 +1,6 @@
 # Racing Data Center
 
-Capture the telemetry F1 23 broadcasts, keep it forever, and browse what you have driven —
+Capture the telemetry of F1 23 and Assetto Corsa, keep it forever, and browse what you have driven —
 with the context needed to know whether two lap times are actually comparable.
 
 Windows · Python 3.13+ · fully local, no accounts, no cloud.
@@ -44,6 +44,10 @@ The full reasoning lives in [the project constitution](.specify/memory/constitut
 > underlying values only change about 69 times a second. 60 Hz gives you a sample every
 > 0.4–0.9 m through the braking zones, finer than the 1 m grid analysis uses, for 36% less
 > disk.
+
+**Assetto Corsa** needs no setting: the recorder reads what the game shows in its shared memory,
+only while it runs. Practice drives appear in the library. Other types of session are recorded and
+wait for a later version. The live page and the steering wheel support F1 23 only.
 
 ### 2. Install
 
@@ -100,8 +104,8 @@ and dark mode, and keeps the drive you chose while you move between pages.
 - **Select a part** of a lap by dragging over a chart: the circuit, the charts and the list
   of braking zones narrow to that part.
 - **Any two laps at the same circuit** can be compared, across drives. The page says which
-  conditions differ (session type, car type, assists, tyres, fuel, weather, track temperature,
-  AI difficulty). Laps from different circuits can't be compared, because metre 2,300 at
+  conditions differ (session type, car, assists, tyres, fuel, weather, track temperature,
+  AI difficulty). Laps from different games or circuits can't be compared, because metre 2,300 at
   Monza isn't metre 2,300 at Interlagos.
 - **Gaps in a recording show as gaps**; nothing is drawn across missing data.
 - A setup is shown next to a drive, never as the reason for a lap time.
