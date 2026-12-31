@@ -10,10 +10,7 @@ The only place in this repo that says what comes next. Finished work is in [`CHA
 
 | Check | Needs | From |
 |---|---|---|
-| The recorder with the real game: found without a click, lap times equal, menus, replay, restart | the first normal drives in Assetto Corsa with the recorder open | 012 §2.8 |
-| Laps marked "off track", on more circuits | the same drives | 012 R3.3 |
-| The assists in the game's menu against `assists.ini`. The file says ABS 2, traction control 2, stability control 50 | a look at the menu when the game is open | 012 R4.4, R4.5 |
-| Missing copies in at least 30 minutes of drives; the frame rate with and without the recorder | the same drives, and one replay played 6 times | 012 Q1, Q2, Q4 |
+| The frame rate of Assetto Corsa with and without the recorder, and that a replay doesn't become a drive | one replay played 6 times | 012 §2.8, Q4 |
 | The Lap page opens in 1.2 s with 1,000 drives, the limit is 1 s. It takes 0.45 s with 53 drives, and was the same before 012 | a library of several hundred drives | 008 Q1, 012 Q5 |
 | A deleted drive takes 1.03 s to disappear in a library with both games, the limit is 1 s. Sometimes it takes 1.3 to 4.9 s, which also happened before 012 | a look at what the server and the PC do at that moment | 008 R12.3 |
 | The live page says "not known" behind a real safety car (checked with a virtual one) | a race with a safety car | 010 R4.10 |
