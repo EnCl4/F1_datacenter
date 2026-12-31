@@ -365,7 +365,7 @@ function roadPath(road: Road, pixels: Shape, from: number, to: number, step: num
 
 export interface OutlineProps {
   points: Points;
-  /** Pixels per metre. Give all circuits of a list the same: `commonScale`. */
+  /** Pixels per metre: `fitScale` makes the circuit fill its box. */
   perMetre: number;
   width: number;
   height: number;

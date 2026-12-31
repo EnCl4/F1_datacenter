@@ -1,6 +1,6 @@
 import { Fragment, useState } from "react";
 import type { Circuit, Drive, Game } from "../../api";
-import { commonScale } from "../../draw/geometry";
+import { fitScale } from "../../draw/geometry";
 import { Outline } from "../../draw/Map";
 import * as format from "../../format";
 import type { PageProps } from "../../App";
@@ -24,16 +24,11 @@ export function Wall({
   go: PageProps["go"];
 }) {
   const [open, setOpen] = useState<number | null>(null);
-  const scale = commonScale(
-    circuits.map((c) => c.outline),
-    WIDTH - 14,
-    HEIGHT - 16,
-  );
   return (
     <>
       <div className="head wallhead">
         <h2>Your circuits in {format.gameName(game)}</h2>
-        <p className="m s">All at the same scale. A thicker line means more drives.</p>
+        <p className="m s">Each map fills its card: compare shapes, not sizes. A thicker line means more drives.</p>
       </div>
       <div className="wall wallflow">
         {circuits.map((c) => {
@@ -49,7 +44,7 @@ export function Wall({
               >
                 <Outline
                   points={c.outline}
-                  perMetre={scale}
+                  perMetre={fitScale(c.outline, WIDTH - 14, HEIGHT - 16)}
                   width={WIDTH}
                   height={HEIGHT}
                   line={Math.min(Math.max(2 + c.drives * 0.55, 3), 10)}
@@ -98,7 +93,7 @@ function Opened({
       <div>
         <Outline
           points={circuit.outline}
-          perMetre={commonScale([circuit.outline], 300, 250)}
+          perMetre={fitScale(circuit.outline, 300, 250)}
           width={320}
           height={270}
           line={9}

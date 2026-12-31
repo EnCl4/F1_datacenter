@@ -337,9 +337,11 @@ export function outlineSize(points: Points): [width: number, height: number] {
   return [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
 }
 
-/** The scale at which every one of these outlines fits, in pixels per metre. */
-export const commonScale = (outlines: readonly Points[], width: number, height: number): number =>
-  Math.min(...outlines.map(outlineSize).map(([w, h]) => Math.min(width / (w || 1), height / (h || 1))));
+/** The scale at which this outline fills its box, in pixels per metre. */
+export function fitScale(outline: Points, width: number, height: number): number {
+  const [w, h] = outlineSize(outline);
+  return Math.min(width / (w || 1), height / (h || 1));
+}
 
 /** The `d` of a closed outline around 0, 0. */
 export function outlinePath(points: Points, perMetre: number): string {

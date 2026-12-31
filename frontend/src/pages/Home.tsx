@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from "react";
 import { rememberedGame, rememberGame } from "../address";
 import { ask, useAnswer, type Circuit, type Drive, type Game, type ZonesResult } from "../api";
-import { commonScale } from "../draw/geometry";
+import { fitScale } from "../draw/geometry";
 import { Outline } from "../draw/Map";
 import { drivesOfGame, gamesOf } from "../drives";
 import * as format from "../format";
@@ -67,7 +67,7 @@ export function Home({ drives, address, go, setParams }: PageProps) {
 const Mini = ({ circuit }: { circuit: Circuit }) => (
   <Outline
     points={circuit.outline}
-    perMetre={commonScale([circuit.outline], 280, 140)}
+    perMetre={fitScale(circuit.outline, 280, 140)}
     width={300}
     height={150}
     line={8}
