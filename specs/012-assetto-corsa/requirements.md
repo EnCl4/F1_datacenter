@@ -1,6 +1,6 @@
 # Assetto Corsa: Requirements
 
-> Status: approved 2026-12-31
+> Status: approved 2026-12-31, changed and approved again with the design on the same day
 > Branch: `012-assetto-corsa` · Design: `design.md` · Verification: `verification.md` · Tasks: `tasks.md`
 
 ## 1. Goal
@@ -12,7 +12,7 @@ The result wanted: the driver opens the same recorder window, drives either game
 | In | Out (and where it is logged) |
 |---|---|
 | Recording Assetto Corsa with the recorder window of today | The live page and the wheel for Assetto Corsa (`Implementation.md` #10) |
-| Practice, qualifying, race, hotlap and time attack, offline and online, for the driver's own car | Other cars: gaps and maybe their place on the track. A later spec, because it needs its own test in a race |
+| Recording: every type of session, offline and online, for the driver's own car. In the library: practice first, the other types once a real recording of them was checked (decision 8) | Other cars: gaps and maybe their place on the track. A later spec, because it needs its own test in a race |
 | The pages Home, After the drive, Lap, Car, Race and Month for these drives | Drift and drag sessions |
 | The record button, the question when the window is closed, and deleting | The car setup: the game doesn't give it |
 | | Assetto Corsa Competizione, Assetto Corsa EVO and iRacing (`Implementation.md` #10) |
@@ -28,6 +28,7 @@ The result wanted: the driver opens the same recorder window, drives either game
 | 5 | For other cars, gaps and maybe the place on the track are enough, in F1 too. An add-on inside the game is allowed for that | 2026-12-30 |
 | 6 | A lap with all four wheels off the track is shown and marked, but doesn't count for best laps and comparisons, in every type of session | 2026-12-31 |
 | 7 | Laps of different games are never compared, also on the same circuit | 2026-12-31 |
+| 8 | No more test drives for now. This version is built from the drive that exists, and the next steps follow from later recordings | 2026-12-31 |
 
 ## 4. Glossary
 | Term | Meaning |
@@ -54,7 +55,7 @@ One drive on 2026-12-30: practice at Mugello, Porsche Panamera, about 10 minutes
 | Restart | The lap counter goes to 0, then the clock and the last lap |
 | Off the track | 3 times, for 2 to 3 s. The game counted 0 cuts, with penalties off |
 | Brake temperature | 26 °C all the time: not simulated for this car |
-| Test reader | Missed 1.1 % of the car's changes, longest gap 0.5 s. The cause isn't known |
+| Test reader | Missed 1.1 % of the car's changes, longest gap 0.5 s. Cause: it wrote to the disk in the same loop |
 
 **Not measured yet:** races, online, hotlap, time attack, flags, damage, and cars with DRS or ERS.
 
@@ -88,6 +89,7 @@ One drive on 2026-12-30: practice at Mugello, Porsche Panamera, about 10 minutes
 | R2.5 | A drive without a full lap SHALL be treated as for F1 23 |
 | R2.6 | The record button, the question when the window is closed, and the note of a deleted drive SHALL work as in spec 009 |
 | R2.7 | Processing the same recording again SHALL give the same drive and the same values |
+| R2.8 | IF no real recording of a type of session was checked yet, a drive of that type SHALL be recorded in full and kept, and the library SHALL say how many such drives are waiting. It SHALL NOT show values of them |
 
 ### R3. Laps
 **User story:** As the driver, I want to trust my lap times, so that I can see whether I'm getting faster.
@@ -151,10 +153,10 @@ One drive on 2026-12-30: practice at Mugello, Porsche Panamera, about 10 minutes
 | # | Point | Impact | Action |
 |---|---|---|---|
 | 1 | The constitution speaks of network packets and of F1 23 only. Here the recorder saves copies of the game's memory and of its settings | Principles I and II and the technology constraints need new text. Both principles are marked non-negotiable | The design proposes the exact text; Enzo approves it before any code |
-| 2 | Races, online, hotlap and time attack weren't measured | A session could start or end in another way | One test drive of each before the design is approved, or the type stays out |
-| 3 | The cause of the short gaps in the test isn't known | Q2 could fail | Found with a second test before the design |
+| 2 | Races, online, hotlap and time attack weren't measured | A session could start or end in another way | Each type waits until one real recording was checked (R2.8). Enzo's normal drives are the test data |
+| 3 | The test reader had gaps, because it read and wrote in one loop | Q2 could fail | The design keeps reading and writing apart; checked with the first real drive |
 | 4 | "Off the track" depends on what the maker of a circuit marked as track | A harmless kerb could cost a lap on some circuits | The lap is still shown with its reason. Checked on more circuits |
-| 5 | The game doesn't give a number for a session | Two parts of one session, or two similar sessions, could be mixed up | The design says how drives are told apart, tested with restarts and a restarted recorder |
+| 5 | The game doesn't give a number for a session | Two parts of one session, or two similar sessions, could be mixed up | The design has a rule (D7). It finds the one restart of the test drive; other cases are checked with later drives |
 | 6 | The assists come from a file that the driver can change between sessions | Wrong assists on a drive | Copied at the start of each drive (R1.6). In the test, the file and the game's memory disagreed about stability control: to be cleared up |
 | 7 | Many places in the library expect the numbers of F1 23 for circuits, cars and tyres | More work than recording itself | The design lists each place |
 | 8 | The vault map shows only F1 23 as a source | The change needs a proposal in the vault first | With the design |
