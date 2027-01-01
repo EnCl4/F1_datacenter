@@ -2,9 +2,11 @@
 
 The only place in this repo that says what comes next. Finished work is in [`CHANGELOG.md`](CHANGELOG.md) and [`specs/`](specs/README.md).
 
-## Next version (v0.3)
+## Next version (v0.4)
 
-**011 Rename** is done. **012 Assetto Corsa** records and processes practice drives, and is done. Next: the gaps and places of the other cars, and the live page and the wheel for Assetto Corsa (#10).
+The gaps and places of the other cars, and the live page and the wheel for Assetto Corsa (#10).
+
+Small fix: a drive in which the car never moved shows two empty charts on the Lap page. It should say that the lap has no charts.
 
 ## Pending checks
 
