@@ -98,5 +98,5 @@
 
 **Gate:** all rows of §2.1 to §2.7 ✅ or ⚠️, then "Ready to merge" into `dev`
 
-### [ ] T9. The checks of verification §2.8, with Enzo's first normal drives
+### [x] T9. The checks of verification §2.8, with Enzo's first normal drives
 **Gate:** all rows ✅ or ⚠️. Then the feature is closed and may go to `main`

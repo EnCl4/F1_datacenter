@@ -214,9 +214,17 @@ def test_equal_laps_the_one_driven_first_is_the_best(library: Library) -> None:
 
 
 def test_a_circuit_without_a_counting_lap(library: Library) -> None:
+    """It has no best lap, but the fastest full lap still shows its shape."""
     library.drive("1", {1: 60_000}, not_counting=(1,))
+    library.drive("2", {1: 59_000, 2: None}, not_counting=(1,), offset=50)
     [circuit] = library.get("/circuits")["items"]
-    assert (circuit["drives"], circuit["best"], circuit["outline"]) == (1, [], [])
+    assert (circuit["drives"], circuit["best"], circuit["outline"][0]) == (2, [], [50, 0])
+
+
+def test_a_slower_lap_that_counts_gives_the_outline(library: Library) -> None:
+    library.drive("1", {1: 60_000})
+    library.drive("2", {1: 59_000}, not_counting=(1,), offset=50)
+    assert library.get("/circuits")["items"][0]["outline"][0] == [0, 0]
 
 
 # ---------------------------------------------------------------- setups

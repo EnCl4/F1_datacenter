@@ -45,7 +45,7 @@ Result: ⬜ not run · ✅ pass · ❌ fail · ⚠️ exception accepted by Enzo
 | Req | Method | How to check | Pass when | Result | Evidence | Date |
 |---|---|---|---|---|---|---|
 | R3.1, R3.2 | T | `use`: open the zone from Home | Newest drive with a counting lap; the zone and lap given by `/zones` | ✅ | `use` | 2026-12-28 |
-| R3.3 | T | Contract test of `/circuits`; `use` on Home | Every driven circuit; the same metres per pixel for all | ✅ | `test_api_pages.py`; 10 circuits | 2026-12-28 |
+| R3.3 | T | Contract test of `/circuits`; `use` on Home | Every driven circuit; each map fills its card, not stretched (since 012; before: one scale for all) | ✅ | `test_api_pages.py`; 10 circuits of F1 23 with `use`; 3 of Assetto Corsa looked at | 2026-12-31 |
 | R3.4 | T | `tests/drives.test.ts` | Only drives with the same type, assists and car type share a line | ✅ | `npm test` | 2026-12-28 |
 | R3.5 | T | `use`: open a drive from a circuit | Its summary opens | ✅ | `use` | 2026-12-28 |
 | R4.1, R4.2, R4.3 | T | `use` | Values equal `/zones` and the session; "estimate" is written; laps that don't count are hollow | ✅ | `use`: 5 drives | 2026-12-28 |

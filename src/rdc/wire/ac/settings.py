@@ -105,8 +105,8 @@ def _number(ini: Ini, section: str, key: str) -> Number | None:
 class Assists:
     """The numbers of ``assists.ini`` as they are (R4.5).
 
-    What a number above 1 means isn't known yet: the measured file says ABS 2, traction
-    control 2 and stability control 50 (design, open point 1).
+    ABS and traction control: 0 off, 1 factory, 2 on. Stability control is a percentage. Both
+    are from the files of the game's menu (design, C16). The others are 0 or 1.
     """
 
     abs: Number | None
@@ -129,7 +129,8 @@ def parse_assists(content: bytes) -> Assists | None:
 
 
 def is_on(value: Number | None) -> bool | None:
-    """Off or on for 0 and 1. ``None`` for every other number, whose meaning isn't known."""
+    """Off or on for 0 and 1. ``None`` for every other number. Not for ABS and traction control,
+    where 1 means "factory"."""
     return {0: False, 1: True}.get(value) if value is not None else None
 
 

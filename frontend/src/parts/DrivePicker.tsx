@@ -6,7 +6,7 @@ import { memo, useEffect, useMemo, useRef } from "react";
 import { ask, useAnswer, type Circuit, type Drive } from "../api";
 import * as drivesOf from "../drives";
 import * as format from "../format";
-import { commonScale } from "../draw/geometry";
+import { fitScale } from "../draw/geometry";
 import { Outline } from "../draw/Map";
 import { DriveConditions } from "./Conditions";
 import { Marks } from "./Marks";
@@ -236,7 +236,7 @@ const Row = memo(function Row({
         aria-pressed={chosen}
         onClick={() => actions.current.onChoose(d.session_uid)}
       >
-        <span className="thumb">{outline ? <Outline points={outline} perMetre={commonScale([outline], 32, 32)} width={34} height={34} line={2.5} colour="currentColor" /> : null}</span>
+        <span className="thumb">{outline ? <Outline points={outline} perMetre={fitScale(outline, 32, 32)} width={34} height={34} line={2.5} colour="currentColor" /> : null}</span>
         <span className="r">
           {format.dayShort(d.started_at)}, {format.clock(d.started_at)}
         </span>

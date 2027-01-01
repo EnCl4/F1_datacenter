@@ -81,7 +81,7 @@ async function home(k) {
     return `zone ${zone.number}: usual ${usual}, lap ${lap.lap_number} ${here}`;
   });
 
-  await k.check("R3.3", "every circuit with a full lap, at one scale, with best lap, drives and last date", async () => {
+  await k.check("R3.3", "every circuit with a full lap, each filling its card, with best lap, drives and last date", async () => {
     const every = (await api("circuits")).items;
     same([...new Set(drives.full.map((d) => d.track_id))].sort(), every.map((c) => c.track_id).sort(), "circuits with a full lap against the server's circuits");
     const circuits = every.filter((c) => gameOf(c) === homeGame(drives));
@@ -91,12 +91,12 @@ async function home(k) {
       const box = svg.querySelector("path").getBBox();
       return {
         texts: [...b.querySelectorAll("h2, div")].map((e) => e.innerText.replace(/\s+/g, " ").trim()),
-        wide: box.width * svg.getScreenCTM().a,
-        high: box.height * svg.getScreenCTM().d,
+        wide: box.width,
+        high: box.height,
+        room: [svg.viewBox.baseVal.width, svg.viewBox.baseVal.height],
       };
     }));
     same(cards.length, circuits.length, "number of circuits");
-    const scales = [];
     circuits.forEach((c, i) => {
       const best = c.best.reduce((a, b) => (!a || b.lap_time_ms < a.lap_time_ms ? b : a), null);
       const here = drives.full.filter((d) => d.track_id === c.track_id);
@@ -109,10 +109,12 @@ async function home(k) {
       const fastest = here.filter((d) => d.best_lap_ms).reduce((a, d) => Math.min(a, d.best_lap_ms), Infinity);
       same(best?.lap_time_ms ?? Infinity, fastest, `the best lap of ${c.track_name} against its drives`);
       const extent = (axis) => Math.max(...c.outline.map((p) => p[axis])) - Math.min(...c.outline.map((p) => p[axis]));
-      scales.push(cards[i].wide / extent(0), cards[i].high / extent(1));
+      const { wide, high, room } = cards[i];
+      const [across, down] = [wide / extent(0), high / extent(1)];
+      must(Math.max(across, down) / Math.min(across, down) < 1.015, `${c.track_name} is stretched: ${across.toFixed(4)} and ${down.toFixed(4)} pixels per metre`);
+      const share = Math.max(wide / room[0], high / room[1]);
+      must(share > 0.85 && share <= 1, `${c.track_name} fills ${(share * 100).toFixed(0)} % of its card`);
     });
-    const [low, high] = [Math.min(...scales), Math.max(...scales)];
-    must(high / low < 1.015, `pixels per metre go from ${low.toFixed(4)} to ${high.toFixed(4)}`);
     return `${circuits.length} circuits`;
   });
 

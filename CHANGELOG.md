@@ -12,6 +12,8 @@ All notable changes to this project. Format based on [Keep a Changelog](https://
 
 ### Changed
 - Laps of different games, circuits or layouts can't be compared (012).
+- On Home, each circuit's map fills its card. Before, all circuits had the same scale (012).
+- A circuit where no lap counts yet shows its map too, drawn from the fastest full lap (012).
 - The library processes all sessions once more, in the background, at the first start after this change (ingest 1.6.0). The values of F1 23 stay the same.
 - The live page says so if Assetto Corsa is recorded: it doesn't support that game yet (012).
 - The project is called Racing Data Center everywhere (011): the command and the package are `rdc`, the folder and the repository `Racing_data_center`. Recordings, the library and the wheel's data stay as they are. The few places that keep the old name are in [`docs/old-names.md`](docs/old-names.md).

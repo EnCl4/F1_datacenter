@@ -90,7 +90,7 @@ The new pages start with the answer (what happened, where the time went, what to
 |---|---|
 | R3.1 | Home SHALL show the newest drive with a counting lap, its best lap and the zone with the largest usual loss |
 | R3.2 | WHEN the driver opens that zone, the app SHALL show the counting lap whose loss there is closest to the usual loss |
-| R3.3 | Home SHALL show every circuit with a full lap at one common scale, with its best lap, number of drives and last date |
+| R3.3 | Home SHALL show every circuit with a full lap, each map filling its own card (until 012: all at one common scale; 012 design, C18), with its best lap, number of drives and last date |
 | R3.4 | WHEN a circuit is opened, Home SHALL show the best lap of each drive over time, and SHALL join with a line only drives with the same type, assists and car type |
 | R3.5 | WHEN a circuit is opened, its drives SHALL be openable from there |
 

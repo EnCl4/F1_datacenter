@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ask, useAnswer, type Circuit, type DeletedDrive, type Drive } from "../api";
-import { commonScale } from "../draw/geometry";
+import { fitScale } from "../draw/geometry";
 import { Outline } from "../draw/Map";
 import {
   drivesOfMonth,
@@ -262,7 +262,7 @@ function Thumb({
     <span className="thumb">
       <Outline
         points={circuit.outline}
-        perMetre={commonScale([circuit.outline], 30, 30)}
+        perMetre={fitScale(circuit.outline, 30, 30)}
         width={34}
         height={34}
         line={2.5}

@@ -45,18 +45,19 @@ def circuits(paths: Paths) -> list[Row]:
                 f"count(DISTINCT session_uid) AS drives, max(started_at) AS last_at "
                 f"FROM {laps} WHERE lap_time_ms > 0 GROUP BY track_id ORDER BY last_at DESC",
             )
-            counting = catalog.query_rows(
+            full = catalog.query_rows(
                 con,
                 f"SELECT track_id, formula, car_name, session_uid, lap_number, lap_time_ms, "
-                f"session_type_name FROM {laps} WHERE counts AND lap_time_ms > 0 "
-                f"ORDER BY lap_time_ms, started_at, lap_number",
+                f"session_type_name, counts FROM {laps} WHERE lap_time_ms > 0 "
+                f"ORDER BY counts DESC, lap_time_ms, started_at, lap_number",
             )
-        return found, counting
+        return found, full
 
-    found, counting = catalog.read_retrying(read)
+    found, full = catalog.read_retrying(read)
     for circuit in found:
-        here = [lap for lap in counting if lap["track_id"] == circuit["track_id"]]
-        circuit["outline"] = _outline(paths, here)
+        driven = [lap for lap in full if lap["track_id"] == circuit["track_id"]]
+        here = [lap for lap in driven if lap["counts"]]
+        circuit["outline"] = _outline(paths, here or driven)
         best: dict[tuple, Row] = {}
         for lap in here:
             best.setdefault((lap["session_type_name"], lap["formula"]), lap)
@@ -75,12 +76,14 @@ def circuits(paths: Paths) -> list[Row]:
     return found
 
 
-def _outline(paths: Paths, counting: list[Row]) -> Points:
-    """The circuit's shape from its fastest counting lap with a trace, or no points without one.
+def _outline(paths: Paths, laps_here: list[Row]) -> Points:
+    """The circuit's shape from the first of these laps with a trace, or no points without one.
 
-    That lap also defines the zones of its car type (design D3).
+    They are the counting laps, fastest first; that lap also defines the zones of its car type
+    (design D3). If no lap at the circuit counts, they are all full laps: one that left the
+    track still shows the shape (spec 012, C17).
     """
-    laps = (LapRef(lap["session_uid"], lap["lap_number"]) for lap in counting)
+    laps = (LapRef(lap["session_uid"], lap["lap_number"]) for lap in laps_here)
     return next((points for lap in laps if (points := _points(paths, lap))), [])
 
 
