@@ -227,7 +227,7 @@ lap content rather than loss figures.
 
 ## Status
 
-v0.2.0: features 001 to 010.
+v0.3.0: features 001 to 012.
 
 | Question | File |
 |---|---|

@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "rdc"
-version = "0.2.0"
-description = "Racing Data Center - capture, interpret and browse F1 23 telemetry sessions"
+version = "0.3.0"
+description = "Racing Data Center - capture, interpret and browse F1 23 and Assetto Corsa telemetry sessions"
 readme = "README.md"
 requires-python = ">=3.13"
 license = { text = "MIT" }
