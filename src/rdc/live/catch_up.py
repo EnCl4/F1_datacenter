@@ -399,6 +399,11 @@ def _size(path: Path) -> float:
     return size * COMPRESSION if is_compressed(path) else size
 
 
+def blocks(path: Path, at: int = 0) -> Iterator[bytes]:
+    """What a recording holds from ``at`` on. A compressed one is only read from its start."""
+    return _blocks_of_compressed(path) if is_compressed(path) else _blocks(path, at)
+
+
 def _blocks(path: Path, at: int) -> Iterator[bytes]:
     """The next part is read while this one is worked on.
 

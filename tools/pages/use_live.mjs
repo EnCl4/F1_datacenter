@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { existsSync, readFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import { audit } from "./audit.mjs";
+import { acChecks } from "./use_live_ac.mjs";
 import { atEnd, fail, must, sleep } from "./util.mjs";
 
 // --- the made-up drive -------------------------------------------------------------------
@@ -570,6 +571,20 @@ export async function liveChecks(context) {
     await tab.emulate("light");
     must(places.size <= 2, `with reduced motion the car was drawn in ${places.size} places for one step`);
     quiet(tab, "hidden tab");
+  });
+
+  await acChecks({ report, tab, server });
+
+  await check("013 R3.1", "F1 23 takes the page back after a drive of the other game", async () => {
+    await open("all", race());
+    await shows("main", "Battle");
+    server.send("drive", { uid: "made-up-ac", game: "assetto_corsa", kind: "race" });
+    await shows("main", "The other cars aren't shown yet.");
+    must(!(await tab.run(body)).includes("Battle"), "parts of F1 23 stayed");
+    server.show({ ...race(), drive: { ...race().drive, game: "f1_23" } });
+    await shows("main", "Battle");
+    must(!(await tab.run(body)).includes("aren't shown yet"), "parts of the other game stayed");
+    quiet(tab, "both games");
   });
 
   await tab.close();

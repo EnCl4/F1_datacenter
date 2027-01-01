@@ -4,6 +4,10 @@ The live service passes each packet on after the wheel has been served (design 4
 feed the live state of the drive, which is told to the pages 20 times per second (4.3). Nothing
 here can reach back to the recorder or the wheel: they only send, and don't wait for anybody.
 
+Each game has a state of its own, which goes on whether it is shown or not: here the one of F1 23,
+and in ``live.ac.drive`` the one of Assetto Corsa (feature 013). The game that is driven is shown,
+by the same rule as on the wheel. Another one begins with all messages anew.
+
 Threads: one receives and owns the state that is shown, one watches the status files, and one
 more reads the drive so far when a page is opened in the middle of a drive (``live.catch_up``).
 The pages are served by the event loop of the library. It only takes what is newest, so a page
@@ -27,16 +31,21 @@ from typing import Any
 
 from rdc.capture.status import GAME_ASSETTO_CORSA, STATE_LISTENING, STATE_RECORDING
 from rdc.config import Paths
+from rdc.games import ac_files
 from rdc.live import earlier as earlier_drives
 from rdc.live import messages
+from rdc.live.ac import messages as ac_messages
+from rdc.live.ac.drive import AcDrives, AcShown, LoadCircuit
 from rdc.live.board import Board
 from rdc.live.catch_up import SoFar
 from rdc.live.config import STATUS_FILE, load
 from rdc.live.earlier import Earlier
 from rdc.live.engine import LiveEngine
 from rdc.live.reference import make_provider
+from rdc.live.switch import driven_instead
+from rdc.models import GAME_F1_23
 from rdc.store.recorder import is_gone, recorder_status
-from rdc.wire.header import HEADER_SIZE, decode_header, peek_dispatch
+from rdc.wire.header import AC_COPY, AC_FILE, AC_FORMAT, HEADER_SIZE, decode_header, peek_dispatch
 from rdc.wire.registry import default_registry
 
 log = logging.getLogger("rdc.live.hub")
@@ -50,6 +59,8 @@ TURN_S = 0.05
 RATES = {"fast": 0.045, "car": 0.19, "race": 0.49}
 ORDER = ("state", "drive", "race", "car", "laps", "log", "fast")
 
+RECV_BUFFER = 65536
+"""The files of Assetto Corsa are longer than any packet of F1 23."""
 WATCH_S = 0.5
 SERVICE_GONE_S = 5.0
 SERVICE_STARTS_S = 10.0
@@ -93,7 +104,9 @@ class _Trouble:
 
 
 class Drive:
-    """The live state of one drive."""
+    """The live state of one drive in F1 23."""
+
+    game = GAME_F1_23
 
     def __init__(self, uid: int, engine: LiveEngine, trouble: _Trouble, now: float) -> None:
         self.uid = uid
@@ -116,6 +129,13 @@ class Drive:
     @property
     def can_show(self) -> bool:
         return self.board.session is not None and self.engine.lap is not None
+
+    def driving(self, now: float) -> bool:
+        """In a pause the game sends nothing."""
+        return self.quiet_s(now) <= SILENT_S
+
+    def quiet_s(self, now: float) -> float:
+        return now - self.heard_at
 
     def feed(self, payload: bytes, now: float) -> None:
         pid = payload[6]
@@ -177,10 +197,10 @@ class _Watched:
     recorder_open: bool = False
     since: float | None = None
     recording: int | None = None
-    """The F1 23 drive that the recorder has a file for."""
+    """The drive that the recorder has a file for."""
     service_runs: bool = False
     assetto_corsa: bool = False
-    """Whether what is recorded now is a drive in Assetto Corsa."""
+    """Whether that is one in Assetto Corsa."""
 
 
 class Hub:
@@ -190,6 +210,7 @@ class Hub:
         *,
         port: int | None = None,
         load_earlier: Callable[..., Earlier] = earlier_drives.load,
+        load_circuit: LoadCircuit = ac_files.load,
     ) -> None:
         config = load(paths.data_dir)
         self.port = config.page_port if port is None else port
@@ -206,8 +227,11 @@ class Hub:
         self._watched = _Watched()
         self._service_seen = 0.0
 
+        self._shown: Drive | AcShown | None = None
+        """What the pages are told. The next ones are those of F1 23, also if it isn't shown."""
+        self._ac = AcDrives(paths, self._trouble, load_circuit)
         self._drive: Drive | None = None
-        """The one that is shown."""
+        """The newest one that can be shown."""
         self._next: Drive | None = None
         """Another one that can't be shown yet. The game also sends lone packets of drives that
         never come, and they must not take away what is shown."""
@@ -303,8 +327,7 @@ class Hub:
         status = recorder_status(self._paths.status_path)
         is_open = status["state"] in (STATE_LISTENING, STATE_RECORDING)
         session = (status.get("session") or {}) if is_open else {}
-        other = session.get("game") == GAME_ASSETTO_CORSA
-        uid = None if other else session.get("uid")  # its recording isn't read here
+        uid = session.get("uid")
 
         path = self._paths.data_dir / STATUS_FILE
         try:
@@ -315,7 +338,8 @@ class Hub:
                 self._service_seen = 0.0
         self._watched = _Watched(
             is_open, status.get("since"), int(uid) if uid else None,
-            time.time() - self._service_seen <= SERVICE_GONE_S, other,
+            time.time() - self._service_seen <= SERVICE_GONE_S,
+            session.get("game") == GAME_ASSETTO_CORSA,
         )
 
     # ------------------------------------------------------------------ receiving
@@ -361,6 +385,7 @@ class Hub:
                     self._trouble.note("the live page", exc)
         if self._catch_up is not None:
             self._catch_up.cancel()
+        self._ac.cancel()
         if self._sock is not None:
             self._sock.close()
 
@@ -369,7 +394,7 @@ class Hub:
             self._stopping.wait(TURN_S)
             return None
         try:
-            return self._sock.recv(4096)
+            return self._sock.recv(RECV_BUFFER)
         except TimeoutError:
             return None
         except OSError:
@@ -380,6 +405,8 @@ class Hub:
         """True if it is the last of its frame that the ``fast`` message needs."""
         key = peek_dispatch(payload)
         codec = default_registry.get(key) if key else None
+        if key and key[0] == AC_FORMAT:
+            return self._on_ac_record(payload, key, codec, now)
         if codec is None or len(payload) != codec.wire_size:
             if key and key[0] not in default_registry.known_formats():
                 self._strangers += 1
@@ -410,6 +437,19 @@ class Hub:
             self._show(drive)
         return h.packet_id == TELEMETRY
 
+    def _on_ac_record(self, payload: bytes, key: tuple[int, int, int], codec: Any,
+                      now: float) -> bool:
+        """True for a copy, which holds everything."""
+        # A file has no fixed size. Of a newer recorder there may be other records too.
+        if codec is None or (key[1] != AC_FILE and len(payload) != codec.wire_size):
+            if codec is None and key[1] == AC_COPY:  # an unknown version of the game's memory
+                self._strangers += 1
+                self._stranger_at = now
+            return False
+        self._strangers = 0
+        self.received += 1
+        return self._ac.take(payload, now)
+
     def _new_drive(self, uid: int, now: float) -> Drive:
         engine = LiveEngine(make_provider(self._paths), self._tyre_windows,
                             lookup_in_background=True)
@@ -421,9 +461,18 @@ class Hub:
             self._next = None
         if self._catches_up() != drive.uid:
             self._drop_catch_up()
-        self._told.clear()
-        self._engine_c = None
-        self._due = dict.fromkeys(RATES, 0.0)
+
+    def _choose(self, now: float) -> None:
+        """What is shown: the game that is driven (feature 013, D4)."""
+        shown = self._shown
+        drives = [drive for drive in (self._drive, self._ac.drive) if drive is not None]
+        newest = next((d for d in drives if shown is not None and d.game == shown.game), None)
+        newest = driven_instead(newest, drives, now) or newest or next(iter(drives), None)
+        if newest is not shown:
+            self._shown = newest
+            self._told.clear()
+            self._engine_c = None
+            self._due = dict.fromkeys(RATES, 0.0)
 
     # ------------------------------------------------------------------ the drive so far
 
@@ -496,6 +545,10 @@ class Hub:
     def _read_offline(self, now: float) -> None:
         """The page was opened in a pause: nothing arrives, but the recorder has a drive."""
         uid = self._watched.recording
+        if self._watched.assetto_corsa:
+            if uid is not None and now - self._started_at >= SILENT_S:
+                self._ac.read_offline(uid, now)
+            return
         if (uid is None or uid in self._offline_tried or self._drive or self._next
                 or self._catch_up or now - self._started_at < SILENT_S):
             return
@@ -543,7 +596,9 @@ class Hub:
 
     def _turn(self, now: float) -> None:
         self._join(now)
-        if self._drive is None:
+        self._ac.turn(now)
+        self._choose(now)
+        if self._shown is None:
             self._read_offline(now)
         new: dict[str, bytes] = {}
         state, silent_s = self._judge(now)
@@ -555,8 +610,10 @@ class Hub:
                 "port": self.port if problem == "port" else None,
             })
         fresh = not self._told
-        drive = self._drive
-        if drive is not None:
+        drive = self._shown
+        if isinstance(drive, AcShown):
+            self._tell_ac(new, drive, now)
+        elif drive is not None:
             self._tell_drive(new, drive, now)
         if not new:
             return
@@ -595,11 +652,27 @@ class Hub:
         if told.get("log") != board.log_changes:
             told["log"] = board.log_changes
             self._make(new, "log", lambda: messages.log(board))
-        for kind, make in (
-            ("fast", lambda: messages.fast(engine, board, now)),
-            ("car", lambda: messages.car(engine, board)),
-            ("race", lambda: messages.race(engine, board, now, earlier)),
-        ):
+        self._tell_often(new, drive, now, {
+            "fast": lambda: messages.fast(engine, board, now),
+            "car": lambda: messages.car(engine, board),
+            "race": lambda: messages.race(engine, board, now, earlier),
+        })
+
+    def _tell_ac(self, new: dict[str, bytes], drive: AcShown, now: float) -> None:
+        for kind, state in (("laps", ac_messages.laps_state), ("drive", ac_messages.about)):
+            if self._told.get(kind) != (of := state(drive)):
+                self._told[kind] = of
+                self._make(new, kind, lambda kind=kind: getattr(ac_messages, kind)(drive))
+        self._tell_often(new, drive, now, {
+            "fast": lambda: ac_messages.fast(drive),
+            "car": lambda: ac_messages.car(drive),
+            "race": lambda: ac_messages.race(drive),
+        })
+
+    def _tell_often(self, new: dict[str, bytes], drive: Drive | AcShown, now: float,
+                    kinds: dict[str, Callable[[], Any]]) -> None:
+        told = self._told
+        for kind, make in kinds.items():
             # In silence there is nothing new to say.
             if told.get(kind) != drive.packets and now >= self._due[kind]:
                 told[kind] = drive.packets
@@ -614,15 +687,13 @@ class Hub:
 
     def _judge(self, now: float) -> tuple[tuple[str, bool, str | None], float | None]:
         """(state, reading, problem), and for how long there is silence (design 5.1 and 6)."""
-        watched, drive = self._watched, self._drive
-        reading = self._catch_up is not None
+        watched, drive = self._watched, self._shown
+        reading = (self._catch_up is not None and not isinstance(drive, AcShown)) or (
+            self._ac.reading and not isinstance(drive, Drive))
         no_service = watched.recorder_open and not watched.service_runs and (
             watched.since is None or time.time() - watched.since > SERVICE_STARTS_S)
-        quiet = math.inf if drive is None else now - drive.heard_at
-        if watched.assetto_corsa and quiet > SILENT_S:
-            # It isn't forwarded (spec 012, D13), and the drive shown so far isn't this one.
-            return ("waiting", reading, "assetto_corsa"), None
-        if drive is None or quiet > SILENT_S:
+        silent = drive is None or not drive.driving(now)
+        if silent:
             if self._strangers >= STRANGERS and now - self._stranger_at <= SILENT_S:
                 return ("waiting", reading, "unsupported"), None
         if drive is None:
@@ -633,12 +704,15 @@ class Hub:
             return ("waiting", reading, "live_service" if no_service else None), None
 
         problem = "incomplete" if drive.incomplete else None
-        if quiet > SILENT_S and not watched.recorder_open and not drive.over:
+        if silent and not watched.recorder_open and not drive.over:
             drive.over = drive.closed = True
         if drive.over:
             return ("ended", reading, "recorder" if drive.closed else problem), None
-        if quiet > SILENT_S:
-            return ("silent", reading, "live_service" if no_service else problem), round(quiet, 1)
+        if silent:
+            return (
+                ("silent", reading, "live_service" if no_service else problem),
+                round(drive.quiet_s(now), 1),
+            )
         if now - self._trouble.last_at <= FAILED_S:
             problem = "error"
         return ("live", reading, problem), None

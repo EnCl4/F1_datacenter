@@ -120,7 +120,22 @@ def format_car(f: CarFrame | None) -> list[str]:
         f"penalties {_v(f.penalties_s, '+{} s')}   unserved drive-through "
         f"{_v(f.unserved_drive_through)} stop-go {_v(f.unserved_stop_go)}",
     ]
-    return lines
+    return lines + format_more(f) if f.game else lines
+
+
+def format_more(f: CarFrame) -> list[str]:
+    """The values that only the games after F1 23 have."""
+    surfaces = "   ".join(
+        f"{label} {'/'.join(_v(value) for value in tyre)}"
+        for label, tyre in zip(WHEEL_LABELS, f.surfaces_c or ((None,) * 3,) * 4, strict=True)
+    )
+    has = NA if f.car_has is None else {0: "none", 1: "DRS", 2: "battery"}.get(f.car_has, "both")
+    return [
+        f"         fuel {_v(f.fuel_l, '{:.1f} L')} for {_v(f.fuel_range_laps, '{:.2f} laps')}   "
+        f"tyre {_v(f.tyre_code)}   grip {_v(f.grip_pct, '{}%')}   "
+        f"air {_v(f.air_c, '{}°')}   track {_v(f.track_c, '{}°')}   DRS or battery: {has}",
+        f"         surface in/mid/out  {surfaces}",
+    ]
 
 
 def format_session(f: SessionFrame | None) -> list[str]:
@@ -129,6 +144,7 @@ def format_session(f: SessionFrame | None) -> list[str]:
     return [
         f"SESSION  {f.track_name or NA}   track id {_v(f.track_id)}   "
         f"type {_v(f.session_type)}   {'active' if f.session_active else 'inactive'}"
+        + (f"   game {f.game}" if f.game else "")
     ]
 
 
@@ -141,7 +157,9 @@ def compact(frame: object) -> str:
         )
         return (f"{w} fuel={_v(frame.fuel_laps)} bat={_v(frame.battery_pct)} "
                 f"ers={_v(frame.ers_mode)} ahead={_v(frame.gap_ahead_ms)} "
-                f"behind={_v(frame.gap_behind_ms)} tyre={_v(frame.tyre_compound)}")
+                f"behind={_v(frame.gap_behind_ms)} tyre={_v(frame.tyre_compound)}"
+                + (f" litres={_v(frame.fuel_l)} range={_v(frame.fuel_range_laps)} "
+                   f"code={_v(frame.tyre_code)}" if frame.game else ""))
     if isinstance(frame, FastFrame):
         return (f"gear={_v(frame.gear)} speed={_v(frame.speed_kph)} rpm={_v(frame.rpm)} "
                 f"pos={_v(frame.position)} lap={_v(frame.lap)} "
@@ -219,6 +237,7 @@ def run_replay(log_path: Path, *, speed: float, start_s: float, log: bool, paths
     from rdc.live.engine import LiveEngine
     from rdc.live.reference import make_provider
     from rdc.live.replay import replay
+    from rdc.live.switch import all_games
 
     if out is None:
         _utf8_stdout()
@@ -244,7 +263,7 @@ def run_replay(log_path: Path, *, speed: float, start_s: float, log: bool, paths
         ticker.start()
     try:
         engine = LiveEngine(make_provider(paths), lookup_in_background=False)
-        replay(log_path, sink, engine, speed=speed, start_s=start_s, stop=stop)
+        replay(log_path, sink, all_games(engine, paths), speed=speed, start_s=start_s, stop=stop)
     except (KeyboardInterrupt, BrokenPipeError, OSError):
         # Ctrl+C, or the reader of a pipe (head) went away.
         try:

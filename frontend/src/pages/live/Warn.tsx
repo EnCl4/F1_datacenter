@@ -31,6 +31,7 @@ export function staleText(store: LiveStore): string {
   const status = store.status();
   const problem = problemWords(state, status);
   if (state?.problem === "error" && problem) return `${problem.title}: values may be old`;
+  if (store.paused()) return "Paused";
   if (status === "ended") {
     return state?.problem === "recorder"
       ? "The recorder window was closed: these are the last values"

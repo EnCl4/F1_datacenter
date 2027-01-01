@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { LiveStore, type Status } from "../live/stream";
 import type { StateMessage } from "../live/types";
+import { AcLive } from "./live/ac/AcLive";
 import { Store, useLive } from "./live/common";
 import { Driving } from "./live/Driving";
 import { Everything } from "./live/Everything";
@@ -27,7 +28,9 @@ function waitingFor(status: Status, state: StateMessage | null): { title: string
 function Page({ view }: { view: LiveView }) {
   const status = useLive((s) => s.status());
   const state = useLive((s) => s.data.state);
-  const drive = useLive((s) => s.data.drive !== null);
+  // A drive is of one of the two games, and each has a page of its own (feature 013, D11).
+  const assetto = useLive((s) => s.ac.drive !== null);
+  const drive = useLive((s) => s.data.drive !== null || s.ac.drive !== null);
   const stale = useLive((s) => s.stale());
   const full = !drive || ["connecting", "lost", "no_recorder", "waiting"].includes(status);
   if (full) {
@@ -39,8 +42,16 @@ function Page({ view }: { view: LiveView }) {
       </div>
     );
   }
+  const old = stale ? " stale" : "";
+  if (assetto) {
+    return (
+      <div className={`live ${view === "drive" ? "live-d" : "live-ac"}${old}`}>
+        <AcLive view={view} />
+      </div>
+    );
+  }
   return (
-    <div className={`live ${view === "drive" ? "live-d" : "live-all"}${stale ? " stale" : ""}`}>
+    <div className={`live ${view === "drive" ? "live-d" : "live-all"}${old}`}>
       {view === "drive" ? <Driving /> : <Everything />}
     </div>
   );

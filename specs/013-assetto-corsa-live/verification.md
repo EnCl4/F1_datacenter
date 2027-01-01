@@ -41,36 +41,36 @@ Result: ⬜ not run · ✅ pass · ❌ fail · ⚠️ exception accepted by Enzo
 ### 2.2 Step B: the wheel
 | Req | Method | How to check | Pass when | Result | Evidence | Date |
 |---|---|---|---|---|---|---|
-| R2.1 | T | The stand-in game, a real recorder and the live service with a simulated wheel; saving on and off | The same frames both times | ⬜ | | |
-| R2.2 | T | The frames of the race read by the decoding code of today's `WHL-FW`, built on the PC | Every frame is accepted; no flag, safety car or alert | ⬜ | | |
+| R2.1 | T | The stand-in game, a real recorder and the live service with a simulated wheel; saving on and off | The same frames both times | ✅ | `test_from_the_game_to_the_wheel_with_both_games`, and the run of Q1. The switch for saving is only in the window: recorder and live service aren't told, so they do the same both times | 2027-01-01 |
+| R2.2 | T | The frames of the race read by the decoding code of today's `WHL-FW`, built on the PC | Every frame is accepted; no flag, safety car or alert | ✅ | Compiled on the PC: all 59,532 frames of the race accepted, longest 93 bytes, no safety car and no flag. "PIT LIMITER" in 654 frames, because it was on | 2027-01-01 |
 | R2.2 | D (E) | The real wheel with today's firmware, one drive | The F1 pages, `--` where there is no value, no wrong alert | ⬜ | | |
-| R2.3 | T | 100 moments of the race: each field against the copy it came from | All equal after rounding | ⬜ | | |
-| R2.4 | T | The race: brake temperature, DRS, battery, tyre status, flags | All "not available", none 0 | ⬜ | | |
-| R2.5 | T | A practice with fuel use, and the race without it | Not available before the first full lap, then fuel ÷ use within 0.01 laps. Without fuel use: not available | ⬜ | | |
-| R2.6 | T | Engine speed from 0 to 110 % of the maximum | 0 at 80 %, 100 and all lights at 98 % and above | ⬜ | | |
-| R2.7, R2.8 | T | All frames of all drives | Tyre status and flags always "not available" | ⬜ | | |
-| R2.9 | T | The race with its pause; then the game ends | `data_age_ms` > 200 within 0.3 s of the pause. No active frame later than 2.5 s after the game ended | ⬜ | | |
-| R2.10, R2.12 | T | F1 23, then Assetto Corsa, and back, 10 times; a receiver that starts late | The right number in ≤ 5 s each time; then again at least every 2 s | ⬜ | | |
-| R2.11 | T | Both games at once: one drives and the other is paused, both ways | Only the driven game. Between the games one inactive `FAST` and `SESSION`; no frame with values of both | ⬜ | | |
-| R2.13 | T | The fields of `wheel-interface.md` §4, written and read again, with and without values | All equal. `CAR` has 83 bytes of content, and F1 23 has 59 | ⬜ | | |
+| R2.3 | T | 100 moments of the race: each field against the copy it came from | All equal after rounding | ✅ | 100 moments in each of 12 drives: no difference | 2027-01-01 |
+| R2.4 | T | The race: brake temperature, DRS, battery, tyre status, flags | All "not available", none 0 | ✅ | As R2.3: all not available | 2027-01-01 |
+| R2.5 | T | A practice with fuel use, and the race without it | Not available before the first full lap, then fuel ÷ use within 0.01 laps. Without fuel use: not available | ✅ | 37,726 values in two practices; a third one without a full lap outside the pits has none. Race: not available | 2027-01-01 |
+| R2.6 | T | Engine speed from 0 to 110 % of the maximum | 0 at 80 %, 100 and all lights at 98 % and above | ✅ | `test_ac_engine.py` | 2027-01-01 |
+| R2.7, R2.8 | T | All frames of all drives | Tyre status and flags always "not available" | ✅ | 12 drives and the race | 2027-01-01 |
+| R2.9 | T | The race with its pause; then the game ends | `data_age_ms` > 200 within 0.3 s of the pause. No active frame later than 2.5 s after the game ended | ✅ | `test_ac_engine.py`, `test_switch.py`, with made-up drives | 2027-01-01 |
+| R2.10, R2.12 | T | F1 23, then Assetto Corsa, and back, 10 times; a receiver that starts late | The right number in ≤ 5 s each time; then again at least every 2 s | ✅ | `test_switch.py`, `test_from_the_game_to_the_wheel_with_both_games` | 2027-01-01 |
+| R2.11 | T | Both games at once: one drives and the other is paused, both ways | Only the driven game. Between the games one inactive `FAST` and `SESSION`; no frame with values of both | ✅ | As R2.10. The page: `test_hub.py` | 2027-01-01 |
+| R2.13 | T | The fields of `wheel-interface.md` §4, written and read again, with and without values | All equal. `CAR` has 83 bytes of content, and F1 23 has 59 | ✅ | `test_serial_protocol.py`; the example of the interface gives the same bytes | 2027-01-01 |
 | R2.13 | I (E) | Enzo compares the list with the layout of his other project | Nothing is missing | ⬜ | | |
-| R2.14 | T | A frame with the game number 2 and 200 | Today's decoding code accepts it | ⬜ | | |
-| R6.1 | T | The reference race through the program of `dev` and the new one | The same bytes in every frame | ⬜ | | |
+| R2.14 | T | A frame with the game number 2 and 200 | Today's decoding code accepts it | ✅ | 8,000 frames | 2027-01-01 |
+| R6.1 | T | The reference race through the program of `dev` and the new one | The same bytes in every frame | ✅ | 42,218 frames, 1,942,404 bytes equal | 2027-01-01 |
 
 ### 2.3 Step B: the live page
 | Req | Method | How to check | Pass when | Result | Evidence | Date |
 |---|---|---|---|---|---|---|
-| R3.1, R3.2 | T, D | The race and a practice, sent again at their own speed; both views | The page starts by itself and names the game. Every value of R3.2 is there, and equals the copy | ⬜ | | |
-| R3.3 | T | The text and the charts of both views, in every state | No 0 and no empty chart for a missing value | ⬜ | | |
-| R3.4 | T | A made-up race with too much and one with too little fuel; the real race without fuel use | Laps and difference as calculated by hand, with the word "forecast". "Fuel use is switched off" | ⬜ | | |
-| R3.5 | T | A first drive, a drive with an earlier one, and another tyre | The right lap is named, with what differs. Never a lap of another car, layout or game | ⬜ | | |
-| R3.6 | T | The difference at 200 places of a lap against the two traces | Equal within 5 ms, at the same metre | ⬜ | | |
-| R3.7 | T | Made-up damage, fuel shortage and a lap off the track | Each warning starts and ends as in design §5.5 | ⬜ | | |
-| R3.8 | T | The page opened at 20 random moments of the race | The same laps and values as a page that was open from the start, in ≤ 10 s | ⬜ | | |
-| R3.9 | T | All laps of all drives: page against library | Times, sectors, counts and reasons equal | ⬜ | | |
-| R3.10 | T, D | All 45 layouts; then the map with a recorded drive | 38 closed maps, 6 open ones. One says that it comes after the first lap. Driven line ≤ 10 m from the map | ⬜ | | |
+| R3.1, R3.2 | T, D | The race and a practice, sent again at their own speed; both views | The page starts by itself and names the game. Every value of R3.2 is there, and equals the copy | ✅ | Real drives at their own speed in both views; the messages against the copies: `test_ac_page.py` | 2027-01-01 |
+| R3.3 | T | The text and the charts of both views, in every state | No 0 and no empty chart for a missing value | ✅ | `ac_words.test.ts`, `ac_rules.test.ts`, `test_ac_page.py`, and `check_pages.mjs live` with missing values | 2027-01-01 |
+| R3.4 | T | A made-up race with too much and one with too little fuel; the real race without fuel use | Laps and difference as calculated by hand, with the word "forecast". "Fuel use is switched off" | ✅ | `ac_words.test.ts`, `test_ac_engine.py`; the race says "Fuel use is switched off" | 2027-01-01 |
+| R3.5 | T | A first drive, a drive with an earlier one, and another tyre | The right lap is named, with what differs. Never a lap of another car, layout or game | ✅ | `test_ac_engine.py`, with the rule of the Compare page | 2027-01-01 |
+| R3.6 | T | The difference at 200 places of a lap against the two traces | Equal within 5 ms, at the same metre | ⚠️ | Equal within 5 ms in 55,077 of 55,104 copies of three drives. The other 27 are in the first 43 m or the last metre, up to 42 ms off (see §3) | 2027-01-01 |
+| R3.7 | T | Made-up damage, fuel shortage and a lap off the track | Each warning starts and ends as in design §5.5 | ✅ | `ac_rules.test.ts` | 2027-01-01 |
+| R3.8 | T | The page opened at 20 random moments of the race | The same laps and values as a page that was open from the start, in ≤ 10 s | ✅ | 20 moments: no difference, 0.4 to 3.4 s. Practices: 6.1 s at most | 2027-01-01 |
+| R3.9 | T | All laps of all drives: page against library | Times, sectors, counts and reasons equal | ✅ | 12 drives: equal | 2027-01-01 |
+| R3.10 | T, D | All 45 layouts; then the map with a recorded drive | 38 closed maps, 6 open ones. One says that it comes after the first lap. Driven line ≤ 10 m from the map | ⚠️ | 38 closed, 6 open, 1 after the first lap; 35 with corner names. Driven line: 9.5 m at most on laps without the pits, 21 m near the pit entry and exit (see §3) | 2027-01-01 |
 | R3.11 | D | A race without the add-on | The sentence of design §5.5 | ⬜ | | |
-| R3.12 | D | "While driving" at 1920 × 1080 | Sizes of 010 §5.7, and nothing outside the window | ⬜ | | |
+| R3.12 | D | "While driving" at 1920 × 1080 | Sizes of 010 §5.7, and nothing outside the window | ✅ | Pictures of both views, `check_pages.mjs live` | 2027-01-01 |
 | R3.12 | D (E) | Enzo drives with the page beside the game | He can read it while driving | ⬜ | | |
 | R6.2 | T | The live page and the library with the reference race: `dev` against the new version | The same messages and answers, apart from the game's name | ⬜ | | |
 
@@ -116,15 +116,17 @@ The rows are checked again after the trial, and changed if it showed something e
 ### 2.7 Quality limits
 | Req | Method | How to check | Pass when | Result | Evidence | Date |
 |---|---|---|---|---|---|---|
-| Q1 | T | Count the `FAST` frames over 5 minutes of the race at its real speed | ≥ 50 per second in every second of driving | ⬜ | | |
-| Q2 | T | Time from the copy to the page, 5 minutes | ≤ 100 ms for 95 % | ⬜ | | |
-| Q3 | T | The checks Q1 and Q2 of 012 with wheel, page and, in step C, the add-on's memory | The limits of 012 hold; no copy is lost because of the live part | ⬜ | | |
-| Q4 | T | Processor time of service and library, 5 minutes | ≤ 10 % together, measured as in 010 | ⬜ | | |
+| Q1 | T | Count the `FAST` frames over 5 minutes of the race at its real speed | ≥ 50 per second in every second of driving | ✅ | 303 seconds of the race: 62 at least. From the stand-in game to a simulated wheel | 2027-01-01 |
+| Q2 | T | Time from the copy to the page, 5 minutes | ≤ 100 ms for 95 % | ✅ | The same run: 2.2 ms for 95 %, 59 ms at most | 2027-01-01 |
+| Q3 | T | The checks Q1 and Q2 of 012 with wheel, page and, in step C, the add-on's memory | The limits of 012 hold; no copy is lost because of the live part | ⬜ | Step B, the same run: 62.5 copies per second, 0 of 19,078 missing, longest gap 19 ms. With the add-on in step C | 2027-01-01 |
+| Q4 | T | Processor time of service and library, 5 minutes | ≤ 10 % together, measured as in 010 | ⬜ | Step B, the same run: service 2.3 % and library 2.4 % of one core. With the add-on in step C | 2027-01-01 |
 | Q5 | T (E) | The time that the add-on measures itself, 20 cars | ≤ 1 ms for 99 of 100 pictures | ⬜ | | |
-| Q6 | T | End service, page and add-on by force, 10 times each | The recording is complete each time | ⬜ | | |
-| Q7 | T | `tests/contract/test_capture_isolation.py` | Passes | ⬜ | | |
+| Q6 | T | End service, page and add-on by force, 10 times each | The recording is complete each time | ⬜ | Service and page: 10 times each, 0 of 1,400 copies missing. The add-on in step C | 2027-01-01 |
+| Q7 | T | `tests/contract/test_capture_isolation.py` | Passes | ✅ | Passes | 2027-01-01 |
 | Q8 | I | All files of the branch | No real lap data, names, or files of the game | ⬜ | | |
 
 ## 3. Failures and accepted exceptions
 | Req | What happened | Action, or why accepted | Accepted by Enzo (date) |
 |---|---|---|---|
+| R3.6 | Right at the line, the difference can be up to 42 ms off for an instant (27 of 55,104 copies) | The game shows the same place in two copies there, while its lap clock goes on. The next copies are right, and no lap time uses it |  2027-01-01 |
+| R3.10 | On laps through the pits, the driven line is up to 21 m from the map | The map shows the circuit, not the road to the pits. Laps without the pits meet the limit |  2027-01-01 |

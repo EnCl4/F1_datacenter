@@ -70,35 +70,35 @@
 
 **Gate:** Enzo approves the new branch, then the proposal, before any code of step B
 
-### [~] T4. Pass on, and choice of the game
+### [x] T4. Pass on, and choice of the game
 - **Do:** forward each record; `GameSwitch`; order of the frames; larger buffers
 - **Files:** `capture/memory.py`, `capture/recorder.py` (only what §5.2 names), `live/switch.py`, `live/service.py`, `live/replay.py`; their tests
 - **Read:** design D2 to D4, §4.1, §4.2, §5.2, §5.3; `wheel-interface.md` §6
 - **Done when:** R2.1, R2.9 to R2.12, R6.1, Q3, Q6 and Q7 pass, with a made-up engine
 - **Req:** R2.1, R2.9 to R2.12, R6.1, Q1, Q3, Q6, Q7
 
-### [~] T5. Engine, reference lap and wheel frames
+### [x] T5. Engine, reference lap and wheel frames
 - **Do:** `AcEngine`, the best earlier lap, the new fields of the frames, the protocol page
 - **Files:** `live/ac/engine.py`, `live/ac/reference.py`, `live/frames.py`, `live/engine.py` (only `game` and `driving`), `live/protocol_doc.py`, the protocol pages; their tests
 - **Read:** design D1, §4.2, §5.4; `wheel-interface.md`
 - **Done when:** R2.2 to R2.8, R2.13, R2.14, R3.5, R3.6, R3.9 and R6.1 pass, without the real wheel
 - **Req:** R2.2 to R2.8, R2.13, R2.14, R3.4 to R3.6, R3.9, R6.1
 
-### [ ] T6. Page: state, messages, map
+### [x] T6. Page: state, messages, map
 - **Do:** `AcShown`, the drive so far, the messages, map and corner names
 - **Files:** `live/ac/drive.py`, `live/ac/messages.py`, `live/hub.py`, `games/ac_files.py`; their tests
 - **Read:** design D7 to D10, §4.3, §5.3 to §5.5
 - **Done when:** R3.8 to R3.10, R6.2, Q2 and Q4 pass
 - **Req:** R3.1, R3.2, R3.7 to R3.10, R6.2, Q2, Q4
 
-### [ ] T7. Page: both views
+### [x] T7. Page: both views
 - **Do:** "Everything" and "While driving" with the parts of step B, and the warnings 1 to 3
 - **Files:** `frontend/src/live/`, `frontend/src/pages/live/ac/`, `pages/Live.tsx`; `tools/check_pages.mjs`; their tests
 - **Read:** design D11, §4.3, §5.5; the two pictures of 2027-01-01
 - **Done when:** R3.1 to R3.4, R3.7, R3.11 and R3.12 pass, and the F1 page looks as before
 - **Req:** R3.1 to R3.4, R3.7, R3.11, R3.12
 
-### [ ] Join, review, all tests, commit message
+### [x] Join, review, all tests, commit message
 **Gate:** Enzo sees both views, then approves the commit. Then one drive with the real wheel: the rows (E) of verification §2.2 and §2.3
 
 ## Step B2: the coach

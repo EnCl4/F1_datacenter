@@ -24,6 +24,7 @@ from tests import live_packets as make
 from tests.integration.test_open import free_port as free_tcp_port
 from tests.integration.test_open import launcher, until  # noqa: F401 -- with a fixture
 from tests.integration.test_recorder_lossless import free_port as free_udp_port
+from tests.live_two_games import ac_copy, ac_state
 
 HOST = "127.0.0.1"
 
@@ -156,6 +157,26 @@ def test_the_live_part_starts_with_the_first_page_and_shows_a_drive_by_itself(se
 
     send(served.live_port, *frame(0.1, uid=9))
     until(lambda: all(p.newest("drive")["uid"] == "9" for p in (page, second)))
+
+
+def test_a_drive_of_assetto_corsa_and_one_of_f1_23_after_it(served) -> None:
+    """Feature 013: another game begins with all messages anew, also on an open page."""
+    page = Page(served.port)
+    until(lambda: page.newest("state"))
+    send(served.live_port, ac_state(), *(ac_copy(i) for i in range(1, 5)))
+    until(lambda: page.newest("fast"))
+    assert page.newest("state")["state"] == "live"
+    assert page.newest("drive")["game"] == "assetto_corsa"
+    assert list(dict.fromkeys(kind for kind, _ in page.messages)) == [
+        "state", "drive", "race", "car", "laps", "fast"]
+
+    until(lambda: page.newest("state")["state"] == "silent")
+    seen = len(page.messages)
+    send(served.live_port, *frame(0.1))
+    until(lambda: page.newest("fast").get("lap_ms") == 100)
+    kinds = [kind for kind, _ in page.messages[seen:] if kind != "state"]
+    assert kinds[:6] == ["drive", "race", "car", "laps", "log", "fast"]
+    assert page.newest("drive")["game"] == "f1_23"
 
 
 @pytest.mark.parametrize(

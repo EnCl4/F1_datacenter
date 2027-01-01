@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { LiveStore, normalize, type Source } from "../src/live/stream.ts";
 import type { PlanStorage } from "../src/live/plan.ts";
+import * as ac from "./ac_drive.ts";
 
 /** A stand-in for EventSource: the test says what arrives. */
 class Fake implements Source {
@@ -234,4 +235,74 @@ test("a page left and shown again connects anew, and doesn't look live until it 
   store.start();
   assert.notEqual(source(), first);
   assert.equal(store.status(), "connecting");
+});
+
+/** What the server sends of Assetto Corsa, in its order. */
+function assetto(source: Fake, change: { drive?: object; fast?: object; car?: object } = {}) {
+  source.send("drive", { ...ac.DRIVE, ...change.drive });
+  source.send("race", ac.RACE);
+  source.send("car", { ...ac.CAR, ...change.car });
+  source.send("laps", ac.LAPS);
+  source.send("fast", { ...ac.FAST, ...change.fast });
+}
+
+test("a drive of Assetto Corsa has its own shapes, and F1 23 after it takes it away", () => {
+  const { store, source } = open();
+  source().onopen!();
+  source().send("state", STATE);
+  source().send("drive", DRIVE);
+  source().send("fast", FAST);
+  assert.equal(store.data.drive?.uid, "7");
+  assert.equal(store.ac.drive, null);
+
+  assetto(source(), { car: { damage: [0, 0, 0, 0, 0] } });
+  assert.equal(store.data.drive, null);
+  assert.equal(store.data.fast, null);
+  assert.equal(store.data.state?.state, "live");
+  assert.equal(store.ac.drive?.game, "assetto_corsa");
+  assert.equal(store.ac.fast?.delta_ms, -180);
+  assert.deepEqual(store.ac.fast?.sectors, [30120, null, null]);
+  assert.equal(store.ac.race?.place, 3);
+  assert.equal(store.ac.laps?.[0].ms, 92000);
+  source().send("log", []);
+  assert.deepEqual(store.warnings, []);
+  source().send("car", { ...ac.CAR, damage: [2, 0, 0, 0, 0] });
+  assert.deepEqual(store.warnings.map((w) => w.title), ["New damage"]);
+
+  // Another drive of the same game: nothing of the last one stays.
+  source().send("drive", { ...ac.DRIVE, uid: "124" });
+  assert.equal(store.ac.car, null);
+  assert.equal(store.ac.laps, null);
+  assert.deepEqual(store.warnings, []);
+
+  source().send("drive", { ...DRIVE, game: "f1_23" });
+  source().send("fast", FAST);
+  assert.equal(store.ac.drive, null);
+  assert.equal(store.ac.fast, null);
+  assert.equal(store.data.drive?.uid, "7");
+  assert.equal(store.data.fast?.lap, 3);
+});
+
+test("a pause of Assetto Corsa looks old at once, as long as it says so", () => {
+  const { store, source, clock } = open();
+  source().onopen!();
+  source().send("state", STATE);
+  assetto(source());
+  assert.equal(store.stale(), false);
+  source().send("fast", { ...ac.FAST, paused: true });
+  assert.equal(store.paused(), true);
+  assert.equal(store.stale(), true);
+  source().send("state", { ...STATE, state: "silent", silent_s: 2 });
+  assert.equal(store.paused(), true);
+  // No copy any more: the game is gone, and it isn't known whether it is still paused.
+  clock.now += 4000;
+  source().send("state", { ...STATE, state: "silent", silent_s: 6 });
+  assert.equal(store.paused(), false);
+  assert.equal(store.stale(), true);
+  source().send("state", STATE);
+  source().send("fast", ac.FAST);
+  assert.equal(store.stale(), false);
+  source().send("fast", { ...ac.FAST, paused: true });
+  source().send("state", { ...STATE, state: "ended" });
+  assert.equal(store.paused(), false);
 });

@@ -32,11 +32,18 @@ from rdc.capture.rawlog import RawLogWriter, iter_records
 from rdc.capture.recorder import Recorder, RecorderResult
 from rdc.capture.status import read_status
 from rdc.cli.main import main
+from rdc.live.config import WheelConfig
+from rdc.live.engine import LiveEngine
+from rdc.live.service import LiveService
+from rdc.live.switch import F1_FORMAT, GameSwitch
 from rdc.wire.ac import CopyCodec, FileCodec, StateCodec
 from rdc.wire.ac.graphics import STATUS_LIVE, STATUS_OFF, STATUS_PAUSE, STATUS_REPLAY
-from rdc.wire.header import AC_COPY, AC_FILE, AC_STATE, decode_header
+from rdc.wire.header import AC_COPY, AC_FILE, AC_FORMAT, AC_STATE, decode_header
+from tests import live_packets as make
 from tests.ac_game import AcGame, GameProcess, MadeUpDrive, play_recording, write_settings
 from tests.ac_recorder import RecorderProcess, StandInSource, f1_packets, free_port
+from tests.integration.test_live_service import FakeLink
+from tests.live_two_games import MadeUpAc, check_rules, game_of
 
 TEST_DRIVE = Path("C:/RDC-test-data/assetto-corsa/recordings")
 
@@ -145,12 +152,13 @@ class Bench:
 
     # the recorder
 
-    def open_recorder(self) -> Recorder:
+    def open_recorder(self, *, forward_port: int = 0) -> Recorder:
         self.recorder = Recorder(
             self.raw,
             self.folder / "status.json",
             port=self.port,
             host="127.0.0.1",
+            forward_port=forward_port,
             memory=self.source,
         )
         self._thread = threading.Thread(target=self.recorder.run, daemon=True)
@@ -672,6 +680,229 @@ def test_a_disk_that_is_too_slow_is_reported(bench: Bench, monkeypatch) -> None:
     (drive,) = bench.recordings()
     missing = drive.copy_numbers[-1] - len(drive.copy_numbers)
     assert missing == dropped + bench.reader.skipped
+
+
+# ---------------------------------------------------------------- passed on (feature 013)
+
+
+class Listener:
+    """In the place of the live service: everything that arrives at a port."""
+
+    def __init__(self) -> None:
+        self.got: list[bytes] = []
+        self._socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self._socket.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 1 << 22)
+        self._socket.bind(("127.0.0.1", 0))
+        self._socket.settimeout(0.3)
+        self.port = self._socket.getsockname()[1]
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._halt = threading.Event()
+        self._thread.start()
+
+    def _run(self) -> None:
+        while True:
+            try:
+                self.got.append(self._socket.recv(65536))
+            except TimeoutError:
+                if self._halt.is_set():
+                    return
+
+    def close(self) -> list[bytes]:
+        self._halt.set()
+        self._thread.join(10)
+        self._socket.close()
+        return self.got
+
+
+def saved(drives: list[Recording]) -> list[bytes]:
+    return [r.payload for drive in drives for r in iter_records(drive.path)]
+
+
+def test_every_record_is_passed_on_as_it_is_saved(bench: Bench) -> None:
+    """Spec 013, design 4.1, over the real socket: a pause, another state and a new drive too."""
+    listener = Listener()
+    write_settings(bench.documents / "Assetto Corsa", car="a_car", track="a_track")
+    bench.open_game(car="a_car", track="a_track")
+    bench.go()
+    bench.open_recorder(forward_port=listener.port)
+    bench.copied(50)
+    bench.do(bench.drive.pause)
+    bench.copied(2)
+    bench.do(bench.drive.resume)
+    bench.set(max_fuel=55.0)
+    bench.copied(50)
+    bench.do(bench.drive.restart)
+    bench.copied(50)
+    drives = bench.recordings()
+    got = listener.close()
+    assert len(drives) == 2
+    assert got == saved(drives)
+    assert (bench.reader.forwarded, bench.reader.forward_errors) == (len(got), 0)
+    assert bench.recorder.forwarded == 0, "the socket of F1 23 isn't used"
+
+
+def test_a_record_is_passed_on_before_it_is_saved_and_by_the_writing_thread(
+    bench: Bench, monkeypatch
+) -> None:
+    done: list[tuple[str, bytes, str]] = []
+
+    def note(what: str, payload: bytes) -> None:
+        done.append((what, payload, threading.current_thread().name))
+
+    class Writer(RawLogWriter):
+        def write(self, payload: bytes, timestamp: float) -> None:
+            note("save", payload)
+            super().write(payload, timestamp)
+
+    monkeypatch.setattr(memory, "RawLogWriter", Writer)
+    bench.raw.mkdir()
+    bench.open_game()
+    bench.go()
+    reader = MemoryRecorder(
+        bench.raw,
+        bench.folder / "state.json",
+        bench.source,
+        forward=lambda payload: note("pass on", payload),
+    )
+    reader.start()
+    try:
+        assert wait_until(lambda: reader.total_copies >= 30)
+    finally:
+        reader.stop()
+    assert [what for what, _, _ in done] == ["pass on", "save"] * (len(done) // 2)
+    assert [p for _, p, _ in done[::2]] == [p for _, p, _ in done[1::2]]
+    assert {thread for _, _, thread in done} == {"rdc-ac-writer"}
+
+
+@pytest.mark.parametrize("receiver", ["none", "ends", "never reads", "no such port", "error"])
+def test_whoever_listens_the_recording_is_whole(bench: Bench, monkeypatch, receiver: str) -> None:
+    """Spec 013, Q6 and "never waits, retries or raises"."""
+    listening = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    listening.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+    listening.bind(("127.0.0.1", 0))
+    port = 99_999 if receiver == "no such port" else listening.getsockname()[1]
+    if receiver == "none":
+        listening.close()
+    bench.open_game()
+    bench.go()
+    recorder = bench.open_recorder(forward_port=port)
+    if receiver == "error":
+
+        def fail(_payload: bytes) -> None:
+            raise RuntimeError("made to fail")
+
+        bench.copied(1)
+        monkeypatch.setattr(bench.reader, "forward", fail)
+    bench.copied(50)
+    listening.close()
+    bench.copied(50)
+    assert recorder.snapshot().message is None
+    (drive,) = bench.recordings()
+    assert drive.kinds[:5] == [AC_STATE] + [AC_FILE] * 4
+    assert drive.copy_numbers[-1] == len(drive.copies) + bench.reader.skipped
+    reader = bench.reader
+    assert reader.dropped_by_backpressure == 0
+    assert reader.forwarded + reader.forward_errors == len(drive.kinds)
+    if receiver in ("no such port", "error"):
+        assert reader.forward_errors >= 100
+
+
+def test_a_socket_that_cant_be_made_costs_nothing_but_the_wheel(bench: Bench, monkeypatch) -> None:
+    class Broken(socket.socket):
+        def setblocking(self, flag: bool) -> None:
+            if threading.current_thread() is not threading.main_thread() and opened:
+                raise OSError("made to fail")
+            opened.append(1)  # the one of F1 23 comes first
+            super().setblocking(flag)
+
+    opened: list[int] = []
+    monkeypatch.setattr("rdc.capture.recorder.socket.socket", Broken)
+    bench.open_game()
+    bench.go()
+    bench.open_recorder(forward_port=free_port())
+    bench.copied(20)
+    assert (bench.reader.forwarded, bench.reader.forward_errors) == (0, 0)
+    monkeypatch.undo()
+    assert len(bench.recordings()) == 1
+
+
+def test_a_record_that_is_too_large_is_saved_but_not_passed_on(bench: Bench) -> None:
+    folder = bench.documents / "Assetto Corsa/cfg"
+    folder.mkdir(parents=True)
+    (folder / "race.ini").write_bytes(b"x" * 60_001)
+    fits = 60_000 - 29 - 2 - len("cfg/assists.ini")
+    (folder / "assists.ini").write_bytes(b"x" * fits)
+    listener = Listener()
+    bench.open_game()
+    bench.go()
+    bench.open_recorder(forward_port=listener.port)
+    bench.copied()
+    drives = bench.recordings()
+    got = listener.close()
+    records = saved(drives)
+    assert [len(r) for r in records[1:3]] == [60_001 + 29 + 2 + len("cfg/race.ini"), 60_000]
+    assert got == [records[0], *records[2:]]
+    assert bench.reader.forward_errors == 0
+
+
+def test_from_the_game_to_the_wheel_with_both_games(bench: Bench) -> None:
+    """R2.1, R2.10 and R2.11 with the real recorder and the real service, and a service that
+    ends and starts again meanwhile (Q6)."""
+
+    class Wheel(FakeLink):
+        def send(self, data: bytes) -> bool:
+            self.frames.extend((time.monotonic(), k, f) for k, _, f in self.decoder.feed(data))
+            return True
+
+        def shows(self, game: int | None) -> Callable[[], bool]:
+            return lambda: bool(self.frames) and game_of(*self.frames[-1][1:]) == game
+
+    live_port, page = free_port(), Listener()
+
+    def serve() -> tuple[Wheel, LiveService, threading.Thread]:
+        wheel = Wheel()
+        engines = GameSwitch({F1_FORMAT: LiveEngine(), AC_FORMAT: MadeUpAc()})
+        config = WheelConfig(listen_port=live_port, page_port=page.port)
+        service = LiveService(bench.folder, config, engines, wheel)
+        thread = threading.Thread(target=service.run, daemon=True)
+        thread.start()
+        return wheel, service, thread
+
+    wheel, service, thread = serve()
+    try:
+        assert wait_until(wheel.shows(None))
+        bench.open_game()
+        bench.go()
+        bench.open_recorder(forward_port=live_port)
+        assert wait_until(wheel.shows(1), 5)
+        bench.copied(100)
+        service.stop()
+        thread.join(5)
+        assert check_rules(wheel.frames) == [1]
+        bench.copied(50)
+        wheel, service, thread = serve()
+        assert wait_until(wheel.shows(1), 5)
+        bench.do(bench.drive.pause)
+        time.sleep(3)
+        assert wheel.shows(1)(), "a pause keeps it"
+        packets = [make.status(1.0, {0: (16, 1)}), make.session(1.0),
+                   make.lap_data(1.0, {0: {"lap": 1, "metre": 10.0}}), make.telemetry(1.0)]
+        _send(bench.port, packets * 30, 1.5)
+        assert wait_until(wheel.shows(0), 5)
+        bench.do(bench.drive.resume)
+        assert wait_until(wheel.shows(1), 5)
+        status = service.status(time.monotonic())
+        assert status["session_active"] and status["page"]["errors"] == 0
+    finally:
+        service.stop()
+        thread.join(5)
+    assert check_rules(wheel.frames) == [1, 0, 1]
+    (drive,) = bench.recordings()
+    assert drive.copy_numbers[-1] == len({*drive.copy_numbers}) + bench.reader.skipped
+    passed_on = page.close()
+    assert set(packets) <= set(passed_on)
+    records = [p for p in passed_on if p[:2] == b"\1\0"]
+    assert len(records) > 150 and set(records) <= set(saved([drive]))
 
 
 # ---------------------------------------------------------------- another version

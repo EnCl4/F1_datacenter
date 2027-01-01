@@ -1,6 +1,6 @@
 """Replay a recording through the live engine (feature 004, US5, research R9).
 
-The same ``FrameScheduler`` and ``LiveEngine`` as the live service, driven by each
+The same ``FrameScheduler`` and engines as the live service, driven by each
 record's own capture timestamp, so a replay *is* the live behaviour (SC-006). ``speed``
 1.0 keeps the original pace; 0 runs as fast as possible (used by the tests).
 """
@@ -14,6 +14,7 @@ from rdc.capture.rawlog import iter_records
 from rdc.ingest.compress import open_raw
 from rdc.live.engine import LiveEngine
 from rdc.live.service import FrameScheduler, Sink
+from rdc.live.switch import GameSwitch, all_games
 
 TICK_S = 0.05
 
@@ -21,7 +22,7 @@ TICK_S = 0.05
 def replay(
     log_path: Path,
     sink: Sink,
-    engine: LiveEngine | None = None,
+    engine: LiveEngine | GameSwitch | None = None,
     *,
     speed: float = 1.0,
     start_s: float = 0.0,
@@ -30,7 +31,7 @@ def replay(
     """Feed ``log_path`` through the engine. ``start_s`` skips that many seconds of the
     recording (fed through the engine without sending, so state is correct). ``stop`` is
     an optional threading.Event."""
-    engine = engine or LiveEngine()
+    engine = all_games(engine or LiveEngine())
     sending = FrameScheduler(engine, sink)
     silent = FrameScheduler(engine, lambda _b: None)
     first: float | None = None

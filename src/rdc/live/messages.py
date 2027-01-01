@@ -17,6 +17,7 @@ from typing import Any
 from rdc.ingest.car import DAMAGE_PARTS, WHEELS
 from rdc.live.board import Board
 from rdc.live.engine import ERS_CAPACITY_J, REF_NONE, YELLOW, LiveEngine, yellow_ahead_m
+from rdc.models import GAME_F1_23
 from rdc.wire.f1_2023.enums import PRACTICE, QUALIFYING, RACE, TIME_TRIAL
 
 KINDS = {RACE: "race", PRACTICE: "practice", QUALIFYING: "qualifying", TIME_TRIAL: "trial"}
@@ -43,6 +44,7 @@ def drive(engine: LiveEngine, board: Board, earlier: Any = None) -> Message:
     s = board.session
     return {
         "uid": None if board.session_uid is None else str(board.session_uid),
+        "game": GAME_F1_23,
         "kind": KINDS.get(s.session_category) if s else None,
         "track": s.track_name if s else None,
         "length_m": (s.track_length or None) if s else None,

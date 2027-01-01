@@ -268,6 +268,7 @@ def cmd_wheel(args: argparse.Namespace) -> int:
         from rdc.live.link import SerialLink
         from rdc.live.reference import make_provider
         from rdc.live.replay import replay
+        from rdc.live.switch import all_games
 
         paths = load_paths(args.data_dir, allow_sync_root=args.allow_sync_root)
         log_path = _resolve_recording(paths, args.recording)
@@ -285,6 +286,7 @@ def cmd_wheel(args: argparse.Namespace) -> int:
         signal.signal(signal.SIGINT, lambda *_: stop.set())
         print(f"replaying {log_path.name} to {link.port} (Ctrl+C to stop)", flush=True)
         engine = LiveEngine(make_provider(paths), cfg.tyre_windows, lookup_in_background=True)
+        engine = all_games(engine, paths, lookup_in_background=True)
         try:
             sched = replay(log_path, link.send, engine, speed=args.speed,
                            start_s=args.start, stop=stop)

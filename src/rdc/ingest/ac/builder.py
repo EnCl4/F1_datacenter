@@ -75,6 +75,14 @@ def build(drive: AcDrive, recording_id: str) -> IngestResult:
     )
 
 
+def rows_now(drive: AcDrive, lap: DrivenLap) -> tuple[Session, Lap]:
+    """The drive and one of its laps as the library would keep them if it ended now, for the live
+    engine (feature 013, D1). Without the stint, and without what the other laps decide."""
+    uid = str(drive.session_uid)
+    session = _session(drive, uid, "", [], _race_settings(drive))
+    return session, _lap(drive, lap, uid, [], session.session_category)
+
+
 def _in_order(drive: AcDrive) -> list[DrivenLap]:
     return [drive.laps[number] for number in sorted(drive.laps)]
 

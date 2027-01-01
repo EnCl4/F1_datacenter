@@ -6,6 +6,14 @@
  * look live. React only hears of it through `subscribe`, so that 20 messages per second
  * don't redraw the page. No JSX here: `npm test` loads this file.
  */
+import {
+  AC_NOTHING,
+  AcWarnings,
+  isAcKind,
+  normalizeAc,
+  type AcKindOfMessage,
+  type AcState,
+} from "./ac.ts";
 import { StopWatch, type StopComparison } from "./forecast.ts";
 import { PlanBook, type Plan, type PlanStorage } from "./plan.ts";
 import {
@@ -179,6 +187,8 @@ const unchanged = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringi
 
 export class LiveStore {
   data: LiveState = NOTHING;
+  /** The drive, when it is one of Assetto Corsa (feature 013); then `data` only has `state`. */
+  ac: AcState = AC_NOTHING;
   link: "connecting" | "open" | "lost" = "connecting";
   warnings: Warning[] = [];
   stop: StopComparison | null = null;
@@ -194,6 +204,7 @@ export class LiveStore {
   engine: { t: number; c: number }[] = [];
 
   private readonly warner = new Warnings();
+  private readonly acWarner = new AcWarnings();
   private readonly stopper = new StopWatch();
   private readonly source: (url: string) => Source;
   private readonly now: () => number;
@@ -263,7 +274,17 @@ export class LiveStore {
         if (source !== this.open) return;
         let message: Messages[Kind] | null;
         try {
-          message = normalize(kind, JSON.parse(event.data));
+          const raw: unknown = JSON.parse(event.data);
+          // The drive says which game it is; what follows is of that game.
+          const assetto =
+            kind === "drive"
+              ? (raw as { game?: unknown } | null)?.game === "assetto_corsa"
+              : this.ac.drive !== null;
+          if (assetto && kind !== "state") {
+            if (isAcKind(kind)) this.takeAc(kind, raw);
+            return;
+          }
+          message = normalize(kind, raw);
         } catch {
           return;
         }
@@ -295,7 +316,20 @@ export class LiveStore {
   /** True when the values shown are old ones. */
   stale(): boolean {
     const status = this.status();
-    return status === "silent" || status === "ended" || this.data.state?.problem === "error";
+    return (
+      status === "silent" || status === "ended" || this.data.state?.problem === "error" ||
+      this.paused()
+    );
+  }
+
+  /** Assetto Corsa says it itself; in a pause it still sends once a second. */
+  paused(): boolean {
+    const status = this.status();
+    return (
+      (status === "live" || status === "silent") &&
+      this.ac.fast?.paused === true &&
+      this.now() - this.fast_at <= STALLED_MS
+    );
   }
 
   /** How long no data has come, in whole seconds. */
@@ -337,6 +371,7 @@ export class LiveStore {
   private take<K extends Kind>(kind: K, message: Messages[K]): void {
     const now = this.now();
     this.last_at = now;
+    if (kind === "drive") this.ac = AC_NOTHING;
     const old = this.data.drive?.uid;
     if (kind === "drive" && (message as DriveMessage).uid !== old) {
       this.data = { ...NOTHING, state: this.data.state, drive: message as DriveMessage };
@@ -359,9 +394,33 @@ export class LiveStore {
     this.emit();
   }
 
+  private takeAc(kind: AcKindOfMessage, raw: unknown): void {
+    const message = normalizeAc(kind, raw);
+    if (!message) return;
+    const now = this.now();
+    this.last_at = now;
+    if (kind === "drive" && (message as AcState["drive"])!.uid !== this.ac.drive?.uid) {
+      // Nothing of the drive before stays, of whichever game.
+      this.data = { ...NOTHING, state: this.data.state };
+      this.ac = { ...AC_NOTHING, drive: message as AcState["drive"] };
+      this.before = null;
+      this.curve = [];
+      this.engine = [];
+      this.plan = null;
+      this.stop = null;
+    } else {
+      if (kind === "fast") this.fast_at = now;
+      this.ac = { ...this.ac, [kind]: message };
+    }
+    this.follow();
+    this.emit();
+  }
+
   private follow(): void {
     const now = this.now();
-    const warnings = this.warner.update(this.data, now, this.plan);
+    const warnings = this.ac.drive
+      ? this.acWarner.update(this.data.state, this.ac, now)
+      : this.warner.update(this.data, now, this.plan);
     if (!unchanged(warnings, this.warnings)) this.warnings = warnings;
     const stop = this.stopper.update(this.data, now);
     if (!unchanged(stop, this.stop)) this.stop = stop;

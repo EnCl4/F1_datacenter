@@ -101,13 +101,6 @@ test("the name of the reference lap", () => {
   assert.equal(gapTitle(state, "all"), "Gap to best lap");
 });
 
-test("Assetto Corsa is said to be recorded and not supported yet", () => {
-  assert.deepEqual(problemWords({ problem: "assetto_corsa", port: null } as never, "waiting"), {
-    title: "Assetto Corsa is being recorded",
-    text: "The live page doesn't support it yet.",
-  });
-});
-
 test("a sentence for each problem", () => {
   const say = (problem: string, status: string, port: number | null = null) =>
     problemWords({ problem, port } as never, status as never);

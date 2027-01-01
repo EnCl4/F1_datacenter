@@ -12,9 +12,11 @@ from dataclasses import replace
 import pytest
 
 from rdc.live.frames import (
+    CAR_MORE_SIZE,
     CAR_SIZE,
     EXAMPLE_FAST,
     EXAMPLE_SEQ,
+    EXAMPLE_SESSION,
     FAST_SIZE,
     SESSION_SIZE,
     TYPE_BUTTON,
@@ -194,11 +196,11 @@ def test_longer_payloads_from_a_newer_pc_are_still_decoded() -> None:
     assert decode_payload(TYPE_FAST, payload[:20]) is None
 
 
-def test_car_reserved_byte_is_zero() -> None:
+def test_car_game_byte_is_zero_for_f1_23() -> None:
     assert _payload(encode(CAR_FULL, 0))[51] == 0
 
 
-def test_session_reserved_byte_is_zero() -> None:
+def test_session_game_byte_is_zero_for_f1_23() -> None:
     assert _payload(encode(SESSION_FULL, 0))[3] == 0
 
 
@@ -492,3 +494,100 @@ def test_wheel_protocol_doc_contains_example_bytes() -> None:
     doc = Path(__file__).resolve().parents[2] / "docs" / "wheel-protocol.md"
     assert doc.is_file()
     assert example_hex() in doc.read_text(encoding="utf-8")
+
+
+def test_the_protocol_page_is_what_the_contract_says() -> None:
+    """``rdc wheel example --write-doc`` was run after the last change."""
+    from pathlib import Path
+
+    from rdc.live.protocol_doc import render
+
+    doc = Path(__file__).resolve().parents[2] / "docs" / "wheel-protocol.md"
+    assert doc.read_text(encoding="utf-8") == render()
+
+
+# --- the games after F1 23 (spec 013, wheel-interface.md, sections 3 and 4) -------
+
+AC_CAR = replace(
+    CAR_FULL, game=1, fuel_laps=-0.62, fuel_kg=None, fuel_l=41.3, fuel_range_laps=12.37,
+    grip_pct=96, surfaces_c=((71, 91, 61), (72, 93, None), (73, 93, 63), (74, 95, 64)),
+    tyre_code="M", air_c=-4, track_c=34, car_has=3,
+)  # fmt: skip
+NOTHING_MORE = dict.fromkeys(
+    ("fuel_l", "fuel_range_laps", "grip_pct", "surfaces_c", "tyre_code", "air_c", "track_c",
+     "car_has")
+)  # fmt: skip
+
+
+def test_the_example_of_assetto_corsa() -> None:
+    """The last lines of wheel-interface.md."""
+    assert encode(EXAMPLE_SESSION, EXAMPLE_SEQ) == bytes.fromhex(
+        "F1 DC 01 03 1C 00 07 00 01 7F 0A 01 4D 75 67 65"
+        "6C 6C 6F 00 00 00 00 00 00 00 00 00 00 00 00 00"
+        "00 00 00 00 6B 91"
+    )
+
+
+def test_the_new_values_of_car_are_at_their_places() -> None:
+    payload = _payload(encode(AC_CAR, 0))
+    assert len(payload) == CAR_MORE_SIZE == 83 and len(encode(AC_CAR, 0)) == 93
+    assert payload[51] == 1
+    assert payload[59:61] == (413).to_bytes(2, "little")
+    assert payload[61:63] == (1237).to_bytes(2, "little")
+    assert payload[63] == 96
+    assert list(payload[64:76]) == [71, 91, 61, 72, 93, 0xFF, 73, 93, 63, 74, 95, 64]
+    assert payload[76:80] == b"M\0\0\0"
+    assert (payload[80], payload[81], payload[82]) == (256 - 4, 34, 3)
+    # Everything that F1 23 has stays where it is.
+    assert payload[:51] + payload[52:59] == (
+        _payload(encode(replace(AC_CAR, game=0), 0))[:51]
+        + _payload(encode(replace(AC_CAR, game=0), 0))[52:]
+    )
+
+
+def test_f1_23_gets_none_of_the_new_bytes() -> None:
+    assert encode(replace(AC_CAR, game=0), 3) == encode(
+        replace(AC_CAR, game=0, **NOTHING_MORE), 3
+    )
+    assert len(_payload(encode(replace(AC_CAR, game=0), 3))) == 59
+
+
+@pytest.mark.parametrize("game", [1, 2, 200, 255])
+@pytest.mark.parametrize("more", [{}, NOTHING_MORE])
+def test_the_new_values_are_read_again(game: int, more: dict) -> None:
+    """R2.13 and R2.14."""
+    frame = replace(AC_CAR, game=game, **more)
+    decoded = _decode_all(encode(frame, 9))[0][2]
+    assert replace(decoded, fuel_laps=None) == replace(frame, fuel_laps=None)
+    session = replace(SESSION_FULL, game=game)
+    assert _decode_all(encode(session, 9))[0][2] == session
+
+
+def test_a_new_value_that_isnt_known_is_never_zero() -> None:
+    payload = _payload(encode(replace(AC_CAR, **NOTHING_MORE), 0))
+    assert payload[59:] == b"\xff" * 17 + b"\0" * 4 + b"\x7f\x7f\xff"
+
+
+def test_a_new_value_is_available_if_all_its_bytes_are_there() -> None:
+    """Section 4: if a frame is shorter than a field needs, that field is not available."""
+    payload, full = _payload(encode(AC_CAR, 0)), _decode_all(encode(AC_CAR, 0))[0][2]
+    ends = {"fuel_l": 61, "fuel_range_laps": 63, "grip_pct": 64, "tyre_code": 80, "air_c": 81,
+            "track_c": 82, "car_has": 83}  # fmt: skip
+    for size in range(CAR_SIZE, CAR_MORE_SIZE + 4):
+        got = decode_payload(TYPE_CAR, (payload + b"\x01\x02\x03")[:size])
+        for name, end in ends.items():
+            assert getattr(got, name) == (getattr(full, name) if size >= end else None), size
+        values = [v for tyre in got.surfaces_c or ((None,) * 3,) * 4 for v in tyre]
+        wanted = [v for tyre in AC_CAR.surfaces_c for v in tyre]
+        assert values == [v if size >= 65 + i else None for i, v in enumerate(wanted)], size
+        assert (got.game, got.tyre_age_laps) == (1, 9)
+    assert decode_payload(TYPE_CAR, payload[: CAR_SIZE - 1]) is None
+
+
+def test_new_values_out_of_range_stay_below_the_sentinel() -> None:
+    frame = replace(AC_CAR, fuel_l=1e9, fuel_range_laps=1e9, grip_pct=300, air_c=127, track_c=-999,
+                    tyre_code="ABCDE", surfaces_c=((400, -3, 0),) * 4)  # fmt: skip
+    got = _decode_all(encode(frame, 0))[0][2]
+    assert (got.fuel_l, got.fuel_range_laps, got.grip_pct) == (6553.4, 655.34, 254)
+    assert (got.air_c, got.track_c, got.tyre_code) == (126, -128, "ABCD")
+    assert got.surfaces_c == ((254, 0, 0),) * 4

@@ -159,6 +159,7 @@ class Recorder:
         if memory is not None:
             state_path = self.status_path.with_name(MEMORY_STATE_FILE)
             self.memory = MemoryRecorder(self.raw_dir, state_path, memory)
+        self._memory_forward: socket.socket | None = None
         self._f1_seen: tuple[int, int] | None = None
         self._f1_seen_at = 0.0
 
@@ -251,6 +252,7 @@ class Recorder:
         """The memory reader may fail, but never the recording of F1 23 with it."""
         try:
             if self.memory is not None:
+                self._open_memory_forward()
                 self.memory.start()
         except Exception:
             log.exception("could not start the memory reader")
@@ -261,6 +263,24 @@ class Recorder:
                 self.memory.stop()
         except Exception:
             log.exception("could not stop the memory reader")
+        finally:
+            if self._memory_forward is not None:
+                self._memory_forward.close()
+
+    def _open_memory_forward(self) -> None:
+        """Feature 013: its records go to the same port as the packets of F1 23, but from another
+        thread, so from a socket of its own. Without it, recording goes on."""
+        if not self.forward_port:
+            return
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            self._memory_forward = sock
+            sock.setblocking(False)
+        except OSError:
+            log.warning("Assetto Corsa can't be passed on to the live service", exc_info=True)
+            return
+        to = ("127.0.0.1", self.forward_port)
+        self.memory.forward = lambda payload: sock.sendto(payload, to)
 
     # ---------------------------------------------------------------- the hot path
 

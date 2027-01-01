@@ -46,8 +46,9 @@ The full reasoning lives in [the project constitution](.specify/memory/constitut
 > disk.
 
 **Assetto Corsa** needs no setting: the recorder reads what the game shows in its shared memory,
-only while it runs. Practice drives appear in the library. Other types of session are recorded and
-wait for a later version. The live page and the steering wheel support F1 23 only.
+only while it runs. Practice drives and races with a number of laps appear in the library. Other
+types of session are recorded and wait for a later version. The live page and the steering wheel
+show the game in which you drive.
 
 ### 2. Install
 
@@ -121,6 +122,9 @@ Press **Live page** in the recorder window. It has two views:
 The page only shows: choose the stop in the game too. Each forecast says what it is based on. The
 time that a stop costs starts with the value of real F1, which can be a few seconds off, until
 other cars have stopped in your race. Your plan stays in the browser.
+
+In Assetto Corsa, the page shows your own car, and a map with the corner names of the installed game.
+It has no other cars and no plan for a stop yet.
 
 You can open the page in the middle of a race; it reads what happened so far. While the recorder is
 open, a library that was started with this button doesn't process recordings.

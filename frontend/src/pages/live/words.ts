@@ -155,8 +155,6 @@ export function problemWords(
       return { title: "The recorder window was closed", text: "These are the last values of the drive." };
     case "unsupported":
       return { title: "This game isn't supported yet", text: "The page can't read what it sends." };
-    case "assetto_corsa":
-      return { title: "Assetto Corsa is being recorded", text: "The live page doesn't support it yet." };
     case "incomplete":
       return { title: "The laps before aren't complete", text: "Part of the recording couldn't be read." };
     case "error":

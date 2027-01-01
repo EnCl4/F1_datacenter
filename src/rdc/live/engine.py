@@ -107,6 +107,7 @@ class ReferenceLap:
     lap_number: int | None = None
     context: dict | None = None  # the fields of ``compare.CONTEXT_FIELDS``
     differs: tuple[str, ...] = ()  # what isn't as on the lap now, in plain words
+    sectors_ms: list[int | None] | None = None  # only Assetto Corsa: each sector of the circuit
 
     def time_at(self, distance: float) -> float | None:
         if distance < 0 or len(self.time_ms) < 2:
@@ -197,6 +198,9 @@ class _Trend:
 
 
 class LiveEngine:
+    game = 0
+    """The number of F1 23 on the wheel (spec 013, wheel-interface.md, section 3)."""
+
     def __init__(
         self,
         past_reference: PastReferenceProvider | None = None,
@@ -400,6 +404,10 @@ class LiveEngine:
     def active(self, now: float) -> bool:
         return (self.session is not None and self.last_packet_at is not None
                 and now - self.last_packet_at <= SESSION_TIMEOUT_S)
+
+    def driving(self, now: float) -> bool:
+        """For F1 23 the same as ``active`` (spec 013, design 5.3)."""
+        return self.active(now)
 
     def _gap(self, car) -> int | None:
         if car is None or not self.session or self.session.session_category != "race":

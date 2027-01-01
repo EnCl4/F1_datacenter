@@ -361,6 +361,8 @@ export function App() {
             );
           })}
         </nav>
+        {/* The live page writes here what is driven, when the game says it (feature 013). */}
+        {live ? <div className="liveof" id="live-of" /> : null}
         <div className="right">
           {live ? (
             <Toggles label="View" options={VIEWS} value={view} onChange={(v) => setParams({ view: v })} small />

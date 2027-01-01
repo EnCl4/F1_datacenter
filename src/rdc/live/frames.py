@@ -109,16 +109,21 @@ _CRC = struct.Struct("<H")
 _FAST = struct.Struct("<BHbHHBHBBBIiIBHBBBHB")  # 35 bytes
 _WHEEL = struct.Struct("<BBHBBH")  # 8 bytes: inner, surface, brake, wear, status, pressure
 _CAR_HEAD = struct.Struct("<B")  # flags
-_CAR_TAIL = struct.Struct("<hHBBIBIBBBB")  # fuel, battery .. tyre age, reserved
+_CAR_TAIL = struct.Struct("<hHBBIBIBBBB")  # fuel, battery .. tyre age, game
 _CAR_EXTRA = struct.Struct("<HBBBBB")  # engine temp, warnings .. unserved stop-go (appended)
+#: Fuel in litres, its range in laps, grip, tyre surfaces, tyre code, air, track, what the car has.
+#: Only for the games after F1 23 (spec 013, wheel-interface.md, section 4).
+_CAR_MORE = struct.Struct("<HHB12s4sbbB")
 _SESSION = struct.Struct("<BbBB24s")  # 28 bytes
 
 FAST_SIZE = _FAST.size
 CAR_SIZE = _CAR_HEAD.size + _WHEEL.size * 4 + _CAR_TAIL.size + _CAR_EXTRA.size
+CAR_MORE_SIZE = CAR_SIZE + _CAR_MORE.size
 SESSION_SIZE = _SESSION.size
 
 assert FAST_SIZE == 35
 assert CAR_SIZE == 59
+assert CAR_MORE_SIZE == 83
 assert SESSION_SIZE == 28
 
 # --- payload dataclasses -------------------------------------------------------
@@ -174,7 +179,8 @@ class WheelData:
 
 @dataclass(frozen=True, slots=True)
 class CarFrame:
-    """PC -> wheel, 5 times per second during a session. Payload 59 bytes."""
+    """PC -> wheel, 5 times per second during a session. Payload 59 bytes for F1 23, and 83 for
+    the games after it."""
 
     session_active: bool
     race: bool
@@ -196,6 +202,19 @@ class CarFrame:
     penalties_s: int | None = None  # time penalties to be added, seconds
     unserved_drive_through: int | None = None
     unserved_stop_go: int | None = None
+    #: 0 F1 23, 1 Assetto Corsa. With 0, nothing below is sent.
+    game: int = 0
+    fuel_l: float | None = None
+    fuel_range_laps: float | None = None
+    grip_pct: int | None = None
+    #: Inside, middle and outside of each tyre. FL, FR, RL, RR.
+    surfaces_c: tuple[tuple[int | None, int | None, int | None], ...] | None = None
+    #: At most 4 characters, such as "M".
+    tyre_code: str | None = None
+    air_c: int | None = None
+    track_c: int | None = None
+    #: bit 0: DRS, bit 1: a battery (ERS or KERS).
+    car_has: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -206,6 +225,8 @@ class SessionFrame:
     track_id: int | None
     session_type: int | None
     track_name: str
+    #: 0 F1 23, 1 Assetto Corsa. It counts only while the session is active.
+    game: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -245,6 +266,10 @@ EXAMPLE_FAST = FastFrame(
     safety_car=0,
     yellow_ahead_m=0,
     brake_bias_pct=57,
+)
+#: A race at Mugello in Assetto Corsa (wheel-interface.md, section 9).
+EXAMPLE_SESSION = SessionFrame(
+    session_active=True, track_id=None, session_type=10, track_name="Mugello", game=1
 )
 EXAMPLE_SEQ = 7
 
@@ -300,7 +325,7 @@ def _encode_car(f: CarFrame) -> bytes:
     if len(f.wheels) != 4:
         raise ValueError(f"CAR frame needs exactly 4 wheels, got {len(f.wheels)}")
     flags = int(f.session_active) | int(f.race) << 1
-    return b"".join(
+    payload = b"".join(
         (
             _CAR_HEAD.pack(flags),
             *(_encode_wheel(w) for w in f.wheels),
@@ -315,7 +340,7 @@ def _encode_car(f: CarFrame) -> bytes:
                 _enc_req(f.gap_behind_trend, _U8),
                 _enc(f.tyre_compound, _U8),
                 _enc(f.tyre_age_laps, _U8),
-                0,
+                _enc_game(f.game),
             ),
             _CAR_EXTRA.pack(
                 _enc(f.engine_temp_c, _U16),
@@ -327,6 +352,26 @@ def _encode_car(f: CarFrame) -> bytes:
             ),
         )
     )
+    return payload + _encode_car_more(f) if f.game else payload
+
+
+def _encode_car_more(f: CarFrame) -> bytes:
+    surfaces = f.surfaces_c or ((None,) * 3,) * 4
+    return _CAR_MORE.pack(
+        _enc(f.fuel_l, _U16, scale=10),
+        _enc(f.fuel_range_laps, _U16, scale=100),
+        _enc(f.grip_pct, _U8),
+        bytes(_enc(value, _U8) for tyre in surfaces for value in tyre),
+        (f.tyre_code or "").encode("ascii", "replace")[:4],
+        _enc(f.air_c, _I8),
+        _enc(f.track_c, _I8),
+        _enc(f.car_has, _U8),
+    )
+
+
+def _enc_game(game: int) -> int:
+    """Every number is one of a game: this byte has no sentinel."""
+    return min(max(game, 0), 0xFF)
 
 
 def _encode_session(f: SessionFrame) -> bytes:
@@ -335,7 +380,7 @@ def _encode_session(f: SessionFrame) -> bytes:
         int(f.session_active),
         _enc(f.track_id, _I8),
         _enc(f.session_type, _U8),
-        0,
+        _enc_game(f.game),
         name,
     )
 
@@ -448,7 +493,7 @@ def _decode_car(payload: bytes) -> CarFrame:
         gap_behind_trend,
         compound,
         tyre_age,
-        _reserved,
+        game,
     ) = _CAR_TAIL.unpack_from(payload, 1 + _WHEEL.size * 4)
     engine, warnings, cc_warnings, penalties, drive_through, stop_go = _CAR_EXTRA.unpack_from(
         payload, 1 + _WHEEL.size * 4 + _CAR_TAIL.size
@@ -473,16 +518,45 @@ def _decode_car(payload: bytes) -> CarFrame:
         penalties_s=_dec(penalties, _U8),
         unserved_drive_through=_dec(drive_through, _U8),
         unserved_stop_go=_dec(stop_go, _U8),
+        game=game,
+        **_decode_car_more(payload[CAR_SIZE:CAR_MORE_SIZE]),
     )
 
 
+#: The ends of the fields that were added at the end of CAR, and the same bytes without a value.
+_MORE_ENDS = (0, 2, 4, 5, *range(6, 18), 21, 22, 23, 24)
+_MORE_NA = _CAR_MORE.pack(U16_NA, U16_NA, U8_NA, b"\xff" * 12, b"", I8_NA, I8_NA, U8_NA)
+
+
+def _decode_car_more(raw: bytes) -> dict[str, object]:
+    """A field that isn't there as a whole isn't available."""
+    there = max(end for end in _MORE_ENDS if end <= len(raw))
+    fuel, fuel_range, grip, surfaces, code, air, track, has = _CAR_MORE.unpack(
+        raw[:there] + _MORE_NA[there:]
+    )
+    values = [_dec(value, _U8) for value in surfaces]
+    return {
+        "fuel_l": _dec(fuel, _U16, scale=10),
+        "fuel_range_laps": _dec(fuel_range, _U16, scale=100),
+        "grip_pct": _dec(grip, _U8),
+        "surfaces_c": None
+        if set(values) == {None}
+        else tuple(tuple(values[i : i + 3]) for i in range(0, 12, 3)),
+        "tyre_code": code.rstrip(b"\0").decode("ascii", "replace") or None,
+        "air_c": _dec(air, _I8),
+        "track_c": _dec(track, _I8),
+        "car_has": _dec(has, _U8),
+    }
+
+
 def _decode_session(payload: bytes) -> SessionFrame:
-    flags, track_id, session_type, _reserved, name = _SESSION.unpack(payload)
+    flags, track_id, session_type, game, name = _SESSION.unpack(payload)
     return SessionFrame(
         session_active=bool(flags & 0x01),
         track_id=_dec(track_id, _I8),
         session_type=_dec(session_type, _U8),
         track_name=name.split(b"\x00", 1)[0].decode("ascii", "replace"),
+        game=game,
     )
 
 
@@ -497,7 +571,7 @@ def decode_payload(
     if msg_type == TYPE_FAST:
         return _decode_fast(payload) if len(payload) >= FAST_SIZE else None
     if msg_type == TYPE_CAR:
-        return _decode_car(payload[:CAR_SIZE]) if len(payload) >= CAR_SIZE else None
+        return _decode_car(payload) if len(payload) >= CAR_SIZE else None
     if msg_type == TYPE_SESSION:
         return _decode_session(payload[:SESSION_SIZE]) if len(payload) >= SESSION_SIZE else None
     if 0x80 <= msg_type <= 0xFF:

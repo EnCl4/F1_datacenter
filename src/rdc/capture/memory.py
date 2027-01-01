@@ -4,7 +4,8 @@ The game sends nothing. It shows its values in three areas of shared memory, and
 nobody reads in time is gone. So this file follows the same rule as the receive loop of F1 23
 (constitution principle II): the thread that reads does nothing but read and queue, and it
 never touches the disk. A second thread owns the recording, the state file and the game's
-settings files.
+settings files. It also passes each record on to the live service, without ever waiting for it
+(spec 013, design 5.2).
 
 The few fields that are read here decide when a drive begins and ends, and what the window
 shows. That is routing, not interpretation: every copy is saved exactly as it was read.
@@ -27,6 +28,7 @@ import shutil
 import struct
 import threading
 import time
+from collections.abc import Callable
 from ctypes import wintypes
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -91,6 +93,8 @@ RETRY_AFTER_S = 5.0
 SAVE_EVERY_S = 1.0
 #: About two minutes of copies may wait for the disk.
 MAX_WAITING = 8192
+#: A longer record is saved, but not passed on: one datagram can't hold much more.
+MAX_FORWARD = 60_000
 #: After a failure, a recording is only opened again with this much free space.
 MIN_FREE_BYTES = 50 * 1024**2
 
@@ -576,11 +580,15 @@ class MemoryRecorder:
         state_path: Path,
         source: MemorySource,
         period_s: float = PERIOD_S,
+        forward: Callable[[bytes], object] | None = None,
     ) -> None:
+        """*forward* gets each record before it is saved, in the writing thread. It may fail, but
+        it must not wait."""
         self.raw_dir = Path(raw_dir)
         self.state_path = Path(state_path)
         self.source = source
         self.period_s = period_s
+        self.forward = forward
 
         self._queue: queue.SimpleQueue[tuple[Drive, bytes | None, float, int] | None] = (
             queue.SimpleQueue()
@@ -609,6 +617,8 @@ class MemoryRecorder:
         self._saved_at = 0.0
         self.total_copies = 0
         self.total_bytes = 0
+        self.forwarded = 0
+        self.forward_errors = 0
 
         self._trouble: str | None = None
 
@@ -867,9 +877,20 @@ class MemoryRecorder:
             return dict.fromkeys((RACE_INI, ASSISTS_INI, UI_CAR, UI_TRACK), b"")
 
     def _append(self, payload: bytes, at: float) -> None:
+        self._pass_on(payload)  # first, so the wheel sees it soonest
         self._file.write(payload, at)
         self._unsaved = True
         self.total_bytes += len(payload)
+
+    def _pass_on(self, payload: bytes) -> None:
+        """Principle II: once, without waiting, and no failure gets out."""
+        if self.forward is None or len(payload) > MAX_FORWARD:
+            return
+        try:
+            self.forward(payload)
+            self.forwarded += 1
+        except Exception:
+            self.forward_errors += 1
 
     def _failed(self, exc: Exception) -> None:
         self._trouble = f"saving the drive of Assetto Corsa failed ({exc}); a part of it is missing"

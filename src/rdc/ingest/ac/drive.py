@@ -288,6 +288,35 @@ class AcDrive:
         length = self.static.track_length if self.static else 0.0
         return round(length) if math.isfinite(length) and length > 0 else 0
 
+    # ------------------------------------------------------------------ how it is now
+
+    @property
+    def laps_done(self) -> int:
+        return self._laps_done
+
+    @property
+    def current(self) -> DrivenLap | None:
+        """The lap that is being driven. None before the first copy and after a race."""
+        return None if self.finished else self._lap
+
+    @property
+    def distance(self) -> float | None:
+        """Of the last copy, in metres. None if the game gave no place on the circuit."""
+        return self._distance
+
+    @property
+    def at_the_line(self) -> bool:
+        """The position or the lap clock is already that of the next lap, and the number of
+        finished laps isn't. That is over after one or two copies, or after 1 s if the lap goes
+        on, such as the first one from a pit box before the line."""
+        lap = self._lap
+        return lap is not None and (self._aside is not None or lap.past_line_ms is not None)
+
+    @property
+    def tyre_age(self) -> int | None:
+        """Laps since the last change. Without tyre wear, a change can't be seen."""
+        return self._tyre_age if self.static and self.static.aid_tyre_rate > 0 else None
+
     # ------------------------------------------------------------------ copies
 
     def _on_copy(self, copy: Copy) -> None:

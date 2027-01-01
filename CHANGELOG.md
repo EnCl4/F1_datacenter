@@ -6,6 +6,8 @@ All notable changes to this project. Format based on [Keep a Changelog](https://
 
 ### Added
 - The library shows races of Assetto Corsa: the place at the start, after each lap and at the finish, and each pit stop with its time in the box and its tyres. Races that were recorded before appear by themselves. Races limited by time still wait (013).
+- The live page supports Assetto Corsa: the difference to your reference lap, the expected lap, sectors, tyres, fuel, conditions, your laps, and your car on a map with the names of the corners from the installed game (013).
+- The wheel gets the live values of Assetto Corsa. The serial protocol has the game's number and more values for it; F1 23 is sent as before (013).
 
 ### Changed
 - The library processes all drives of Assetto Corsa once more, in the background, at the first start after this change. Drives of F1 23 stay as they are (013).

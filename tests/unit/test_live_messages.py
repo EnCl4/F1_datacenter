@@ -57,6 +57,7 @@ def test_without_a_packet_everything_is_there_and_not_known() -> None:
     assert found["car"].pop("tyres") == [dict.fromkeys(("c", "psi", "wear", "brake_c"))] * 4
     assert all(v is None for v in found["car"].values())
     assert set(found["drive"].pop("earlier").values()) == {None}
+    assert found["drive"].pop("game") == "f1_23"
     assert all(v in empty for v in found["drive"].values())
     assert found["laps"] == found["log"] == []
 

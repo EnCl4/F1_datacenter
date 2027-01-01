@@ -94,3 +94,16 @@ def test_replay_into_state():
     assert state.decoder.frames_bad_crc == 0 and state.decoder.frames_skipped == 0
     assert state.latest[TYPE_CAR] is not None
     assert "decoder" in ins.render(state)
+
+
+def test_the_values_of_assetto_corsa_have_lines_of_their_own():
+    """Feature 013."""
+    more = car(game=1, fuel_l=41.3, fuel_range_laps=12.371, tyre_code="M", grip_pct=96, air_c=26,
+               surfaces_c=((71, 91, 61),) * 4, car_has=0)  # fmt: skip
+    lines = ins.format_car(more)
+    assert lines[:-2] == ins.format_car(car())
+    text = "\n".join(lines[-2:])
+    assert "41.3 L for 12.37 laps" in text and "tyre M" in text and "FL 71/91/61" in text
+    assert "track —" in text and "None" not in text
+    session = SessionFrame(True, None, 10, "Mugello", game=1)
+    assert ins.format_session(session)[0].endswith("active   game 1")
