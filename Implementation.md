@@ -4,13 +4,12 @@ The only place in this repo that says what comes next. Finished work is in [`CHA
 
 ## Next version (v0.3)
 
-**011 Rename** is done. **012 Assetto Corsa** records and processes practice drives. It is closed after its checks with normal drives (below). Next: the gaps and places of the other cars, and the live page and the wheel for Assetto Corsa (#10).
+**011 Rename** is done. **012 Assetto Corsa** records and processes practice drives, and is done. Next: the gaps and places of the other cars, and the live page and the wheel for Assetto Corsa (#10).
 
 ## Pending checks
 
 | Check | Needs | From |
 |---|---|---|
-| The frame rate of Assetto Corsa with and without the recorder, and that a replay doesn't become a drive | one replay played 6 times | 012 §2.8, Q4 |
 | The Lap page opens in 1.2 s with 1,000 drives, the limit is 1 s. It takes 0.45 s with 53 drives, and was the same before 012 | a library of several hundred drives | 008 Q1, 012 Q5 |
 | A deleted drive takes 1.03 s to disappear in a library with both games, the limit is 1 s. Sometimes it takes 1.3 to 4.9 s, which also happened before 012 | a look at what the server and the PC do at that moment | 008 R12.3 |
 | The live page says "not known" behind a real safety car (checked with a virtual one) | a race with a safety car | 010 R4.10 |

@@ -1,6 +1,6 @@
 # Assetto Corsa: Design
 
-> Status: approved 2026-12-31, with corrections C1 to C15 (§11) approved the same day
+> Status: approved 2026-12-31, with corrections C1 to C18 (§11) approved the same day
 > Requirements: `requirements.md` · Verification: `verification.md` · Tasks: `tasks.md`
 
 ## 1. Overview

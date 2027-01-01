@@ -1,6 +1,6 @@
 # Assetto Corsa: Verification
 
-> Status: plan approved 2026-12-31. Sections 2.1 to 2.7 done on 2026-12-31; in section 2.8, a replay and the frame rate are open
+> Status: plan approved 2026-12-31. Done on 2026-12-31, with the exceptions in section 3. The frame rate was not measured
 > Requirements: `requirements.md` · Design: `design.md` · Tasks: `tasks.md`
 
 ## 1. Setup
@@ -100,11 +100,11 @@ Result: ⬜ not run · ✅ pass · ❌ fail · ⚠️ exception accepted by Enzo
 | Req | Method | How to check | Pass when | Result | Evidence | Date |
 |---|---|---|---|---|---|---|
 | R1.1, R1.2, R3.1 | D | A normal practice with the recorder open | Found without a click; the lap times equal the game's | ✅ | 10 practices on 3 circuits with 5 cars, found without a click. The best lap of each car on each circuit equals the game's personal best to the millisecond. All laps and sectors of the last session equal the game's own result file | 2026-12-31 |
-| R1.10, R2.1 to R2.4 | D | What happens anyway: menus, a replay, a restart, another session | The drives in the library are the ones he drove | ⬜ | Menus, pauses, restarts and new sessions: the drives are his. A replay is still to come, with the frame rate | |
+| R1.10, R2.1 to R2.4 | D | What happens anyway: menus, a replay, a restart, another session | The drives in the library are the ones he drove | ⚠️ | Menus, pauses, restarts and new sessions: the drives are his. Not checked with a real replay, only by a test (3) | 2026-12-31 |
 | R3.3 | A | Laps marked "off track", on more circuits | He agrees with the marks | ✅ | Vallelunga: he ran wide on the marked lap. Nordschleife: he found everything fine, and 46 stretches of more than 0.3 s in 3 laps were checked. In each, the tyres got dirty and all wheels were beyond the edge that the game's circuit file gives. The game itself counted no cut in these laps, so our rule is stricter, as decided (requirements, decision 6) | 2026-12-31 |
 | R4.4, R4.5 | A | The assists of the menu against `assists.ini` | Equal; stability control explained | ✅ | He looked at the menu: all as the app shows it. The drives have both "on" and "factory" (design, C16). Stability control is a percentage. The game's memory says 0 for it in all drives; the reason isn't known, and the app doesn't use it | 2026-12-31 |
 | Q1, Q2 | A | The recordings of drives, together at least 30 minutes | As in §2.7 | ✅ | 102.2 minutes in 10 practices: 62.5 copies per second, 5 of 383,179 missing (0.001 %), 0.21 GB per hour. Longest gap 48 ms, in the first seconds of a drive, with the car standing. Gaps up to 0.93 s only at the end of a pause, when the game itself moved on by 23 ms or less | 2026-12-31 |
-| Q4 | T | Frame rate in the same replay, 3 times with and 3 times without the recorder | ≤ 1 % lower | ⬜ | | |
+| Q4 | T | Frame rate in the same replay, 3 times with and 3 times without the recorder | ≤ 1 % lower | ⚠️ | Not measured (3) | 2026-12-31 |
 
 A race, a qualifying, a hotlap, a time attack and an online session each need their own check when the first recording exists (R2.8). That is a later step and doesn't hold up this feature. It includes R3.5 and R5.7 on a real race.
 
@@ -116,4 +116,6 @@ A race, a qualifying, a hotlap, a time attack and an online session each need th
 | R5.9 | The plan says that the summary of the test drive opens. It doesn't, because none of its laps counts | The rule of spec 008 is the same for both games: the summary opens for a drive with a lap that counts, and does so for Assetto Corsa. The plan was wrong | 2026-12-31 |
 | Q7 | An earlier version of this file had lap times of the test drive | Removed from the file the same day. The history stays as it is, because changing it would need a forced push | 2026-12-31 |
 | 008 R12.3 | With both games in the library, a deleted drive is gone after 1.03 s, and 1.2 s in the full run. The limit is 1 s. Sometimes it takes up to 4.9 s, also in a library with only F1 23 | The new list query was slower, and is corrected (C15). With only F1 23 it now takes about 0.85 s, before this feature 0.83 s. The cause of the slow moments isn't known. In `Implementation.md` | 2026-12-31 |
+| Q4 | The frame rate with and without the recorder was not measured | Enzo decided to skip it. Known: the recorder uses 0.8 % more of one core (§2.7), and he reported no problem in his drives. Unknown: whether the frame rate drops | 2026-12-31 |
+| R1.10 | No real replay was played with the recorder open | Skipped together with Q4. `test_no_drive_in_a_menu_or_a_replay` passes, with a stand-in for the game | 2026-12-31 |
 | R1.9 | In one short run, 1 of 21,595 F1 23 packets was missing | A fault of the test: it sent the first packet before the recorder listened. In 6 runs that waited a second, none was missing | corrected |
