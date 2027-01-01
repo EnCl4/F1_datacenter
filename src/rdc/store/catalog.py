@@ -19,7 +19,7 @@ import json
 import os
 import threading
 import time
-from collections.abc import Callable, Collection, Iterable
+from collections.abc import Callable, Collection, Iterable, Mapping
 from functools import cache
 from pathlib import Path
 from typing import Any
@@ -28,6 +28,7 @@ import duckdb
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
+from numpy.typing import ArrayLike
 
 from rdc.config import Paths
 from rdc.models import GAME_ASSETTO_CORSA, GAME_F1_23
@@ -485,6 +486,26 @@ def get_trace(paths: Paths, session_uid: str, lap_number: int) -> dict[str, list
     }
 
 
+def channels_by_metre(
+    distance_m: ArrayLike, values: Mapping[str, ArrayLike], length: int | None = None
+) -> dict[str, np.ndarray]:
+    """Channels of one lap with metre ``i`` at index ``i``, in the 32-bit numbers of the library.
+
+    The rows can be those of a trace that is stored, or of a lap that was just driven: both give
+    the same numbers, so the coach can't disagree with the Lap page (feature 013, R8.8).
+
+    ``length``: how many metres, for laps that are longer than this one. A metre without a value
+    is NaN.
+    """
+    metre = np.asarray(distance_m).astype(int)
+    found = {}
+    for name, given in values.items():
+        channel = np.full(int(metre.max()) + 1 if length is None else length, np.nan, np.float32)
+        channel[metre] = np.asarray(given, np.float32)  # None becomes NaN
+        found[name] = channel
+    return found
+
+
 def get_lap_channels(
     paths: Paths, session_uid: str, channels: Iterable[str], lap_number: int | None = None
 ) -> dict[int, dict[str, np.ndarray]]:
@@ -506,15 +527,14 @@ def get_lap_channels(
     table = read_retrying(read)
     if table is None or not table.num_rows:
         return {}
-    laps, row = np.unique(table.column("lap_number").to_numpy(), return_inverse=True)
-    metre = table.column("distance_m").to_numpy()
-    shape = (len(laps), int(metre.max()) + 1)
-    found: dict[int, dict[str, np.ndarray]] = {int(lap): {} for lap in laps}
-    for name in channels:
-        values = np.full(shape, np.nan, dtype=np.float32)
-        values[row, metre] = table.column(name).to_numpy()
-        for lap, of_lap in zip(found.values(), values, strict=True):
-            lap[name] = of_lap
+    number, metre = (table.column(name).to_numpy() for name in ("lap_number", "distance_m"))
+    values = {name: table.column(name).to_numpy() for name in channels}
+    length = int(metre.max()) + 1
+    found = {}
+    for lap in np.unique(number):
+        rows = number == lap
+        of_lap = {name: column[rows] for name, column in values.items()}
+        found[int(lap)] = channels_by_metre(metre[rows], of_lap, length)
     return found
 
 

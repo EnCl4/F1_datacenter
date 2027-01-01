@@ -102,21 +102,21 @@
 **Gate:** Enzo sees both views, then approves the commit. Then one drive with the real wheel: the rows (E) of verification §2.2 and §2.3
 
 ## Step B2: the coach
-### [ ] T8. Coach: numbers
+### [x] T8. Coach: numbers
 - **Do:** `compare_zones`, corners, pace, tyres against the best laps
 - **Files:** `analysis/zones.py`, `store/catalog.py` (the shared function for channels), `live/ac/coach.py`, `live/ac/messages.py`; their tests
 - **Read:** design D7, §4.4, §5.6
 - **Done when:** R8.1 to R8.3, R8.5 to R8.8 and R8.11 pass, and the Lap page gives the same answers as before
 - **Req:** R8.1 to R8.3, R8.5 to R8.11
 
-### [ ] T9. Coach: page
+### [x] T9. Coach: page
 - **Do:** the coach in both views, the lost corners on the map, warning 4
 - **Files:** `frontend/src/pages/live/ac/`, `frontend/src/live/`; their tests
 - **Read:** design §5.5, §5.6
 - **Done when:** R8.4, R8.9 and R8.10 pass
 - **Req:** R8.1 to R8.7, R8.9 to R8.11
 
-### [ ] Join, review, all tests, commit message
+### [x] Join, review, all tests, commit message
 **Gate:** Enzo sees the coach with a recorded drive, then approves the commit. Then 5 laps with it: the rows (E) of verification §2.4
 
 ## Step C: the other cars

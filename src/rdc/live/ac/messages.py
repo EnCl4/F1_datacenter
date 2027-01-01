@@ -5,7 +5,8 @@ litres and laps, shares (wear, brake, brake balance, grip) in %. Four tyres are 
 front right, rear left, rear right. ``None`` is "not available", never a 0.
 
 Not in design 4.3, but needed by the page: ``drive.shape_closed`` (whether the map's ends belong
-together), ``fast.paused``, ``fast.sector`` and the list ``car.tyres`` around the four tyres.
+together), ``fast.paused``, ``fast.sector`` and the list ``car.tyres`` around the four tyres. What
+``coach`` has more is in ``rdc.live.ac.coach``.
 ``fast.pos`` and ``race.place`` are the same place: only a race has one.
 
 After the finish of a race there is no lap, so its values are ``None``. Those of the car go on.
@@ -14,6 +15,7 @@ After the finish of a race there is no lap, so its values are ``None``. Those of
 from __future__ import annotations
 
 import math
+from dataclasses import asdict
 from typing import TYPE_CHECKING, Any
 
 from rdc.games.ac_files import is_closed
@@ -21,6 +23,7 @@ from rdc.ingest.ac.builder import rows_now
 from rdc.ingest.ac.names import car_name
 from rdc.ingest.ac.sessions import SESSION_RACE, session_category
 from rdc.ingest.car import WHEELS
+from rdc.live.ac.coach import Corner, names
 from rdc.live.ac.engine import AcEngine
 from rdc.models import GAME_ASSETTO_CORSA
 from rdc.wire.ac.graphics import STATUS_PAUSE
@@ -227,3 +230,29 @@ def laps(shown: AcShown) -> list[Message]:
             "stop_s": None if row.pit_box_ms is None else _round(row.pit_box_ms / 1000),
         })
     return found
+
+
+# ---------------------------------------------------------------------------- the coach
+
+
+def coach_state(shown: AcShown) -> tuple:
+    """Changes whenever ``coach`` says something else. The names come with the game's files."""
+    return shown.coach.changes, shown.files is not None
+
+
+def coach(shown: AcShown) -> Message | None:
+    """About the last full lap. None as long as there is none."""
+    said, files = shown.coach.said, shown.files
+    if said is None:
+        return None
+    sections, length = files.sections if files else (), shown.engine.drive.track_length_m
+    named = names(said.zones, sections, length)
+
+    def corner(of: Corner) -> Message:
+        return asdict(of) | {"name": named.get(of.zone)}
+
+    return asdict(said) | {
+        "zones": None if said.why_none else len(said.zones),
+        "lost": [corner(of) for of in said.lost],
+        "best": said.best and corner(said.best),
+    }

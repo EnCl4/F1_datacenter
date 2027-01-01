@@ -3,7 +3,7 @@
 import { audit } from "./audit.mjs";
 import { must, sleep } from "./util.mjs";
 
-const ORDER = ["state", "drive", "race", "car", "laps", "fast"];
+const ORDER = ["state", "drive", "race", "car", "laps", "coach", "fast"];
 const STATE = { state: "live", silent_s: null, reading: false, problem: null, port: null };
 const LENGTH = 4000;
 const SHAPE = Array.from({ length: LENGTH / 4 }, (_, i) => {
@@ -11,6 +11,30 @@ const SHAPE = Array.from({ length: LENGTH / 4 }, (_, i) => {
   return [Math.round(700 * Math.cos(angle)), Math.round(420 * Math.sin(angle))];
 });
 const LONG = "A very long made-up name of a circuit with a layout for endurance and more";
+
+const zone = (number, name, at_m, loss_ms, more = {}) => ({
+  zone: number, name, at_m, from_m: at_m - 150, to_m: at_m + 130, loss_ms,
+  brake_m: null, slowest_kph: null, throttle_m: null, ...more,
+});
+
+/** What the coach says about the lap that ended last. */
+function coach(lap) {
+  const against = (l, best, diff) => ({ lap: l, best, diff });
+  const tyre = (i) => ({
+    laps: 5, psi: against(26.4 + i / 10, 26.1, Math.round(3 + i) / 10), in_c: against(90, 85, 5),
+    mid_c: against(92, 88, 4), out_c: against(80, 78, 2),
+  });
+  return {
+    lap, reference: "lap 2 of this drive", differs: ["tyre age: 1 lap, now 3 laps"], why_none: null, zones: 11,
+    lost: [
+      zone(3, "Long left", 1350, 210, { brake_m: -11, slowest_kph: -6, throttle_m: 14 }),
+      zone(1, "First turn", 410, 90), zone(7, "Back corner", 2600, 70),
+    ],
+    best: zone(9, "Last bend", 3300, -50, { brake_m: 6 }),
+    pace_s: lap >= 4 ? 0.15 : null, pace_laps: Math.max(0, lap - 1), tyre: "Made-up medium (M)",
+    tyres: [0, 1, 2, 3].map(tyre),
+  };
+}
 
 /** Every message of one moment of a race; `lap` is the one being driven. */
 function race(lap = 4, dist = 1620) {
@@ -39,6 +63,7 @@ function race(lap = 4, dist = 1620) {
       fuel_off: false, bias: 58.5, damage: [0, 0, 0, 0, 0], air_c: 24, track_c: 31.5, grip: 98,
     },
     laps: done,
+    coach: lap > 1 ? coach(lap - 1) : null,
     fast: fast(lap, dist),
   };
 }
@@ -92,6 +117,7 @@ const places = () => {
   note(".ac-drive .gap > .say", ["left", "top"]);
   note(".ac-drive .foot", ["left", "top", "width", "height"]);
   note(".ac-drive .dw", ["left", "top", "width", "height"]);
+  note(".ac-drive .flash", ["left", "top", "width", "height"]);
   return found;
 };
 
@@ -169,9 +195,11 @@ export async function acChecks({ report, tab, server }) {
           must((await tab.run(text, ".liveof")).includes("Assetto Corsa, Made-up circuit, race"), `${here}: the header`);
           const words = view === "drive"
             ? ["P3", "at the line", "Lap 4 / 12", "No warnings", "Difference to your best lap", "Expected 1:31.8", "Differs: tyre age", "Fuel, laps", "7.5", "Forecast: 2.1 laps to spare"]
-            : ["This lap counts", "At the line, up 4 from the start", "Forecast: 2.1 laps to spare", "This lap, sector by sector",
-              "Reference: lap 2 of this drive, 1:32.000", "Circuit", "First turn", "Tyres, Made-up medium (M), 3 laps",
-              "Conditions and car", "Grip", "58.5 %", "No damage", "Your laps", "first lap",
+            : ["This lap counts", "At the line, up 4 from the start", "Forecast: 2.1 laps to spare",
+              "Work on this next lap", "Reference: lap 2 of this drive, 1:32.000", "Where you lost time", "lost most", "First turn",
+              "Tyres, Made-up medium (M), 3 laps", "Lap 3: 26.4 psi, +0.3 psi", "Long left +0.21 s", "You braked 11 m earlier.",
+              "Lowest speed 6 km/h less.", "Full throttle 14 m later.", "Best corner: Last bend", "Lap 3 against lap 2 of this drive",
+              "Your pace", "Pace comes after 4 counting laps (2 so far)", "Grip", "58.5 %", "No damage", "Your laps", "first lap", "4, now", "Now against lap 2",
               "The other cars aren't shown yet.", "No plan for stops in this version."];
           const body = await tab.run(page);
           for (const word of words) must(body.includes(word), `${here}: "${word}" is missing`);
@@ -238,6 +266,112 @@ export async function acChecks({ report, tab, server }) {
 
   await tab.size(1920, 1080);
 
+  await check("R8.1,R8.2,R8.5,R8.7,R8.11", "the coach: each reason, no names, long names, pace, tyres", async () => {
+    const without = (why, change = {}) => (a) => { a.coach = { ...a.coach, why_none: why, zones: null, lost: [], best: null, ...change }; };
+    const cases = {
+      "no reference": [without("no_reference", { reference: null, differs: [] }), ["No advice for lap 5: there was no lap yet to compare it with."]],
+      pit: [without("pit", { tyres: null }), ["No advice for lap 5: it went through the pits.", "No lap average"]],
+      "off track": [without("off_track"), ["No advice for lap 5: you went off the track."]],
+      incomplete: [without("incomplete", { tyres: null }), ["No advice for lap 5: it isn't recorded in full."]],
+      "first lap": [without("first_lap", { reference: null }), ["No advice for lap 5: it is the first lap of a race, with a standing start."]],
+      "equal laps": [(a) => { a.coach.lost = []; a.coach.best = null; }, ["No clear difference in time in any corner of lap 5."]],
+      "nothing lost": [(a) => { a.coach.lost = []; }, ["No corner of lap 5 cost you clear time.", "Best corner: Last bend"]],
+      "nothing different": [(a) => { a.coach.lost[0] = zone(3, "Long left", 1350, 210); }, ["No clear difference found in braking, lowest speed or throttle."]],
+      "no names": [(a) => {
+        a.drive.corners = null;
+        for (const z of [...a.coach.lost, a.coach.best]) z.name = null;
+      }, ["Corner 3, at 1,350 m", "Best corner: corner 9, at 3,300 m"]],
+      "long names": [(a) => {
+        for (const z of [...a.coach.lost, a.coach.best]) z.name = `A long made-up name of a corner, ${z.zone}`;
+        a.coach.reference = "lap 13 on 25 September";
+        a.coach.differs = ["tyre compound: Made-up soft, now Made-up hard", "tyre wear at the start: 0 %, now 40 %", "fuel at the start: 20.0 L, now 60.0 L", "tyre age: 1 lap, now 30 laps"];
+      }, ["lap 13 on 25 September"]],
+      "a zone over the line": [(a) => { a.coach.lost[0] = { ...a.coach.lost[0], from_m: 3800, to_m: 200, at_m: 3990 }; }, ["Where you lost time"]],
+      "few best laps": [(a) => { for (const t of a.coach.tyres) { t.laps = 2; t.psi = { lap: 26.4, best: null, diff: null }; } },
+        ["Not enough best laps with this tyre yet to compare with: 2 of 3.", "Lap 5: 26.4 psi"]],
+      steady: [(a) => { a.coach.pace_s = 0.01; }, ["Your laps are steady", "higher is slower"]],
+      faster: [(a) => { a.coach.pace_s = -0.2; }, ["0.20 s faster with each lap"]],
+      "before the first lap": [(a) => { a.coach = null; a.laps = []; }, ["After your first full lap: the corners that cost you the most time.", "Pace comes after 4 counting laps"]],
+      finished: [(a) => {
+        a.race = { ...a.race, finished: true, reference: null };
+        a.fast = { ...a.fast, lap: null, sectors: null, counts: null };
+      }, ["Your last lap", "Long left +0.21 s"]],
+      warned: [(a) => { a.coach.tyres[1].psi = { lap: 28.4, best: 26.1, diff: 2.3 }; }, ["Front right", "2.3 psi above your best laps"]],
+    };
+    for (const [height] of [[1080], [940]]) {
+      await tab.size(1920, height);
+      for (const [name, [change, words]] of Object.entries(cases)) {
+        const all = race(6);
+        all.drive.uid = `made-up-coach ${name}`;
+        change(all);
+        await open("all", all);
+        await tab.settle(6);
+        for (const word of words) await shows("main", word);
+        await looks(`${name} at ${height}`, name === "long names");
+        const fit = await whole(`${name} at ${height}`);
+        must(fit.high <= 0, `${name} at ${height}: scrolls by ${fit.high} px`);
+      }
+    }
+    await tab.size(1920, 1080);
+    quiet("the coach");
+  });
+
+  await check("R8.3", "the lost corners on the map, with their names", async () => {
+    await open("all", race(6));
+    await tab.settle(6);
+    const found = await tab.run(() => ({
+      lost: document.querySelectorAll('.ac-map path[data-part="lost"]').length,
+      names: [...document.querySelectorAll(".ac-map text.lost")].map((e) => e.textContent),
+    }));
+    must(found.lost === 3, `${found.lost} lost corners on the map`);
+    must(found.names.length === 3, `names: ${found.names.join(", ")}`);
+  });
+
+  await check("R8.4", `the corner in "While driving": after the line, not while braking`, async () => {
+    for (const [width, height] of [[1920, 1080], [1920, 940], [1366, 768]]) {
+      await tab.size(width, height);
+      const here = `${width}x${height}`;
+      const all = race(5, 3900);
+      all.drive.uid = `made-up-flash ${here}`;
+      await open("drive", all);
+      const shown = () => tab.run(() => {
+        const box = document.querySelector(".ac-drive .flash");
+        return getComputedStyle(box).visibility === "visible" ? box.textContent : "";
+      });
+      must(!(await shown()), `${here}: it shows before a line`);
+      server.send("fast", fast(6, 40, { brake: 0 }));
+      server.send("coach", coach(5));
+      await shows(".ac-drive .flash", "You braked 11 m earlier");
+      await looks(`${here}, the corner`);
+      if (width === 1920) {
+        const fit = await whole(`${here}, the corner`);
+        must(fit.high <= 0, `${here}: scrolls by ${fit.high} px`);
+        const small = await tab.run(sizes);
+        must(!small.length, `${here}: ${small.join("; ")}`);
+      }
+      server.send("fast", fast(6, 300, { brake: 80 }));
+      await tab.settle(4);
+      must(!(await shown()), `${here}: it shows while braking`);
+      server.send("fast", fast(6, 500, { brake: 0 }));
+      await shows(".ac-drive .flash", "Long left");
+      const long = coach(5);
+      long.lost[0] = zone(3, LONG, 1350, 12345, { throttle_m: -140 });
+      server.send("coach", long);
+      await shows(".ac-drive .flash", "Full throttle 140 m earlier");
+      if (width === 1920) {
+        const fit = await whole(`${here}, a long name`);
+        must(fit.high <= 0, `${here}: scrolls by ${fit.high} px`);
+        const right = await tab.run(() => {
+          const box = document.querySelector(".ac-drive .flash").getBoundingClientRect();
+          return document.querySelector(".ac-drive .flash .say").getBoundingClientRect().right - box.right;
+        });
+        must(right <= 0, `${here}: the sentence sticks out by ${right} px`);
+      }
+    }
+    await tab.size(1920, 1080);
+    quiet("the corner");
+  });
+
   await check("R3.7", "the three warnings", async () => {
     for (const view of ["drive", "all"]) {
       await open(view, race());
@@ -277,7 +411,7 @@ export async function acChecks({ report, tab, server }) {
       "2 sectors": [(a) => { a.fast.sectors = [30050, null]; a.laps.forEach((l) => { l.sectors = [45000, 47000]; }); }, { all: ["S2"] }],
       "5 sectors": [(a) => { a.fast.sectors = [18050, 18100, null, null, null]; a.laps.forEach((l) => { l.sectors = [18000, 18200, 18300, 18400, 19100]; }); }, { all: ["S5"] }],
       "no map": [(a) => { a.drive.shape = null; a.drive.corners = null; }, { all: ["The map comes after your first full lap."] }],
-      "open circuit": [(a) => { a.drive.shape = SHAPE.slice(0, 700); a.drive.shape_closed = false; }, { all: ["Circuit", "you"] }],
+      "open circuit": [(a) => { a.drive.shape = SHAPE.slice(0, 700); a.drive.shape_closed = false; }, { all: ["Where you lost time", "you"] }],
       "long names": [(a) => {
         a.drive.track = LONG;
         a.drive.car = `${LONG} car`;
@@ -285,7 +419,7 @@ export async function acChecks({ report, tab, server }) {
         a.car.tyre = "Made-up extra super ultra soft qualifying (XSSQ)";
         a.laps.forEach((l) => { l.why_not = "incomplete"; l.counts = false; l.stop_s = 123.4; });
       }, { drive: ["P3"], all: ["stop 123.4 s"] }],
-      "a long shape": [(a) => { a.drive.shape = Array.from({ length: 8000 }, (_, i) => SHAPE[Math.floor(i / 8)]); }, { all: ["Circuit"] }],
+      "a long shape": [(a) => { a.drive.shape = Array.from({ length: 8000 }, (_, i) => SHAPE[Math.floor(i / 8)]); }, { all: ["Where you lost time"] }],
     };
     for (const [name, [change, views]] of Object.entries(cases)) {
       for (const [view, words] of Object.entries(views)) {

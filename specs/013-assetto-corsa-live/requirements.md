@@ -179,7 +179,7 @@ The race of 2027-01-01: Mugello, 5 laps, 7 cars, one stop, 14.7 minutes. "All dr
 | R8.2 | For the first of them, the page SHALL say what was different: where braking began, in metres, the lowest speed, and where full throttle came back. It SHALL leave out what was the same |
 | R8.3 | Corners SHALL have the names of the game. IF a layout has none, the page SHALL give the number of the corner and its distance |
 | R8.4 | The view for driving SHALL show only the first corner, for 5 to 10 s after the line, and not while the driver brakes for the next corner |
-| R8.5 | IF there is no reference lap, or the lap touched the pit lane or went off the track, the page SHALL say so and SHALL NOT give advice |
+| R8.5 | IF there is no reference lap, or the lap touched the pit lane, went off the track, wasn't recorded in full or was the first lap of a race, the page SHALL say so and SHALL NOT give advice |
 | R8.6 | For each tyre, the page SHALL show the surface temperature inside, in the middle and outside, and the pressure with its difference to the driver's own best laps with the same car, circuit and tyre. IF there are none, it SHALL say so. It SHALL NOT call a pressure right or wrong |
 | R8.7 | After at least 4 counting laps, the page SHALL show by how much the laps get slower or faster, in seconds per lap |
 | R8.8 | The times and differences of the coach SHALL equal those of the Lap page for the same two laps |

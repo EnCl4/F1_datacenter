@@ -114,7 +114,7 @@ const practice = () => {
 // --- its server --------------------------------------------------------------------------
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon" };
-const ORDER = ["state", "drive", "laps", "race", "car", "fast", "log"];
+const ORDER = ["state", "drive", "laps", "race", "car", "coach", "fast", "log"];
 
 async function serveLive(dist) {
   const clients = new Set();

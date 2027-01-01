@@ -1,16 +1,17 @@
 /**
- * "Everything", in the three rows of design 5.5. What the coach (step B2) and the other cars
- * (step C) will add has its place: the coach takes the sectors' panel and the pace goes above
- * the conditions, the cars take the panel at the bottom right.
+ * "Everything", in the three rows of design 5.5. The coach has the left panel of the second row
+ * and the pace at the bottom left; the sectors of this lap are in the list of laps. What the
+ * other cars (step C) will add takes the panel at the bottom right.
  */
 import { MISSING, number } from "../../../format";
 import { known } from "../../../live/types";
 import { useLive } from "../common";
 import { Warnings } from "../Warn";
+import { Work } from "./Coach";
 import { Circuit } from "./Map";
-import { Conditions, Others } from "./Side";
+import { Others } from "./Side";
 import { Laps } from "./Laps";
-import { Sectors } from "./Sectors";
+import { Pace } from "./Pace";
 import { Tyres } from "./Tyres";
 import { Difference, Expected } from "./common";
 import {
@@ -73,12 +74,12 @@ export function Everything() {
       <Warnings />
       <Figures />
       <div className="ac-row">
-        <Sectors />
+        <Work />
         <Circuit />
         <Tyres />
       </div>
       <div className="ac-row">
-        <Conditions />
+        <Pace />
         <Laps />
         <Others />
       </div>

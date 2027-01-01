@@ -29,6 +29,18 @@ export const LAPS = [
   { lap: 2, ms: 92000, sectors: [30100, 31000, 30900], counts: true, why_not: null, tyre: "Slick Medium (M)", age: 1, pos: 3, stop_s: null },
 ];
 
+const wheel = (lap: number, best: number | null, diff: number | null) => ({ lap, best, diff });
+export const COACH_TYRE = {
+  laps: 5, psi: wheel(26.5, 26.2, 0.3), in_c: wheel(90, 88, 2), mid_c: wheel(88, 85, 3), out_c: wheel(80, 79, 1),
+};
+export const ZONE = { zone: 4, name: "Esses 2", at_m: 1488, from_m: 1210, to_m: 1702, loss_ms: 140, brake_m: -9, slowest_kph: -5, throttle_m: 12 };
+export const COACH = {
+  lap: 3, reference: "lap 2 of this drive", differs: ["tyre age: 1 lap, now 2 laps"], why_none: null, zones: 11,
+  lost: [ZONE, { ...ZONE, zone: 9, name: null, at_m: 3920, from_m: 3600, to_m: 100, loss_ms: 60, brake_m: null, slowest_kph: null, throttle_m: null }],
+  best: { ...ZONE, zone: 2, name: "Hairpin", at_m: 700, loss_ms: -80, brake_m: 6 },
+  pace_s: 0.12, pace_laps: 6, tyre: "Slick Medium (M)", tyres: [COACH_TYRE, COACH_TYRE, COACH_TYRE, COACH_TYRE],
+};
+
 export const message = <K extends AcKindOfMessage>(kind: K, raw: unknown) => normalizeAc(kind, raw)!;
 
 export interface Change {
@@ -37,6 +49,7 @@ export interface Change {
   car?: object | null;
   race?: object | null;
   laps?: object[];
+  coach?: object | null;
 }
 
 /** All the messages of one moment, with some fields changed. */
@@ -48,5 +61,6 @@ export function ac(c: Change = {}): AcState {
     car: c.car === null ? null : message("car", { ...CAR, ...c.car }),
     race: c.race === null ? null : message("race", { ...RACE, ...c.race }),
     laps: message("laps", c.laps ?? LAPS),
+    coach: c.coach === undefined || c.coach === null ? null : message("coach", { ...COACH, ...c.coach }),
   };
 }

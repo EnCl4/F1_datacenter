@@ -34,7 +34,7 @@ from tests.live_two_games import ac_copy, ac_state
 from tests.unit.test_ac_engine import FUEL_ON, LAP_MS, LENGTH, RACE, Drive, ingest, records_of
 from tests.unit.test_hub import Rig
 
-KINDS = ["state", "drive", "race", "car", "laps", "fast"]
+KINDS = ["state", "drive", "race", "car", "laps", "coach", "fast"]
 UID = 7001
 RING = Circuit(
     ((0.0, 0.0), (300.0, 10.25), (150.0, 200.0), (1.0, 2.0)),
@@ -60,10 +60,11 @@ class Page(Rig):
         return self
 
     def settle(self) -> None:
-        """Until the drive so far and the files of the circuit are read."""
+        """Until the drive so far and the files of the circuit are read, and the coach is ready."""
         deadline = time.monotonic() + 20
         while (ac := self.hub._ac).reading or (
-            ac.drive is not None and ac.drive.circuit is not None and ac.drive.files is None
+            (drive := ac.drive) is not None
+            and (drive.coach.working or (drive.circuit is not None and drive.files is None))
         ):
             assert time.monotonic() < deadline
             time.sleep(0.005)

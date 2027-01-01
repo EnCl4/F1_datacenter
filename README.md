@@ -124,7 +124,8 @@ time that a stop costs starts with the value of real F1, which can be a few seco
 other cars have stopped in your race. Your plan stays in the browser.
 
 In Assetto Corsa, the page shows your own car, and a map with the corner names of the installed game.
-It has no other cars and no plan for a stop yet.
+After each lap, a coach shows the corners that cost the most time against your reference lap, and
+what was different there. It has no other cars and no plan for a stop yet.
 
 You can open the page in the middle of a race; it reads what happened so far. While the recorder is
 open, a library that was started with this button doesn't process recordings.

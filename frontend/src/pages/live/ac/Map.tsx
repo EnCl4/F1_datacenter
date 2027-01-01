@@ -1,6 +1,9 @@
-/** The circuit with the driver, and the names of its corners where there is room (R3.10). */
+/**
+ * The circuit with the driver, and the names of its corners where there is room (R3.10). The
+ * corners where the coach found lost time are marked, and named first.
+ */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { cornerNames, mapView } from "../../../live/ac";
+import { cornerNames, mapView, stretch, type AcZone } from "../../../live/ac";
 import { known } from "../../../live/types";
 import { set, useLive, useWrite } from "../common";
 
@@ -26,16 +29,20 @@ function useSize() {
   return [ref, size] as const;
 }
 
+const NONE: AcZone[] = [];
+
 export function Circuit() {
   const [host, { width, height }] = useSize();
   const shape = useLive((s) => s.ac.drive?.shape ?? null);
   const closed = useLive((s) => s.ac.drive?.shape_closed === true);
   const corners = useLive((s) => s.ac.drive?.corners ?? null);
   const length = useLive((s) => s.ac.drive?.length_m ?? null);
+  const coach = useLive((s) => s.ac.coach);
+  const lost = coach && !coach.why_none ? coach.lost : NONE;
   const view = useMemo(() => mapView(shape, closed, width, height), [shape, closed, width, height]);
   const names = useMemo(
-    () => (view ? cornerNames(corners, length, view, closed, width, height) : []),
-    [view, corners, length, closed, width, height],
+    () => (view ? cornerNames(corners, length, view, closed, width, height, 8, lost) : []),
+    [view, corners, length, closed, width, height, lost],
   );
   const car = useRef<SVGCircleElement>(null);
   useWrite((store) => {
@@ -49,13 +56,18 @@ export function Circuit() {
   });
   return (
     <section className="pan">
-      <div className="l">Circuit</div>
+      <div className="l">{lost.length ? "Where you lost time" : "Circuit"}</div>
       <div ref={host} className="ac-map">
         {view ? (
           <svg width={width} height={height} role="img" aria-label="Circuit with your car">
             <path data-part="road" d={view.path} fill="none" stroke="var(--road)" strokeWidth="9" strokeLinejoin="round" strokeLinecap="round" />
+            {lost.map((z) =>
+              length ? (
+                <path key={z.zone} data-part="lost" d={stretch(view.points, closed, z.from_m / length, z.to_m / length)} fill="none" stroke="var(--loss)" strokeWidth="9" strokeLinejoin="round" strokeLinecap="round" />
+              ) : null,
+            )}
             {names.map((n) => (
-              <text key={`${n.name} ${n.x} ${n.y}`} x={n.x} y={n.y} textAnchor={n.anchor}>
+              <text key={`${n.name} ${n.x} ${n.y}`} x={n.x} y={n.y} textAnchor={n.anchor} className={n.lost ? "lost" : undefined}>
                 {n.name}
               </text>
             ))}
@@ -66,6 +78,11 @@ export function Circuit() {
         )}
       </div>
       <div className="m ac-legend">
+        {lost.length ? (
+          <>
+            <i aria-hidden="true" /> lost most{" "}
+          </>
+        ) : null}
         <span aria-hidden="true">●</span> you
       </div>
     </section>

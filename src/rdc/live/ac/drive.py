@@ -46,6 +46,7 @@ from rdc.capture.rawlog import (
 from rdc.config import Paths
 from rdc.games.ac_files import Circuit
 from rdc.ingest.compress import is_compressed
+from rdc.live.ac.coach import LapCoach
 from rdc.live.ac.engine import AcEngine, first_records
 from rdc.live.ac.reference import make_provider
 from rdc.live.catch_up import LOOK_AGAIN_S, WAIT_S, blocks, recordings
@@ -79,9 +80,13 @@ class AcShown:
 
     game = GAME_ASSETTO_CORSA
 
-    def __init__(self, uid: int, engine: AcEngine, trouble: Trouble, now: float) -> None:
+    def __init__(
+        self, uid: int, engine: AcEngine, coach: LapCoach, trouble: Trouble, now: float
+    ) -> None:
         self.uid = uid
         self.engine = engine
+        self.coach = coach
+        engine.on_lap = coach.take
         self.over = self.closed = False
         """The recorder was closed."""
         self.packets = 0
@@ -306,7 +311,7 @@ class AcDrives:
                 lambda uid: first_records(self._paths, uid),
                 lookup_in_background=True,
             )
-            drive = self._next = AcShown(uid, engine, self._trouble, now)
+            drive = self._next = self._shown(uid, engine, now)
         if is_copy and self._misses(drive, header.overall_frame_identifier, now):
             self._read(drive, (payload, now))
         elif self._so_far is not None:
@@ -353,7 +358,10 @@ class AcDrives:
 
     def _empty(self, uid: int, now: float) -> AcShown:
         """For the thread that reads, where looking for an earlier lap delays nobody."""
-        return AcShown(uid, AcEngine(make_provider(self._paths)), self._trouble, now)
+        return self._shown(uid, AcEngine(make_provider(self._paths)), now)
+
+    def _shown(self, uid: int, engine: AcEngine, now: float) -> AcShown:
+        return AcShown(uid, engine, LapCoach(self._paths, self._trouble), self._trouble, now)
 
     def _misses(self, drive: AcShown, number: int, now: float) -> bool:
         """Whether something of the drive wasn't received that the recorder may have."""

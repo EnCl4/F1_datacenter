@@ -10,12 +10,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
+import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
 from rdc.analysis import zones
 from rdc.analysis.compare import CompareError, LapRef
 from rdc.config import Paths
+from rdc.ingest.traces import TraceBuilder, merge
 from rdc.store import catalog, layout, schema
 
 LENGTH = 2000
@@ -301,6 +303,23 @@ def test_a_drive_is_read_again_when_it_is_replaced_meanwhile(
     monkeypatch.setattr(catalog, "_read_table", read_table)
     monkeypatch.setattr(catalog, "RETRY_AFTER_SECONDS", 0)
     assert lap_zone(zones.drive_zones(paths, "1"), 2, 1)["loss_ms"] == 40
+
+
+def test_one_drive_can_be_left_out(paths: Paths) -> None:
+    """For the live coach, which knows the laps of its own drive (feature 013)."""
+    write_drive(paths, "1", [Lap(1, (100, 0), slow=(620, 1410))])
+    write_drive(paths, "2", [Lap(1)])
+    found = zones.zones_for(paths, TRACK, FORMULA, without="2")
+    assert (found.defined_by, found.lap_time_ms) == (LapRef("1", 1), BASE_MS + 100)
+    assert zones.zones_for(paths, TRACK, FORMULA).defined_by == LapRef("2", 1)
+    assert zones.zones_for(paths, TRACK, FORMULA, without="1").defined_by == LapRef("2", 1)
+
+
+def test_a_lap_defines_the_same_zones_without_the_library(paths: Paths) -> None:
+    write_drive(paths, "1", [Lap(1)])
+    found = zones.zones_for(paths, TRACK, FORMULA).zones
+    assert zones.zones_of(Lap(1).speed().astype(np.float32)) == found
+    assert found[-1].end_m == LENGTH
 
 
 # ---------------------------------------------------------------- one lap in one zone
@@ -690,6 +709,34 @@ def test_all_laps_are_read_by_metre(paths: Paths) -> None:
     assert np.isnan(laps[4]["time_ms"][20:30]).all() and laps[4]["brake"][500] > 0.7
     assert list(catalog.get_lap_channels(paths, "1", ("brake",), lap_number=4)) == [4]
     assert catalog.get_lap_channels(paths, "9", ("brake",)) == {}
+
+
+@pytest.mark.parametrize("lap_time_ms", [30_123, None])
+def test_a_stored_lap_and_a_driven_one_give_the_same_numbers(
+    paths: Paths, lap_time_ms: int | None
+) -> None:
+    """Feature 013, R8.8: bit for bit, also with a gap and without the last metres."""
+    rng, samples = np.random.default_rng(7), TraceBuilder()
+    for frame, metre in enumerate(np.cumsum(rng.uniform(0.3, 2.9, 1400))):
+        if 700 < metre < 760 or metre > LENGTH - 3:
+            continue
+        samples.on_lap_data(frame, 3, float(metre), float(metre * 15.06), 0)
+        samples.on_telemetry(frame, *rng.uniform(0, 1, 7).tolist())
+    trace = samples.build(3, LENGTH, lap_time_ms)
+    driven = catalog.channels_by_metre(trace["distance_m"], {n: trace[n] for n in zones.CHANNELS})
+
+    write_drive(paths, "1", [Lap(1)])
+    file = layout.session_dir(paths, "1") / layout.TRACES_FILE
+    pq.write_table(pa.Table.from_pydict(merge("1", [(3, trace)]), schema.TRACE_SCHEMA), file)
+    stored = catalog.get_lap_channels(paths, "1", zones.CHANNELS)[3]
+    for name in zones.CHANNELS:
+        assert driven[name].dtype == np.float32
+        np.testing.assert_array_equal(driven[name], stored[name])
+        assert np.isnan(driven[name][705:755]).all()
+    assert (len(driven["time_ms"]) == LENGTH + 1) == (lap_time_ms is not None)
+
+    longer = catalog.channels_by_metre([0, 2], {"brake": [None, 0.1]}, 5)["brake"]
+    assert longer[2] == np.float32(0.1) and np.isnan(longer[[0, 1, 3, 4]]).all()
 
 
 def test_a_metre_without_a_row_is_missing_and_moves_nothing(paths: Paths) -> None:

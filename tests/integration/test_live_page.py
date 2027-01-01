@@ -168,7 +168,8 @@ def test_a_drive_of_assetto_corsa_and_one_of_f1_23_after_it(served) -> None:
     assert page.newest("state")["state"] == "live"
     assert page.newest("drive")["game"] == "assetto_corsa"
     assert list(dict.fromkeys(kind for kind, _ in page.messages)) == [
-        "state", "drive", "race", "car", "laps", "fast"]
+        "state", "drive", "race", "car", "laps", "coach", "fast"]
+    assert page.newest("coach") is None  # no lap has ended
 
     until(lambda: page.newest("state")["state"] == "silent")
     seen = len(page.messages)

@@ -9,10 +9,12 @@
 import {
   AC_NOTHING,
   AcWarnings,
+  CornerFlash,
   isAcKind,
   normalizeAc,
   type AcKindOfMessage,
   type AcState,
+  type AcZone,
 } from "./ac.ts";
 import { StopWatch, type StopComparison } from "./forecast.ts";
 import { PlanBook, type Plan, type PlanStorage } from "./plan.ts";
@@ -192,6 +194,8 @@ export class LiveStore {
   link: "connecting" | "open" | "lost" = "connecting";
   warnings: Warning[] = [];
   stop: StopComparison | null = null;
+  /** The coach's corner, while it shows in the view for driving (R8.4). */
+  corner: AcZone | null = null;
   plan: Plan | null = null;
   readonly book: PlanBook;
   /** The fast message before the last one and when both came, to move the cars between. */
@@ -205,6 +209,7 @@ export class LiveStore {
 
   private readonly warner = new Warnings();
   private readonly acWarner = new AcWarnings();
+  private readonly flash = new CornerFlash();
   private readonly stopper = new StopWatch();
   private readonly source: (url: string) => Source;
   private readonly now: () => number;
@@ -269,7 +274,8 @@ export class LiveStore {
       this.cancel[1] = this.later(() => this.connect(), RETRY_MS);
       this.emit();
     };
-    for (const kind of EVENTS) {
+    // "coach" is only of Assetto Corsa.
+    for (const kind of [...EVENTS, "coach"] as const) {
       source.addEventListener(kind, (event) => {
         if (source !== this.open) return;
         let message: Messages[Kind] | null;
@@ -284,11 +290,12 @@ export class LiveStore {
             if (isAcKind(kind)) this.takeAc(kind, raw);
             return;
           }
+          if (kind === "coach") return;
           message = normalize(kind, raw);
         } catch {
           return;
         }
-        if (message) this.take(kind, message);
+        if (message) this.take(kind as Kind, message);
       });
     }
   }
@@ -396,7 +403,8 @@ export class LiveStore {
 
   private takeAc(kind: AcKindOfMessage, raw: unknown): void {
     const message = normalizeAc(kind, raw);
-    if (!message) return;
+    // The coach can take back what it said.
+    if (!message && !(kind === "coach" && raw === null)) return;
     const now = this.now();
     this.last_at = now;
     if (kind === "drive" && (message as AcState["drive"])!.uid !== this.ac.drive?.uid) {
@@ -422,6 +430,8 @@ export class LiveStore {
       ? this.acWarner.update(this.data.state, this.ac, now)
       : this.warner.update(this.data, now, this.plan);
     if (!unchanged(warnings, this.warnings)) this.warnings = warnings;
+    const corner = this.flash.update(this.data.state, this.ac, now);
+    if (!unchanged(corner, this.corner)) this.corner = corner;
     const stop = this.stopper.update(this.data, now);
     if (!unchanged(stop, this.stop)) this.stop = stop;
   }

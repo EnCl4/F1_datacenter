@@ -13,6 +13,7 @@ sum, so nothing the driver reads can disagree with the numbers next to it.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import pairwise
 from statistics import median
@@ -65,6 +66,7 @@ class Zones:
     """The zones of one circuit and car type, and the lap that defines them."""
 
     defined_by: LapRef
+    lap_time_ms: int
     zones: tuple[Zone, ...]
 
 
@@ -106,28 +108,40 @@ def _divide(slowest: list[int], end_m: int) -> tuple[Zone, ...]:
     )
 
 
-#: (data folder, circuit, car type) -> the state of the library, and the zones it gave.
-_known: dict[tuple[str, int | None, int | None], tuple[tuple, Zones | None]] = {}
+def zones_of(speed_kph: np.ndarray) -> tuple[Zone, ...]:
+    """The zones that a lap defines. Its last metre is the end of the last one."""
+    return _divide(find_zones(speed_kph), len(speed_kph) - 1)
 
 
-def zones_for(paths: Paths, track_id: int, formula: int) -> Zones | None:
+#: (data folder, circuit, car type, drive left out) -> the state of the library, and the zones it
+#: gave.
+_known: dict[tuple[str, int | None, int | None, str], tuple[tuple, Zones | None]] = {}
+
+
+def zones_for(paths: Paths, track_id: int, formula: int, without: str = "") -> Zones | None:
     """The zones for every lap at this circuit with this car type, or None (D3).
 
     The fastest counting lap with a trace defines them; of equal laps, the one driven first.
     They are kept in memory only while no session was added, deleted or processed again.
+
+    ``without``: a session whose laps don't take part. The live coach knows them better.
     """
-    key = (str(paths.data_dir), track_id, formula)
+    key = (str(paths.data_dir), track_id, formula, without)
     # The state is read before the laps. If a session is replaced in between, the next call
     # sees another state and works the zones out again.
-    state = catalog.read_retrying(lambda: _library_state(paths))
+    state = library_state(paths)
     known = _known.get(key)
     if known is None or known[0] != state:
-        known = _known[key] = (state, _work_out(paths, track_id, formula))
+        known = _known[key] = (state, _work_out(paths, track_id, formula, without))
     return known[1]
 
 
-def _library_state(paths: Paths) -> tuple:
+def library_state(paths: Paths) -> tuple:
     """Changes whenever a session is added, deleted or processed again."""
+    return catalog.read_retrying(lambda: _session_files(paths))
+
+
+def _session_files(paths: Paths) -> tuple:
     state = []
     for file in catalog.session_files(paths, layout.SESSION_FILE):
         found = file.stat()
@@ -135,33 +149,35 @@ def _library_state(paths: Paths) -> tuple:
     return tuple(state)
 
 
-def _work_out(paths: Paths, track_id: int, formula: int) -> Zones | None:
-    for ref in _counting_laps(paths, track_id, formula):
+def _work_out(paths: Paths, track_id: int, formula: int, without: str) -> Zones | None:
+    for ref, time_ms in _counting_laps(paths, track_id, formula, without):
         lap = catalog.get_lap_channels(
             paths, ref.session_uid, ("speed_kph",), lap_number=ref.lap_number
         ).get(ref.lap_number)
         if lap is not None:
-            speed = lap["speed_kph"]
-            return Zones(ref, _divide(find_zones(speed), len(speed) - 1))
+            return Zones(ref, time_ms, zones_of(lap["speed_kph"]))
     return None
 
 
-def _counting_laps(paths: Paths, track_id: int, formula: int) -> list[LapRef]:
-    """Fastest first."""
+def _counting_laps(
+    paths: Paths, track_id: int, formula: int, without: str
+) -> list[tuple[LapRef, int]]:
+    """With their times, fastest first."""
     if not catalog.has_data(paths):
         return []
 
     def read() -> list[tuple]:
         with catalog.connect(paths) as con:
             return con.execute(
-                f"SELECT s.session_uid, l.lap_number "
+                f"SELECT s.session_uid, l.lap_number, l.lap_time_ms "
                 f"FROM {catalog.SESSION_VIEW} s JOIN {catalog.LAP_VIEW} l USING (session_uid) "
-                f"WHERE s.track_id = ? AND s.formula = ? AND l.counts AND l.lap_time_ms > 0 "
+                f"WHERE s.track_id = ? AND s.formula = ? AND s.session_uid <> ? "
+                f"AND l.counts AND l.lap_time_ms > 0 "
                 f"ORDER BY l.lap_time_ms, s.started_at, l.lap_number",
-                [track_id, formula],
+                [track_id, formula, without],
             ).fetchall()
 
-    return [LapRef(uid, int(lap)) for uid, lap in catalog.read_retrying(read)]
+    return [(LapRef(uid, int(lap)), int(ms)) for uid, lap, ms in catalog.read_retrying(read)]
 
 
 # ---------------------------------------------------------------------------- one lap
@@ -192,7 +208,7 @@ def _brake_on(lap: Channels, zone: Zone) -> int | None:
     return None if first is None else _braking_from(zone) + first
 
 
-def _values(lap: Channels, zone: Zone) -> dict[str, Any]:
+def zone_values(lap: Channels, zone: Zone) -> dict[str, Any]:
     """What a lap did in a zone, whatever it is compared with."""
     end = min(zone.end_m, len(lap["speed_kph"]))  # the border belongs to the next zone
 
@@ -293,6 +309,31 @@ def sentence(
     return "The difference is spread over the zone, with no single clear cause."
 
 
+# ---------------------------------------------------------------------------- two laps
+
+
+def compare_zones(
+    lap: Channels, reference: Channels, zones: Sequence[Zone]
+) -> list[dict[str, Any]]:
+    """What a lap did in each zone, its loss against the reference lap, and that in words.
+
+    The Lap page and the live coach both ask here, so they give the same numbers (feature 013,
+    R8.8). Both laps come from ``catalog.channels_by_metre``.
+    """
+    found = []
+    for zone in zones:
+        ours, theirs = zone_values(lap, zone), zone_values(reference, zone)
+        loss = _loss(lap, reference, zone)
+        words = sentence(
+            loss,
+            _braking_difference(lap, reference, theirs["slowest_at_m"], zone),
+            _minus(ours["later_kph"], theirs["later_kph"]),
+            _minus(ours["slowest_kph"], theirs["slowest_kph"]),
+        )
+        found.append(ours | {"loss_ms": loss, "sentence": words})
+    return found
+
+
 # ---------------------------------------------------------------------------- a drive
 
 
@@ -318,11 +359,14 @@ def _reference(paths: Paths, session: dict[str, Any], ref: LapRef) -> _Reference
             f"Lap {ref.lap_number} was not completed, so it cannot be the reference",
             409,
         )
-    metre = lap["channels"]["distance_m"]
-    channels = {name: np.full(metre[-1] + 1, np.nan, np.float32) for name in CHANNELS}
-    for name, values in channels.items():
-        values[metre] = np.array(lap["channels"][name], np.float32)  # None becomes NaN
-    return _Reference(ref, lap["lap_time_ms"], channels)
+    channels = lap["channels"]
+    return _Reference(
+        ref,
+        lap["lap_time_ms"],
+        catalog.channels_by_metre(
+            channels["distance_m"], {name: channels[name] for name in CHANNELS}
+        ),
+    )
 
 
 def drive_zones(paths: Paths, session_uid: str, reference: LapRef | None = None) -> dict[str, Any]:
@@ -344,8 +388,8 @@ def drive_zones(paths: Paths, session_uid: str, reference: LapRef | None = None)
 
     found = zones_for(paths, session["track_id"], session["formula"])
     zones = found.zones if found else ()
-    values = {n: [_values(channels[n], zone) for zone in zones] for n in traced}
-    reference_values = [_values(chosen.channels, zone) for zone in zones] if chosen else []
+    of_lap = {n: compare_zones(channels[n], chosen.channels, zones) for n in traced}
+    reference_values = [zone_values(chosen.channels, zone) for zone in zones] if chosen else []
     against_best = {n: [_loss(channels[n], own.channels, zone) for zone in zones] for n in traced}
 
     enough = len(full) >= ENOUGH_LAPS
@@ -365,24 +409,8 @@ def drive_zones(paths: Paths, session_uid: str, reference: LapRef | None = None)
 
     def of_drive(k: int) -> dict[str, Any]:
         losses = {n: against_best[n][k] for n in traced if n != best}
-        starts = [values[n][k]["brake_start_m"] for n in steady]
+        starts = [of_lap[n][k]["brake_start_m"] for n in steady]
         return _usual(losses, counting) | {"brake_spread_m": _spread(starts)}
-
-    def in_words(n: int, k: int, loss: int | None) -> str | None:
-        ours, theirs = values[n][k], reference_values[k]
-        return sentence(
-            loss,
-            _braking_difference(channels[n], chosen.channels, theirs["slowest_at_m"], zones[k]),
-            _minus(ours["later_kph"], theirs["later_kph"]),
-            _minus(ours["slowest_kph"], theirs["slowest_kph"]),
-        )
-
-    def of_lap(n: int) -> list[dict[str, Any]]:
-        losses = [_loss(channels[n], chosen.channels, zone) for zone in zones]
-        return [
-            values[n][k] | {"loss_ms": loss, "sentence": in_words(n, k, loss)}
-            for k, loss in enumerate(losses)
-        ]
 
     return {
         "defined_by": found and _lap_json(found.defined_by),
@@ -403,7 +431,7 @@ def drive_zones(paths: Paths, session_uid: str, reference: LapRef | None = None)
         ],
         "reference_zones": reference_values,
         "laps": [
-            {"lap_number": n, "counts": lap["counts"], "zones": of_lap(n)}
+            {"lap_number": n, "counts": lap["counts"], "zones": of_lap[n]}
             for n, lap in traced.items()
         ],
     }

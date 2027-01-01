@@ -77,16 +77,16 @@ Result: ⬜ not run · ✅ pass · ❌ fail · ⚠️ exception accepted by Enzo
 ### 2.4 Step B2: the coach
 | Req | Method | How to check | Pass when | Result | Evidence | Date |
 |---|---|---|---|---|---|---|
-| R8.1 | T | Every counting lap of all drives, sent at the real speed | The result in ≤ 2 s after the line; the three largest losses in the right order | ⬜ | | |
-| R8.2 | T | Two laps with known differences, and two equal ones | Metres, speed and throttle as given; what is equal is left out | ⬜ | | |
-| R8.3 | T | Mugello, the Nordschleife and a layout without names | The game's names; repeated ones have a number; without names: number and distance | ⬜ | | |
-| R8.4 | T, D | Laps with a first corner early and late after the line | Visible for 5 to 10 s in all, never with the brake above 20 % | ⬜ | | |
-| R8.5 | T | No reference lap, a lap in the pits, one off the track, one with a gap | No advice, and the right reason | ⬜ | | |
-| R8.6 | T | The tyres of a lap against values calculated by hand; a drive with 2 counting laps | Equal. With fewer than 3 laps the page says so. No words like "too high" | ⬜ | | |
-| R8.7 | T | Made-up laps with +0.15 s and with 0 s per lap; 3 laps | 0.15, "steady", and nothing | ⬜ | | |
-| R8.8 | T | Coach against the Lap page for the same two laps and the same laps in the library | All numbers equal | ⬜ | | |
-| R8.9, R8.10 | I | All sentences of the coach | No locked or spinning wheels, no steering limit, no advice on strategy | ⬜ | | |
-| R8.11 | T | Pressure and temperature rising and falling across the limits | One warning, with the number and what it is compared with; no flicker | ⬜ | | |
+| R8.1 | T | Every counting lap of all drives, sent at the real speed | The result in ≤ 2 s after the line; the three largest losses in the right order | ✅ | The two real laps that get advice, at their own speed: 49 and 82 ms. The Nordschleife with 51 zones: 211 ms. Order: `test_ac_coach.py` | 2027-01-01 |
+| R8.2 | T | Two laps with known differences, and two equal ones | Metres, speed and throttle as given; what is equal is left out | ✅ | `test_ac_coach.py`, `ac_coach.test.ts` | 2027-01-01 |
+| R8.3 | T | Mugello, the Nordschleife and a layout without names | The game's names; repeated ones have a number; without names: number and distance | ✅ | `test_ac_coach.py` with made-up names; real files of all layouts read | 2027-01-01 |
+| R8.4 | T, D | Laps with a first corner early and late after the line | Visible for 5 to 10 s in all, never with the brake above 20 % | ✅ | `ac_coach.test.ts`; a real practice sent again: shown after the line and gone 10 s after it. IF the driver brakes almost all the time, it can be less than 5 s in all (design §5.6) | 2027-01-01 |
+| R8.5 | T | No reference lap, a lap in the pits, one off the track, one with a gap | No advice, and the right reason | ✅ | `test_ac_coach.py`; the race shows first lap, no reference, off the track and pits | 2027-01-01 |
+| R8.6 | T | The tyres of a lap against values calculated by hand; a drive with 2 counting laps | Equal. With fewer than 3 laps the page says so. No words like "too high" | ✅ | `test_ac_coach.py`, `ac_coach.test.ts` | 2027-01-01 |
+| R8.7 | T | Made-up laps with +0.15 s and with 0 s per lap; 3 laps | 0.15, "steady", and nothing | ✅ | `test_ac_coach.py` | 2027-01-01 |
+| R8.8 | T | Coach against the Lap page for the same two laps and the same laps in the library | All numbers equal | ✅ | 21 laps, 973,156 values, no difference. Two of them get advice; with a looser rule only for the test 11 laps, also no difference | 2027-01-01 |
+| R8.9, R8.10 | I | All sentences of the coach | No locked or spinning wheels, no steering limit, no advice on strategy | ✅ | All sentences read: none of these | 2027-01-01 |
+| R8.11 | T | Pressure and temperature rising and falling across the limits | One warning, with the number and what it is compared with; no flicker | ✅ | `ac_coach.test.ts` | 2027-01-01 |
 | R8.11 | A (E) | The drives of step B2: how far do good laps differ? | The limit is confirmed or changed, and Enzo approves it | ⬜ | | |
 | R8.1, R8.2 | D (E) | Enzo drives 5 laps with the coach | The corner fits what he felt, or the reason is understood | ⬜ | | |
 

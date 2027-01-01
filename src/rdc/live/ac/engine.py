@@ -48,7 +48,7 @@ from rdc.live.engine import (
     times_by_metre,
 )
 from rdc.live.frames import CarFrame, FastFrame, SessionFrame, WheelData
-from rdc.models import Lap
+from rdc.models import Lap, Session
 from rdc.store import catalog, layout
 from rdc.wire.ac import Copy, CopyCodec, Physics
 from rdc.wire.ac.graphics import STATUS_LIVE
@@ -174,6 +174,20 @@ NO_FUEL = Fuel(None, None, None, None, None)
 
 
 @dataclass(frozen=True)
+class FinishedLap:
+    """A lap that just ended, for the coach. The engine doesn't keep its trace."""
+
+    drive: AcDrive
+    session: Session
+    row: Lap
+    """As the library will have it."""
+    lap: DrivenLap
+    trace: dict[str, np.ndarray] | None
+    reference: ReferenceLap | None
+    """The one while the lap was driven, also if this lap is the best one now."""
+
+
+@dataclass(frozen=True)
 class SessionInfo:
     """For the window of the recorder."""
 
@@ -232,6 +246,8 @@ class AcEngine:
         self._worker = (
             ThreadPoolExecutor(1, thread_name_prefix="ac-lookup") if lookup_in_background else None
         )
+        self.on_lap: Callable[[FinishedLap], None] = lambda _done: None
+        """Called at the end of each lap, by the thread that feeds. It has to be quick."""
         self._nobody = LiveEngine()  # never gets a packet, so all its frames are inactive
         self.session_changed = True
         self._reset(0)
@@ -430,7 +446,7 @@ class AcEngine:
     def _on_finished_lap(self, lap: DrivenLap | None) -> None:
         if lap is None:
             return
-        _, row = rows_now(self.drive, lap)
+        session, row = rows_now(self.drive, lap)
         self.laps.append(row)
         then = self.drive.current
         if lap.recorded and not (lap.pit_box or lap.pit_lane) and then and then.has_car:
@@ -438,6 +454,7 @@ class AcEngine:
             # a lap and the first one of the next, which adds up over the range.
             self._used.append(lap.fuel_start - then.fuel_start)
         trace, lap.trace = lap.trace, None  # several MB that nobody needs again
+        self.on_lap(FinishedLap(self.drive, session, row, lap, trace, self.reference))
         if self.driven_line is None and trace is not None and lap.recorded and not (
             lap.pit_box or lap.pit_lane
         ):

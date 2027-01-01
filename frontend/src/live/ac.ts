@@ -1,6 +1,7 @@
 /**
  * The live page of Assetto Corsa (feature 013, design 4.3 and 5.5): its messages, and the rules
- * that need no page: the warnings, the shades of the tyres and the places on the map.
+ * that need no page: the warnings, when the coach's corner shows while driving, the shades of
+ * the tyres and the places on the map.
  *
  * Times in ms, distances in m, temperatures in °C, pressure in psi, fuel in litres and laps,
  * shares in %. Four tyres are front left, front right, rear left, rear right. `null` is "not
@@ -117,6 +118,60 @@ export interface AcRace {
   reference: AcReference | null;
 }
 
+/** A zone of the circuit and what was different there. `null`: the same, or not known. */
+export interface AcZone {
+  zone: number;
+  name: string | null;
+  /** The slowest point. */
+  at_m: number;
+  from_m: number;
+  to_m: number;
+  /** Above 0: time lost. */
+  loss_ms: number;
+  /** Above 0: braked later than on the reference lap. */
+  brake_m: Num;
+  /** Above 0: faster at the slowest point. */
+  slowest_kph: Num;
+  /** Above 0: full throttle later. */
+  throttle_m: Num;
+}
+
+export interface AcAgainstBest {
+  /** The average of the last full lap. */
+  lap: Num;
+  best: Num;
+  /** Above 0: the lap was higher. */
+  diff: Num;
+}
+
+export interface AcCoachTyre {
+  /** So many best laps there are, up to 5. */
+  laps: Num;
+  psi: AcAgainstBest;
+  in_c: AcAgainstBest;
+  mid_c: AcAgainstBest;
+  out_c: AcAgainstBest;
+}
+
+/** What the coach says about the last full lap (design 4.4). */
+export interface AcCoach {
+  lap: Num;
+  reference: string | null;
+  differs: string[];
+  /** "no_reference", "pit", "off_track", "incomplete", "first_lap"; null: there is advice. */
+  why_none: string | null;
+  zones: Num;
+  /** Up to 3, the largest loss first. */
+  lost: AcZone[];
+  best: AcZone | null;
+  /** Seconds per lap. Above 0: the laps get slower. */
+  pace_s: Num;
+  pace_laps: Num;
+  tyre: string | null;
+  /** Four, or null when the lap has no averages. */
+  tyres: AcCoachTyre[] | null;
+}
+
 /** The last message of each kind. A new `uid` sets all the others back to null. */
 export interface AcState {
   drive: AcDrive | null;
@@ -124,9 +179,11 @@ export interface AcState {
   car: AcCar | null;
   race: AcRace | null;
   laps: AcLap[] | null;
+  /** Null until the first lap has ended. */
+  coach: AcCoach | null;
 }
 
-export const AC_NOTHING: AcState = { drive: null, fast: null, car: null, race: null, laps: null };
+export const AC_NOTHING: AcState = { drive: null, fast: null, car: null, race: null, laps: null, coach: null };
 
 // --- the messages ---------------------------------------------------------------------------
 
@@ -148,6 +205,30 @@ const points = (value: unknown): Point[] | null =>
   Array.isArray(value)
     ? (value.filter((p) => Array.isArray(p) && num(p[0]) !== null && num(p[1]) !== null) as Point[])
     : null;
+
+const zone = (raw: unknown): AcZone | null => {
+  if (!isObject(raw)) return null;
+  const needed = ["zone", "at_m", "from_m", "to_m", "loss_ms"].every((name) => num(raw[name]) !== null);
+  if (!needed) return null;
+  return {
+    ...(named(raw, "zone at_m from_m to_m loss_ms brake_m slowest_kph throttle_m") as unknown as AcZone),
+    name: text(raw.name),
+  };
+};
+
+const againstBest = (raw: unknown): AcAgainstBest =>
+  named(isObject(raw) ? raw : {}, "lap best diff") as unknown as AcAgainstBest;
+
+const coachTyre = (raw: unknown): AcCoachTyre => {
+  const from = isObject(raw) ? raw : {};
+  return {
+    laps: num(from.laps),
+    psi: againstBest(from.psi),
+    in_c: againstBest(from.in_c),
+    mid_c: againstBest(from.mid_c),
+    out_c: againstBest(from.out_c),
+  };
+};
 
 const SHAPES = {
   drive: (raw: unknown): AcDrive | null => {
@@ -213,6 +294,23 @@ const SHAPES = {
         : null,
     };
   },
+  coach: (raw: unknown): AcCoach | null => {
+    if (!isObject(raw)) return null;
+    const tyres = Array.isArray(raw.tyres) ? raw.tyres : null;
+    return {
+      lap: num(raw.lap),
+      reference: text(raw.reference),
+      differs: list(raw.differs).filter((d): d is string => typeof d === "string"),
+      why_none: text(raw.why_none),
+      zones: num(raw.zones),
+      lost: list(raw.lost).map(zone).filter((z) => z !== null),
+      best: zone(raw.best),
+      pace_s: num(raw.pace_s),
+      pace_laps: num(raw.pace_laps),
+      tyre: text(raw.tyre),
+      tyres: tyres && [0, 1, 2, 3].map((i) => coachTyre(tyres[i])),
+    };
+  },
   laps: (raw: unknown): AcLap[] =>
     list(raw)
       .filter(isObject)
@@ -238,12 +336,18 @@ export function normalizeAc<K extends AcKindOfMessage>(kind: K, raw: unknown): R
   return SHAPES[kind](raw) as ReturnType<(typeof SHAPES)[K]>;
 }
 
-// --- the warnings (design 5.5, numbers 1 to 3) ----------------------------------------------
+// --- the warnings (design 5.5) ----------------------------------------------
 
 const DAMAGE_STEP = 1;
 const DAMAGE_SHOWN_MS = 20_000;
 const FUEL_FROM = -0.1;
 const FUEL_UNTIL = 0.1;
+/** Against the best laps, provisional (design 5.6): where the warning starts and ends. */
+const PSI_FROM = 2.0;
+const PSI_UNTIL = 1.5;
+const MIDDLE_FROM_C = 15;
+const MIDDLE_UNTIL_C = 12;
+const WHEEL_NAMES = ["Front left", "Front right", "Rear left", "Rear right"];
 /** Differences such as 2.3 − 1.3 are compared with limits; this takes their last digits. */
 const DUST = 1e-9;
 
@@ -263,6 +367,8 @@ export class AcWarnings {
   private fuel = false;
   /** The lap that doesn't count because of off track. */
   private off_lap: number | null = null;
+  /** Which values of which tyre are above their limit: "0 psi". */
+  private readonly above = new Set<string>();
 
   update(message: StateMessage | null, ac: AcState, now_ms: number): Warning[] {
     const now = this.clock.tick(ac.fast?.paused ? PAUSED : { ...NOTHING, state: message }, now_ms);
@@ -272,10 +378,13 @@ export class AcWarnings {
       this.damage = [];
       this.hit_at = this.off_lap = null;
       this.fuel = false;
+      this.above.clear();
     }
     const status = message?.state;
     if (!ac.drive || status === "waiting" || status === "no_recorder") return [];
-    return [this.newDamage(ac, now), this.fuelShort(ac), this.offTrack(ac)].filter((w) => w !== null);
+    return [this.newDamage(ac, now), this.fuelShort(ac), this.offTrack(ac), this.tyreAbove(ac)].filter(
+      (w) => w !== null,
+    );
   }
 
   private newDamage(ac: AcState, now: number): Warning | null {
@@ -315,6 +424,97 @@ export class AcWarnings {
     if (this.off_lap === null) return null;
     return { id: "lap", icon: "warn", title: "This lap doesn't count", detail: "off the track" };
   }
+
+  /**
+   * One warning for all tyres: a pressure or a middle temperature of the last full lap clearly
+   * above the best laps (R8.11). It names the one furthest above its own limit.
+   */
+  private tyreAbove(ac: AcState): Warning | null {
+    let worst: { wheel: number; score: number; detail: string } | null = null;
+    WHEEL_NAMES.forEach((_, wheel) => {
+      const tyre = ac.coach?.tyres?.[wheel];
+      const values = [
+        { key: "psi", diff: tyre?.psi.diff, from: PSI_FROM, until: PSI_UNTIL, before: "", unit: "psi" },
+        { key: "mid", diff: tyre?.mid_c.diff, from: MIDDLE_FROM_C, until: MIDDLE_UNTIL_C, before: "middle ", unit: "°C" },
+      ];
+      for (const { key, diff, from, until, before, unit } of values) {
+        const id = `${wheel} ${key}`;
+        const limit = this.above.has(id) ? until + DUST : from - DUST;
+        if (!known(diff) || diff <= limit) {
+          this.above.delete(id);
+          continue;
+        }
+        this.above.add(id);
+        const score = diff / from;
+        if (!worst || score > worst.score) {
+          worst = { wheel, score, detail: `${before}${number(diff, 1)} ${unit} above your best laps` };
+        }
+      }
+    });
+    const found = worst as { wheel: number; detail: string } | null;
+    return found && { id: "tyre_above", icon: "tyre", title: WHEEL_NAMES[found.wheel], detail: found.detail };
+  }
+}
+
+// --- the coach's corner while driving (R8.4, design 5.6) ------------------------------------
+
+/** So long after the line it shows with the result. */
+const FLASH_MS = 10_000;
+/** If it showed for less than this by then, it comes back until it did, */
+const FLASH_LEAST_MS = 5_000;
+/** but no later than this after the line. */
+const FLASH_LATEST_MS = 30_000;
+/** Above this share of the brake it hides. */
+const FLASH_BRAKE = 20;
+
+/**
+ * Whether the first corner shows now. `update` with every message; the time comes in from
+ * outside and stands still in a pause. The line is where the lap being driven changes, or where
+ * the race finishes. A page that never saw the line shows nothing for the lap before it.
+ */
+export class CornerFlash {
+  private readonly clock = new DriveClock();
+  private uid: string | null = null;
+  private lap: number | null = null;
+  private finished = false;
+  /** The lap that ended at the last line, when that was, and how long it showed since. */
+  private line: { lap: number; at: number; shown: number } | null = null;
+  private visible = false;
+  private last = 0;
+
+  update(message: StateMessage | null, ac: AcState, now_ms: number): AcZone | null {
+    const now = this.clock.tick(ac.fast?.paused ? PAUSED : { ...NOTHING, state: message }, now_ms);
+    const uid = ac.drive?.uid ?? null;
+    if (uid !== this.uid) {
+      this.uid = uid;
+      this.lap = null;
+      this.line = null;
+      this.finished = false;
+      this.visible = false;
+    }
+    if (this.visible && this.line) this.line.shown += now - this.last;
+    this.last = now;
+
+    const lap = ac.fast?.lap ?? null;
+    const finished = ac.race?.finished === true;
+    if (known(lap) && this.lap !== null && lap !== this.lap) {
+      // A smaller number is no line: the lap count began anew.
+      this.line = lap > this.lap ? { lap: this.lap, at: now, shown: 0 } : null;
+    } else if (finished && !this.finished && this.lap !== null && this.line?.lap !== this.lap) {
+      this.line = { lap: this.lap, at: now, shown: 0 };
+    }
+    if (known(lap)) this.lap = lap;
+    this.finished = finished;
+
+    const line = this.line;
+    const corner = line && ac.coach?.lap === line.lap ? (ac.coach.lost[0] ?? null) : null;
+    this.visible = false;
+    if (!line || !corner) return null;
+    const since = now - line.at;
+    const wanted = since < FLASH_MS || (since < FLASH_LATEST_MS && line.shown < FLASH_LEAST_MS);
+    this.visible = wanted && !((ac.fast?.brake ?? 0) > FLASH_BRAKE);
+    return this.visible ? corner : null;
+  }
 }
 
 // --- laps and tyres -------------------------------------------------------------------------
@@ -340,6 +540,30 @@ export function shade(celsius: Num): 1 | 2 | 4 | null {
 export const degrees = (celsius: Num): string => (known(celsius) ? `${number(celsius)}°` : MISSING);
 
 // --- the map --------------------------------------------------------------------------------
+
+/**
+ * The part of a line between two shares of its way, as a path. It can go over the end of a
+ * closed line; on an open one it stops there.
+ */
+export function stretch(points: readonly Point[], closed: boolean, from: number, to: number): string {
+  const parts = to >= from ? [[from, to]] : closed ? [[from, 1], [0, to]] : [[from, 1]];
+  const line = closed ? [...points, points[0]] : [...points];
+  const lengths = line.slice(1).map((p, i) => Math.hypot(p[0] - line[i][0], p[1] - line[i][1]));
+  const total = lengths.reduce((a, b) => a + b, 0);
+  const write = (p: Point) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`;
+  return parts
+    .map(([a, b]) => {
+      const found = [pointAt(points, closed, a).at];
+      let way = 0;
+      lengths.forEach((length, i) => {
+        way += length;
+        if (way > a * total && way < b * total) found.push(line[i + 1]);
+      });
+      found.push(pointAt(points, closed, b).at);
+      return "M" + found.map(write).join("L");
+    })
+    .join("");
+}
 
 const MAP_POINTS = 1500;
 
@@ -403,6 +627,8 @@ export interface MapName {
   x: number;
   y: number;
   anchor: "start" | "middle" | "end";
+  /** A corner where time was lost. */
+  lost: boolean;
   /** The space it takes: left, top, right, bottom. */
   box: [number, number, number, number];
 }
@@ -421,11 +647,17 @@ export function cornerNames(
   width: number,
   height: number,
   letter = 8,
+  lost: readonly Pick<AcZone, "zone" | "name" | "at_m">[] = [],
 ): MapName[] {
   const found: MapName[] = [];
-  if (!corners || !known(length_m) || length_m <= 0) return found;
+  if (!known(length_m) || length_m <= 0) return found;
   const middle: Point = [width / 2, height / 2];
-  for (const corner of corners) {
+  const within = (c: AcCorner, m: number) =>
+    c.from_m <= c.to_m ? m >= c.from_m && m <= c.to_m : m >= c.from_m || m <= c.to_m;
+  const first = lost.map((z) => ({ name: z.name ?? `Corner ${z.zone}`, from_m: z.at_m, to_m: z.at_m, lost: true }));
+  // A corner that is named as lost isn't named a second time.
+  const others = (corners ?? []).filter((c) => !lost.some((z) => c.name === z.name || within(c, z.at_m)));
+  for (const corner of [...first, ...others.map((c) => ({ ...c, lost: false }))]) {
     if (!corner.name) continue;
     const long = (((corner.to_m - corner.from_m) % length_m) + length_m) % length_m;
     const { at, along } = pointAt(view.points, closed, ((corner.from_m + long / 2) % length_m) / length_m);
@@ -434,7 +666,7 @@ export function cornerNames(
     if (across[0] * (at[0] - middle[0]) + across[1] * (at[1] - middle[1]) < 0) across = [-across[0], -across[1]];
     const wide = corner.name.length * letter;
     let placed: MapName | null = null;
-    for (const away of [14, -14, 26, -26]) {
+    for (const away of corner.lost ? [16, -16, 28, -28, 42, -42] : [14, -14, 26, -26]) {
       const [x, y] = [at[0] + across[0] * away, at[1] + across[1] * away];
       const side = across[0] * Math.sign(away);
       const anchor = side > 0.4 ? "start" : side < -0.4 ? "end" : "middle";
@@ -444,7 +676,7 @@ export function cornerNames(
       if (found.some((n) => box[0] < n.box[2] + 4 && n.box[0] < box[2] + 4 && box[1] < n.box[3] && n.box[1] < box[3])) continue;
       if (view.points.some(([a, b]) => a > box[0] - 5 && a < box[2] + 5 && b > box[1] - 5 && b < box[3] + 5)) continue;
       // The baseline of the text is a little below the middle of its box.
-      placed = { name: corner.name, x, y: y + 5, anchor, box };
+      placed = { name: corner.name, x, y: y + 5, anchor, lost: corner.lost, box };
       break;
     }
     if (placed) found.push(placed);

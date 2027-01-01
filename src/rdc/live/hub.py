@@ -10,6 +10,7 @@ by the same rule as on the wheel. Another one begins with all messages anew.
 
 Threads: one receives and owns the state that is shown, one watches the status files, and one
 more reads the drive so far when a page is opened in the middle of a drive (``live.catch_up``).
+After each lap in Assetto Corsa, another one compares it (``live.ac.coach``).
 The pages are served by the event loop of the library. It only takes what is newest, so a page
 that reads slowly, or not at all, delays nobody and gathers nothing.
 """
@@ -57,7 +58,7 @@ TURN_S = 0.05
 #: Seconds between two messages of each kind. A little less than wanted, because packets come
 #: 16.7 ms apart, and waiting for the next one would make it a frame later each time.
 RATES = {"fast": 0.045, "car": 0.19, "race": 0.49}
-ORDER = ("state", "drive", "race", "car", "laps", "log", "fast")
+ORDER = ("state", "drive", "race", "car", "laps", "coach", "log", "fast")
 
 RECV_BUFFER = 65536
 """The files of Assetto Corsa are longer than any packet of F1 23."""
@@ -659,7 +660,9 @@ class Hub:
         })
 
     def _tell_ac(self, new: dict[str, bytes], drive: AcShown, now: float) -> None:
-        for kind, state in (("laps", ac_messages.laps_state), ("drive", ac_messages.about)):
+        drive.coach.turn()
+        for kind, state in (("laps", ac_messages.laps_state), ("drive", ac_messages.about),
+                            ("coach", ac_messages.coach_state)):
             if self._told.get(kind) != (of := state(drive)):
                 self._told[kind] = of
                 self._make(new, kind, lambda kind=kind: getattr(ac_messages, kind)(drive))

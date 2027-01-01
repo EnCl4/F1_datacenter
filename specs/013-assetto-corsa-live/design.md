@@ -139,6 +139,8 @@ class Corner:
     zone: int
     name: str | None          # None: the page writes "Corner 4, at 1,488 m"
     at_m: int
+    from_m: int               # the zone, for the map
+    to_m: int
     loss_ms: int
     brake_m: int | None       # above 0: braked later than on the reference lap
     slowest_kph: int | None   # above 0: faster
@@ -147,11 +149,15 @@ class Corner:
 @dataclass(frozen=True)
 class Coach:
     lap: int
-    reference: str            # "lap 2 of this drive"
+    reference: str | None     # "lap 2 of this drive"
+    differs: tuple[str, ...]  # what wasn't the same on that lap
+    zones: int | None         # how many were compared
     lost: tuple[Corner, ...]  # up to 3, the largest loss first
     best: Corner | None
-    why_none: str | None      # no_reference, pit, off_track, incomplete
+    why_none: str | None      # no_reference, pit, off_track, incomplete, first_lap
     pace_s: float | None      # per lap, above 0: slower
+    pace_laps: int            # from so many counting laps
+    tyre: str | None
     tyres: tuple[TyreAgainstBest, ...] | None
 ```
 
@@ -272,7 +278,7 @@ The place for the next stop (decision 6) is below the cars, and stays empty of n
 
 ### 5.6 The coach (step B2)
 1. A lap ends, and a worker thread gets its channels and those of the reference lap. This is the lap that was the reference **during** the lap.
-2. It says nothing if there is no reference, the lap touched the pits, was off the track, or has a gap. The page says which.
+2. It gives no advice if there is no reference, the lap touched the pits, was off the track, has a gap, or is the first lap of a race (standing start). The page says which.
 3. Zones: those of the fastest counting lap of this circuit and car, in the library or in this drive.
 4. `compare_zones` gives loss and differences. The three largest losses of at least 30 ms are shown, and the zone with the largest gain.
 5. For the first one, what was different is named from 3 m, 3 km/h and 3 m on. Below that it is left out (R8.2).

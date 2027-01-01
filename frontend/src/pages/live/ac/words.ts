@@ -2,8 +2,16 @@
  * The sentences of the live page of Assetto Corsa, and the few things it works out to write
  * them. No JSX here: `npm test` loads this file.
  */
-import { exclusion, lapTime, MISSING, number, plural } from "../../../format.ts";
-import type { AcCar, AcDrive, AcFast, AcLap, AcRace } from "../../../live/ac.ts";
+import { exclusion, lapTime, MISSING, number, plural, signed } from "../../../format.ts";
+import type {
+  AcCar,
+  AcCoach,
+  AcDrive,
+  AcFast,
+  AcLap,
+  AcRace,
+  AcZone,
+} from "../../../live/ac.ts";
 import { known } from "../../../live/types.ts";
 
 const OWN = /^lap (\d+) of this drive$/;
@@ -155,4 +163,119 @@ export function acLapNote(lap: AcLap, best: boolean): string {
   const why = lap.counts === false ? whyNot(lap.why_not) || "doesn't count" : "";
   const stop = known(lap.stop_s) ? `stop ${number(lap.stop_s, 1)} s` : "";
   return [best ? "best" : why, stop].filter(Boolean).join(", ");
+}
+
+// --- the coach (step B2) --------------------------------------------------------------------
+
+/** "Hairpin", or "Corner 4, at 1,488 m" where the game has no name. */
+export function cornerLabel(corner: AcZone): string {
+  return corner.name ?? `Corner ${corner.zone}, at ${corner.at_m.toLocaleString("en-US")} m`;
+}
+
+/** "+0.21 s" */
+export const lossWords = (corner: AcZone): string => `${signed(corner.loss_ms / 1000, 2)} s`;
+
+/** "Best corner: Hairpin" */
+export function bestCornerLabel(corner: AcZone): string {
+  const label = cornerLabel(corner);
+  return `Best corner: ${corner.name ? label : label.replace("Corner", "corner")}`;
+}
+
+/** What was different in this corner, as sentences; what was the same is left out (R8.2). */
+export function cornerSentences(corner: AcZone): string[] {
+  const { brake_m, slowest_kph, throttle_m } = corner;
+  const found: string[] = [];
+  if (known(brake_m) && brake_m) {
+    found.push(`You braked ${number(Math.abs(brake_m))} m ${brake_m > 0 ? "later" : "earlier"}.`);
+  }
+  if (known(slowest_kph) && slowest_kph) {
+    found.push(`Lowest speed ${number(Math.abs(slowest_kph))} km/h ${slowest_kph > 0 ? "more" : "less"}.`);
+  }
+  if (known(throttle_m) && throttle_m) {
+    found.push(`Full throttle ${number(Math.abs(throttle_m))} m ${throttle_m > 0 ? "later" : "earlier"}.`);
+  }
+  return found;
+}
+
+export const NO_DIFFERENCE = "No clear difference found in braking, lowest speed or throttle.";
+
+/** The one sentence beside the corner while driving. */
+export const firstSentence = (corner: AcZone): string =>
+  cornerSentences(corner)[0]?.replace(/\.$/, "") ?? "No clear difference in braking, speed or throttle";
+
+const WHY_NO_ADVICE: Record<string, string> = {
+  no_reference: "there was no lap yet to compare it with",
+  pit: "it went through the pits",
+  off_track: "you went off the track",
+  incomplete: "it isn't recorded in full",
+  first_lap: "it is the first lap of a race, with a standing start",
+};
+
+export const coachTitle = (race: AcRace | null): string =>
+  race?.finished ? "Your last lap" : "Work on this next lap";
+
+/** Said instead of the corners; "" when there are corners to show. */
+export function coachSentence(coach: AcCoach | null, race: AcRace | null): string {
+  if (!coach) {
+    return race?.finished
+      ? "The race is over. No lap was compared."
+      : "After your first full lap: the corners that cost you the most time.";
+  }
+  const lap = known(coach.lap) ? `lap ${coach.lap}` : "the last lap";
+  if (coach.why_none) {
+    const why = WHY_NO_ADVICE[coach.why_none];
+    return why ? `No advice for ${lap}: ${why}.` : `No advice for ${lap}.`;
+  }
+  if (coach.lost.length) return "";
+  return coach.best
+    ? `No corner of ${lap} cost you clear time.`
+    : `No clear difference in time in any corner of ${lap}.`;
+}
+
+/** Which laps were compared, and what wasn't the same; nothing without a comparison. */
+export function comparedLines(coach: AcCoach | null): string[] {
+  if (!coach || coach.why_none || !coach.reference) return [];
+  const lap = known(coach.lap) ? `Lap ${coach.lap}` : "The last lap";
+  return [`${lap} against ${coach.reference}`, ...differsLines(coach.differs, 2)];
+}
+
+/** Below this change per lap, in seconds, the laps are as quick as each other. */
+const STEADY_S = 0.03;
+
+export function paceWords(coach: AcCoach | null): string {
+  const pace = coach?.pace_s ?? null;
+  if (!known(pace)) {
+    const so_far = known(coach?.pace_laps) ? ` (${coach.pace_laps} so far)` : "";
+    return `Pace comes after 4 counting laps${so_far}`;
+  }
+  if (Math.abs(pace) <= STEADY_S + 1e-9) return "Your laps are steady";
+  return `${number(Math.abs(pace), 2)} s ${pace > 0 ? "slower" : "faster"} with each lap`;
+}
+
+/** The counting laps the pace is of: the newest ones up to the lap the coach spoke about. */
+export function paceLaps(laps: readonly AcLap[] | null, coach: AcCoach | null): AcLap[] {
+  const many = coach?.pace_laps ?? 0;
+  if (!known(coach?.pace_s) || !many) return [];
+  const until = coach.lap ?? Infinity;
+  return (laps ?? []).filter((l) => l.counts === true && known(l.ms) && l.lap <= until).slice(-many);
+}
+
+/** The last lap's average pressure and its difference to the best laps, for one tyre. */
+export function pressureLine(coach: AcCoach | null, wheel: number): string {
+  const psi = coach?.tyres?.[wheel]?.psi;
+  if (!psi || !known(psi.lap)) return "";
+  const lap = known(coach!.lap) ? `Lap ${coach!.lap}` : "Last lap";
+  const diff = known(psi.diff) ? `, ${signed(psi.diff, 1)} psi` : "";
+  return `${lap}: ${number(psi.lap, 1)} psi${diff}`;
+}
+
+/** What the pressures of the last lap are compared with, or why they aren't. */
+export function pressureNote(coach: AcCoach | null): string {
+  if (!coach) return "Pressure against your own best laps comes after your first full lap.";
+  if (!coach.tyres) {
+    return "No lap average: the last lap touched the pits or isn't recorded in full.";
+  }
+  const best = Math.max(0, ...coach.tyres.map((t) => t.laps ?? 0));
+  if (best < 3) return `Not enough best laps with this tyre yet to compare with: ${best} of 3.`;
+  return "Lap average, against your own best laps here with this car and tyre.";
 }

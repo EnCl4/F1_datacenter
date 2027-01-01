@@ -1913,13 +1913,13 @@ main.onlive {
   }
 }
 
-/* While driving: a fixed grid as high as the window. Step C adds a row for the gaps, step B2
-   one for the coach. */
+/* While driving: a fixed grid as high as the window. The coach has the last row; step C adds
+   one for the gaps above it. */
 .ac-drive {
   display: grid;
   height: 100%;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 15vh) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 15vh) minmax(0, 1fr) minmax(0, 12vh);
   gap: 10px;
 }
 .ac-main {
@@ -1996,6 +1996,30 @@ main.onlive {
 }
 .ac-drive .fuel .foot {
   height: calc(3.6 * clamp(30px, 2.1vw, 42px));
+}
+
+/* The coach's corner. Its row stays, also while it is empty. */
+.ac-drive .flash {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 36px;
+  border: 3px solid var(--me);
+}
+.ac-drive .flash:not(.on) {
+  visibility: hidden;
+}
+.ac-drive .flash > :not(.dw) {
+  flex-shrink: 0;
+}
+.ac-drive .flash > div.x:not(.lo) {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ac-drive .flash .say {
+  margin-left: 8px;
 }
 
 /* Everything. */
@@ -2104,6 +2128,72 @@ main.onlive {
   margin-top: auto;
   overflow-wrap: anywhere;
 }
+.ac-all .ac-reference p {
+  font-size: 15px;
+  line-height: 1.35;
+}
+.ac-laps tr.against td {
+  font-size: 15px;
+}
+.ac-work .corner {
+  font-size: clamp(26px, 1.75vw, 34px);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.ac-all .ac-work .what p,
+.ac-all .ac-work .said {
+  font-size: 21px;
+  line-height: 1.35;
+}
+.ac-all .ac-work {
+  gap: 2px;
+}
+.ac-work .other {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+  font-size: 17px;
+}
+.ac-work .other span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ac-work .other b {
+  flex: none;
+}
+.ac-pace .graph {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ac-pace .graph svg {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+.ac-all .ac-pace .graph .note {
+  font-size: 14px;
+}
+.ac-all .ac-pace .pace {
+  font-size: 21px;
+}
+.ac-pace .ac-values {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.ac-pace .ac-values .v {
+  font-size: 22px;
+  white-space: nowrap;
+}
+.ac-all .ac-pace .ac-values .l {
+  font-size: 15px;
+  white-space: nowrap;
+}
 .ac-map {
   position: relative;
   flex: 1;
@@ -2121,6 +2211,15 @@ main.onlive {
 }
 .ac-legend span {
   color: var(--me);
+}
+.ac-legend i {
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  background: var(--loss);
+}
+.live .ac-map svg text.lost {
+  fill: var(--loss);
 }
 .ac-wheels {
   display: grid;
@@ -2157,6 +2256,9 @@ main.onlive {
 }
 .ac-bottom {
   margin-top: auto;
+}
+.ac-wheels .avg {
+  white-space: nowrap;
 }
 .ac-values {
   display: grid;

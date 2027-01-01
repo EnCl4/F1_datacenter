@@ -2,8 +2,8 @@
  * "While driving": lap and place small, one warning, the difference and the expected lap very
  * large, and the fuel (R3.12). The grid is fixed: a missing value is "–" in the same place.
  *
- * The gaps to the other cars (step C) and the line of the coach (step B2) each get a row of
- * `.ac-drive` of their own, below; until then the difference and the fuel have their space.
+ * The coach's corner has the row at the bottom. The gaps to the other cars (step C) get a row
+ * of `.ac-drive` of their own above it; until then the difference and the fuel have that space.
  */
 import { useRef } from "react";
 import { MISSING, number } from "../../../format";
@@ -11,6 +11,7 @@ import { known } from "../../../live/types";
 import { useLive, useWrite, write } from "../common";
 import { TopWarning } from "../Warn";
 import { differsShort } from "../words";
+import { Flash } from "./Coach";
 import { Difference, Expected } from "./common";
 import { differenceLabel, differenceNote, fuelNote, lapOfRace } from "./words";
 
@@ -76,6 +77,7 @@ export function Driving() {
         <Gap />
         <Fuel />
       </div>
+      <Flash />
     </div>
   );
 }
