@@ -1,7 +1,7 @@
 import type { LapRow, StintRow, Wheel } from "../../api";
 import { WHEEL_NAMES, WHEELS } from "../../api";
 import { exclusion, lapTime, MISSING, number, percent, sectorTime } from "../../format";
-import { sectorsOf } from "./summary";
+import { drivenStints, sectorsOf } from "./summary";
 
 const SHORT: Record<Wheel, string> = { fl: "FL", fr: "FR", rl: "RL", rr: "RR" };
 
@@ -26,12 +26,13 @@ export function AllLaps({
   const given = (values: (lap: LapRow) => unknown) => !assettoCorsa || laps.some((l) => values(l) != null);
   const ages = given((l) => l.tyre_age_laps);
   const worn = WHEELS.filter((w) => given((l) => l[`tyre_wear_${w}`]));
+  const driven = drivenStints(stints, assettoCorsa);
   return (
     <>
-      {stints.length ? (
+      {driven.length ? (
         <p className="s" style={{ marginBottom: 8 }}>
           <span className="m">Stints: </span>
-          {stints
+          {driven
             .map((s) => {
               const to = s.end_lap === null || s.end_lap === s.start_lap ? "" : `–${s.end_lap}`;
               return `${to ? "laps" : "lap"} ${s.start_lap}${to} ${s.tyre_visual_compound_name}`;

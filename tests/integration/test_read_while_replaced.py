@@ -22,6 +22,7 @@ from rdc.analysis import car, compare
 from rdc.config import Paths
 from rdc.ingest import INGEST_VERSION, pipeline
 from rdc.live.reference import make_provider
+from rdc.models import GAME_F1_23
 from rdc.store import catalog, layout
 from rdc.store.delete import delete_session
 from tests.conftest import FIXTURE_LOG_NAME, REFERENCE_UID
@@ -186,7 +187,7 @@ def test_an_old_folder_that_is_being_deleted_is_not_a_session_without_files(two:
 
 def test_a_session_that_exists_only_as_old_is_read_the_same(one: Paths) -> None:
     before = ask(one)
-    assert before["versions"] == {REFERENCE_UID: INGEST_VERSION}
+    assert before["versions"] == {REFERENCE_UID: (GAME_F1_23, INGEST_VERSION)}
     old = layout.old_session_dir(one, REFERENCE_UID)
     layout.session_dir(one, REFERENCE_UID).rename(old)
 

@@ -2,7 +2,7 @@
  * What After the drive chooses from the server's answers. It works out no number about
  * driving. No JSX here: `npm test` loads this file.
  */
-import type { LapRow, Zone } from "../../api.ts";
+import type { LapRow, StintRow, Zone } from "../../api.ts";
 import { EQUAL_BELOW_MS } from "../../format.ts";
 
 /** The zones by usual loss, the largest first; zones without one go last. */
@@ -30,6 +30,13 @@ export function lapTimes(rows: readonly LapRow[]) {
   const slowest = Math.max(fastest + CHART_SPAN_MS, ...counting);
   return { full, fastest, slowest, cut: full.some((r) => r.lap_time_ms > slowest) };
 }
+
+/**
+ * The stints to name. Assetto Corsa adds one without a lap for the tyres of a stop on the
+ * last lap of a race (feature 013, R1.5); it is no stint that was driven.
+ */
+export const drivenStints = (stints: readonly StintRow[], assettoCorsa: boolean): readonly StintRow[] =>
+  assettoCorsa ? stints.filter((s) => s.num_laps > 0) : stints;
 
 /**
  * The sector columns of the lap table. F1 23 has three. Assetto Corsa has as many as the

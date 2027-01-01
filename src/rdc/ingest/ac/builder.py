@@ -12,7 +12,7 @@ from itertools import pairwise
 
 import numpy as np
 
-from rdc.ingest import INGEST_VERSION
+from rdc.ingest import INGEST_VERSIONS
 from rdc.ingest.ac.assists import assists_summary
 from rdc.ingest.ac.drive import AcDrive, DrivenLap, Mean
 from rdc.ingest.ac.names import car_name, car_number, track_name, track_number
@@ -146,7 +146,7 @@ def _session(
         best_lap_ms=best_ms,
         best_lap_number=best_number,
         loss_pct=round(drive.loss_pct, 4),
-        ingest_version=INGEST_VERSION,
+        ingest_version=INGEST_VERSIONS[GAME_ASSETTO_CORSA],
         # The numbers of F1 23. Those of this game mean something else: see `assists_summary`.
         assist_steering=None,
         assist_braking=None,
@@ -166,6 +166,7 @@ def _session(
         grip=first.surface_grip,
         wind_kmh=None,
         assists_known=assists is not None,
+        start_position=drive.start_position,
     )
 
 
@@ -178,16 +179,16 @@ def _tyre_age(drive: AcDrive, lap: DrivenLap) -> int | None:
 
 
 def build_stints(drive: AcDrive, uid: str) -> list[Stint]:
-    """As for F1 23, a lap with a tyre change is the last one of the old stint."""
+    """A stint begins after a tyre change, and nowhere else. As for F1 23, the lap with the
+    change is the last one of the old stint.
+
+    If a race ends on that lap, no lap follows, but the tyres after the stop are still wanted
+    (feature 013, R1.5). Their stint then has 0 laps and no end.
+    """
     laps = [lap for lap in _in_order(drive) if lap.has_car]
     starts = laps[:1]
     for before, lap in pairwise(laps):
-        worn = before.wear_end, lap.wear_start
-        if (
-            before.tyre_change
-            or lap.compound != before.compound
-            or any(now < then for then, now in zip(*worn, strict=True))
-        ):
+        if before.tyre_change or lap.new_tyres:
             starts.append(lap)
 
     stints = []
@@ -206,6 +207,23 @@ def build_stints(drive: AcDrive, uid: str) -> list[Stint]:
                 tyre_visual_compound_name=start.compound,
                 tyre_age_start_laps=_tyre_age(drive, start),
                 num_laps=end - start.number + 1,
+            )
+        )
+    if drive.is_race and laps and laps[-1].tyre_change:
+        stints[-1].end_lap = max(drive.laps)
+        stints.append(
+            Stint(
+                session_uid=uid,
+                stint_index=len(stints),
+                start_lap=max(drive.laps) + 1,
+                end_lap=None,
+                tyre_actual_compound=None,
+                tyre_actual_compound_name=drive.compound,
+                tyre_visual_compound=None,
+                tyre_visual_compound_name=drive.compound,
+                # The lap of the change counts, as in every other stint.
+                tyre_age_start_laps=1 if drive.static.aid_tyre_rate > 0 else None,
+                num_laps=0,
             )
         )
     return stints
@@ -271,6 +289,7 @@ def _lap(drive: AcDrive, lap: DrivenLap, uid: str, stints: list[Stint], category
         sectors_start_m=starts if seen else None,
         grip=lap.grip,
         **{f"tyre_wear_start_{w}": value for w, value in zip(WHEELS, start, strict=True)},
+        pit_box_ms=lap.pit_box_ms,
     )
 
 

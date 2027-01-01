@@ -339,7 +339,7 @@ def test_an_unwanted_session_in_the_library_stays_as_it_is(paths, real, monkeypa
     recorder(paths, STATE_LISTENING, since=at(10))
     write_window(paths, at(10), [A])
     if why == "new version":
-        monkeypatch.setattr(pipeline, "INGEST_VERSION", pipeline.INGEST_VERSION + "-next")
+        monkeypatch.setitem(pipeline.INGEST_VERSIONS, "f1_23", "next")
 
     code, events = events_of(paths, force=why == "force")
 

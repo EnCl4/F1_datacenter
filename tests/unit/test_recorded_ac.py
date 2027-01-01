@@ -158,7 +158,8 @@ def test_a_drive_of_a_moment_is_a_drive_too(paths: Paths) -> None:
 def test_a_type_that_waits_is_listed_with_its_name(
     paths: Paths, monkeypatch, number: int, name: str
 ) -> None:
-    with AcRecording(paths, shows={"session": number}) as recording:
+    # A race without a number of laps waits also after its type was measured (013, R1.9).
+    with AcRecording(paths, shows={"session": number, "number_of_laps": 5}) as recording:
         recording.drive_lap()
         recording.drive(2)
     [drive] = drives_since(paths, SINCE)
@@ -167,6 +168,34 @@ def test_a_type_that_waits_is_listed_with_its_name(
     # And it says what the library will say once the type is measured.
     monkeypatch.setattr(sessions, "MEASURED_SESSIONS", frozenset({number}))
     assert_as_library(paths)
+
+
+@pytest.mark.parametrize("grid_s", [0, 30])
+@pytest.mark.parametrize("more_laps", [0, 1])
+def test_a_race_ends_at_its_finish(paths: Paths, monkeypatch, grid_s: int, more_laps: int) -> None:
+    """Before the start, the time left is infinite. After the finish, the game goes on."""
+    monkeypatch.setattr(recorded, "START_BYTES", 1 << 16)  # the start is in a later piece
+    with AcRecording(paths, shows={"session": 2, "number_of_laps": 3}) as recording:
+        if grid_s:
+            recording.game.graphics.session_time_left = float("inf")
+            for _ in range(grid_s * 60):
+                recording.copy()
+            recording.made_up._left = recording.game.graphics.session_time_left = 0.0
+        for _ in range(3 + more_laps):
+            recording.drive_lap()
+        recording.drive(4)
+    drive = assert_as_library(paths)
+    assert (drive["full_laps"], drive["last_lap"]) == (3, 3)
+    assert drive["duration_s"] == pytest.approx(45, abs=0.1)
+
+
+def test_a_race_that_was_left(paths: Paths) -> None:
+    with AcRecording(paths, shows={"session": 2, "number_of_laps": 5}) as recording:
+        recording.drive_lap()
+        recording.drive_lap()
+        recording.drive(4)
+    drive = assert_as_library(paths)
+    assert (drive["full_laps"], drive["last_lap"]) == (2, 3)
 
 
 def test_a_layout_of_the_memory_that_is_not_known(paths: Paths) -> None:

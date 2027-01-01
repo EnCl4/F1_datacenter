@@ -84,6 +84,8 @@ export interface Drive {
   wind_kmh: number | null;
   /** `false`: the game's file with the assists couldn't be read. */
   assists_known: boolean | null;
+  /** Only races of Assetto Corsa: the place at the start. */
+  start_position?: number | null;
   duration_s: number;
   total_laps: number;
   /** Rows of the lap table, with the unfinished lap. */
@@ -143,6 +145,8 @@ export interface LapRow {
   /** Every sector of the circuit; `null` is one that isn't known. */
   sectors_ms?: (number | null)[] | null;
   num_pit_stops?: number | null;
+  /** In a race: the time in the pit box of the stops that began on this lap. */
+  pit_box_ms?: number | null;
 }
 
 export interface StintRow {

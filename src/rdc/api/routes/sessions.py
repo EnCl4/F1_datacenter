@@ -16,7 +16,7 @@ from rdc.analysis import compare as analysis
 from rdc.api.processing import ProcessingState
 from rdc.capture.status import read_status
 from rdc.config import Paths
-from rdc.ingest import INGEST_VERSION
+from rdc.ingest import INGEST_VERSION, INGEST_VERSIONS
 from rdc.store import catalog
 from rdc.store.waiting import count_waiting
 
@@ -38,7 +38,8 @@ async def health(request: Request) -> dict[str, Any]:
     paths = _paths(request)
     return {
         "status": "ok",
-        "ingest_version": INGEST_VERSION,
+        "ingest_version": INGEST_VERSION,  # of F1 23
+        "ingest_versions": INGEST_VERSIONS,
         "sessions": catalog.session_count(paths),
         "data_dir": str(paths.data_dir),
     }

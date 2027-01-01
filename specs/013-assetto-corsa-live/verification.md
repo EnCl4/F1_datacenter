@@ -26,17 +26,17 @@ Result: ⬜ not run · ✅ pass · ❌ fail · ⚠️ exception accepted by Enzo
 ### 2.1 Step A: races in the library
 | Req | Method | How to check | Pass when | Result | Evidence | Date |
 |---|---|---|---|---|---|---|
-| R1.1 | T | Process a copy of a library in which the race waits, without any other command | The race is in the library, and no longer among the waiting drives | ⬜ | | |
-| R1.2 | T | All laps of the race against the game's own last lap and sector times in the recording | 5 laps and 15 sectors equal to the millisecond | ⬜ | | |
-| R1.3 | T | The race; and a made-up one with a change of place at every line | Start 7, then 1 after each lap and at the finish. Made up: each place as given | ⬜ | | |
-| R1.4 | T | The race, with 12,722 copies after the finish | 5 laps. No stop, no lap and no time off the track after the finish | ⬜ | | |
-| R1.5 | T | The race | One stop, lap 5, 28.7 s ± 0.1 s, Medium before and Soft after | ⬜ | | |
-| R1.6 | T | The race, all practices, and a made-up change to the same type of tyre | 2 stints in the race, 1 in each practice, 2 in the made-up drive | ⬜ | | |
-| R1.7 | T | The race | Lap 1: first lap. Laps 4 and 5: pit lane. None of them counts | ⬜ | | |
-| R1.8 | T | The race cut off on lap 4 | 3 full laps kept, and the page says on which lap it was left | ⬜ | | |
-| R1.9 | T | The race with 0 as its number of laps; the types qualifying, hotlap and time attack | All wait, and no value is shown | ⬜ | | |
-| R1.10 | T | All practices processed with 0.3.0 and with the new version, every table compared | Equal, except in laps with a false tyre change: tyre averages, tyre age and stints | ⬜ | | |
-| R7.1 | T, D | The drive in which the car never moved, on the Lap page | One sentence and no chart. The page check that failed in 0.3.0 passes | ⬜ | | |
+| R1.1 | T | Process a copy of a library in which the race waits, without any other command | The race is in the library, and no longer among the waiting drives | ✅ | Library with the race waiting: after a normal run of the new version it is shown, and nothing waits. `test_a_race_that_waited_appears_by_itself` | 2027-01-01 |
+| R1.2 | T | All laps of the race against the game's own last lap and sector times in the recording | 5 laps and 15 sectors equal to the millisecond | ✅ | 5 laps and 15 sectors equal the recording to the millisecond | 2027-01-01 |
+| R1.3 | T | The race; and a made-up one with a change of place at every line | Start 7, then 1 after each lap and at the finish. Made up: each place as given | ✅ | 7, then 1 five times. `test_the_place_at_the_start_and_after_each_lap` | 2027-01-01 |
+| R1.4 | T | The race, with 12,722 copies after the finish | 5 laps. No stop, no lap and no time off the track after the finish | ✅ | 5 laps, nothing after the finish. `test_a_race_ends_at_its_finish`, also for the recorder window's list | 2027-01-01 |
+| R1.5 | T | The race | One stop, lap 5, 28.7 s ± 0.1 s, Medium before and Soft after | ✅ | Lap 5, 28.675 s, Medium then Soft. `test_a_stop_has_its_lap_its_time_and_both_tyres` | 2027-01-01 |
+| R1.6 | T | The race, all practices, and a made-up change to the same type of tyre | 2 stints in the race, 1 in each practice, 2 in the made-up drive | ✅ | 2 stints in the race, 1 in each practice; the one real change in an older test drive is still found | 2027-01-01 |
+| R1.7 | T | The race | Lap 1: first lap. Laps 4 and 5: pit lane. None of them counts | ✅ | Lap 1 first lap, laps 4 and 5 pit. Lap 3 doesn't count either: off the track | 2027-01-01 |
+| R1.8 | T | The race cut off on lap 4 | 3 full laps kept, and the page says on which lap it was left | ✅ | The race cut off on lap 4: 3 full laps. The page with made-up values: "You left the race on lap 4." | 2027-01-01 |
+| R1.9 | T | The race with 0 as its number of laps; the types qualifying, hotlap and time attack | All wait, and no value is shown | ✅ | `test_a_race_by_time_waits`, `test_an_unmeasured_type_waits_until_a_version_knows_it` | 2027-01-01 |
+| R1.10 | T | All practices processed with 0.3.0 and with the new version, every table compared | Equal, except in laps with a false tyre change: tyre averages, tyre age and stints | ✅ | 13 drives, all tables: 9 equal, 4 differ only through the false change on lap 1 | 2027-01-01 |
+| R7.1 | T, D | The drive in which the car never moved, on the Lap page | One sentence and no chart. The page check that failed in 0.3.0 passes | ✅ | "This lap has no point on the track, so it has no charts." Page checks of that drive: 36 of 36 | 2027-01-01 |
 
 ### 2.2 Step B: the wheel
 | Req | Method | How to check | Pass when | Result | Evidence | Date |

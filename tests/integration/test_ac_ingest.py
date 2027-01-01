@@ -24,14 +24,16 @@ from rdc.analysis import car, compare, library, race, zones
 from rdc.analysis.compare import CompareError
 from rdc.capture.rawlog import iter_records
 from rdc.config import Paths
-from rdc.ingest import INGEST_VERSION
+from rdc.ingest import INGEST_VERSION, INGEST_VERSIONS
 from rdc.ingest.ac import sessions
 from rdc.ingest.pipeline import EXIT_OK, run_ingest
+from rdc.models import GAME_ASSETTO_CORSA, GAME_F1_23
 from rdc.store import catalog, layout
 from rdc.store.waiting import WaitingDrive, count_waiting, read_waiting, waiting_path
 from rdc.wire.ac import CopyCodec
 from rdc.wire.header import AC_COPY, AC_LAYOUT_UNKNOWN, decode_header
 from tests.ac_recording import AcRecording, race_ini, settings
+from tests.conftest import FIXTURE
 from tests.integration.test_ingest_idempotent import digest
 
 UID = "7001"
@@ -175,8 +177,7 @@ def test_the_position_goes_back_before_the_lap_is_finished(paths: Paths) -> None
     assert catalog.get_trace(paths, UID, 2)["distance_m"][0] == 0
 
 
-def test_a_first_lap_in_a_race_does_not_count(paths: Paths, monkeypatch) -> None:
-    monkeypatch.setattr(sessions, "MEASURED_SESSIONS", frozenset({0, 2}))
+def test_a_first_lap_in_a_race_does_not_count(paths: Paths) -> None:
     with AcRecording(paths) as recording:
         recording.game.set(session=2, number_of_laps=5)
         for _ in range(2):
@@ -496,7 +497,7 @@ def test_names_and_conditions_of_the_drive(paths: Paths) -> None:
         "network_game": False,
         "started_at": "2026-01-02T10:00:00+00:00",
         "ended_naturally": True,
-        "ingest_version": INGEST_VERSION,
+        "ingest_version": INGEST_VERSIONS[GAME_ASSETTO_CORSA],
     }
     assert {name: session[name] for name in expected} == expected
     assert session["grip"] == pytest.approx(0.98)
@@ -574,12 +575,12 @@ def record_type(paths: Paths, uid: str, session: int, **options) -> None:
 
 
 def test_an_unmeasured_type_waits_until_a_version_knows_it(paths: Paths, monkeypatch) -> None:
-    record_type(paths, "1", 2)
+    record_type(paths, "1", 1)
     record_type(paths, "2", 3)
     record_type(paths, "3", 77)
     assert ingest(paths) == {}
     assert read_waiting(paths) == {
-        "1": WaitingDrive("assetto_corsa", "Race", "Test circuit"),
+        "1": WaitingDrive("assetto_corsa", "Qualifying", "Test circuit"),
         "2": WaitingDrive("assetto_corsa", "Hotlap", "Test circuit"),
         "3": WaitingDrive("assetto_corsa", "Unknown", "Test circuit"),
     }
@@ -593,7 +594,7 @@ def test_an_unmeasured_type_waits_until_a_version_knows_it(paths: Paths, monkeyp
     assert events == [{"event": "start", "total": 0}]
     assert waiting_path(paths).stat().st_mtime_ns == listed
 
-    monkeypatch.setattr(sessions, "MEASURED_SESSIONS", frozenset({0, 2}))
+    monkeypatch.setattr(sessions, "MEASURED_SESSIONS", frozenset({0, 1}))
     events.clear()
     assert list(ingest(paths, on_event=events.append)) == ["1"]
     # So small that it isn't counted, like a recording of the menus.
@@ -637,6 +638,390 @@ def test_a_drive_in_the_library_is_never_taken_away(paths: Paths, monkeypatch) -
     monkeypatch.setattr(sessions, "MEASURED_SESSIONS", frozenset())
     assert list(ingest(paths, force=True)) == [UID]
     assert (digest(paths), read_waiting(paths)) == (before, {})
+
+
+# --------------------------------------------------------------------------------------
+# Races (feature 013, design 5.1)
+# --------------------------------------------------------------------------------------
+
+MEDIUM, SOFT = "Medium (M)", "Soft (S)"
+
+
+class Race(AcRecording):
+    """Five laps of 15 s. The driver starts seventh, and the place changes at the line only."""
+
+    def __init__(self, paths: Paths, uid: str = UID, *, laps: int = 5, **options) -> None:
+        shows = {
+            "session": 2, "number_of_laps": laps, "position": 7, "tyre_compound": MEDIUM,
+        } | options.pop("shows", {})  # fmt: skip
+        super().__init__(paths, uid, shows=shows, **options)
+
+    def drive_laps(self, *places: int) -> None:
+        """One lap for each place. It is there in the copy that shows the finished lap."""
+        graphics = self.game.graphics
+        for place in places:
+            done = graphics.completed_laps
+            while graphics.completed_laps == done:
+                if self.made_up._after:
+                    self.made_up._after[0]["position"] = place
+                self.drive(0.016)
+
+    def stop(self, box_s: float = 3.0, *, tyre: str | None = None, wear: float = 0.5) -> None:
+        """Through the pit lane, and ``box_s`` in the box. New tyres come as measured: first
+        their wear, and their name one copy later."""
+        self.pit = (False, True)
+        self.drive(0.48)
+        self.pit = (True, True)
+        self.drive(box_s / 2)
+        if tyre:
+            self.game.set(tyre_wear=[100.0 - wear] * 4, fuel=36.0)
+            self.copy()
+            self.game.set(tyre_compound=tyre)
+        self.drive(box_s / 2)
+        self.pit = (False, True)
+        self.drive(0.48)
+        self.pit = None
+
+
+def worn(*percent: float) -> list[float]:
+    return [100.0 - value for value in percent]
+
+
+def stints_of(paths: Paths) -> list[tuple]:
+    return [
+        (s["start_lap"], s["end_lap"], s["num_laps"], s["tyre_visual_compound_name"],
+         s["tyre_age_start_laps"])
+        for s in catalog.get_stints(paths, UID)
+    ]  # fmt: skip
+
+
+def test_the_place_at_the_start_and_after_each_lap(paths: Paths) -> None:
+    with Race(paths) as recording:
+        recording.drive_laps(4, 5, 2, 3, 1)
+    session = ingest(paths)[UID]
+    assert session["start_position"] == 7
+    assert [lap["car_position"] for lap in laps_of(paths).values()] == [4, 5, 2, 3, 1]
+    assert catalog.get_session(paths, UID)["start_position"] == 7
+
+
+def test_the_time_left_is_infinite_before_the_start(paths: Paths) -> None:
+    """Without a number to begin with, each lap would begin again at the next line."""
+    with Race(paths) as recording:
+        recording.game.graphics.session_time_left = float("inf")
+        for _ in range(100):
+            recording.copy()
+        recording.made_up._left = recording.game.graphics.session_time_left = 0.0
+        recording.drive_laps(7, 7, 7)
+        recording.drive(2)
+    session = ingest(paths)[UID]
+    laps = laps_of(paths)
+    assert [lap["lap_time_ms"] for lap in laps.values()] == [15_000] * 3 + [None]
+    assert all(laps[n]["sectors_ms"] == [4000, 5000, 6000] for n in (1, 2, 3))
+    assert session["duration_s"] == pytest.approx(47, abs=0.1)
+
+
+def test_a_race_ends_at_its_finish(paths: Paths) -> None:
+    with Race(paths, laps=3) as recording:
+        recording.drive_laps(5, 4, 3)
+        recording.game.set(tyres_out=4, position=6)
+        recording.drive(2)
+        recording.game.set(tyres_out=0)
+        recording.stop(tyre=SOFT)
+        recording.drive_lap()
+        recording.restart_recorder(away_s=2)
+        recording.drive(1)
+    session = ingest(paths)[UID]
+    laps = laps_of(paths)
+    assert [(lap["lap_time_ms"], lap["car_position"]) for lap in laps.values()] == [
+        (15_000, 5), (15_000, 4), (15_000, 3),
+    ]  # fmt: skip
+    assert reasons(paths) == ["first_lap", None, None]
+    assert (session["ended_naturally"], session["incomplete"]) == (True, False)
+    assert session["duration_s"] == pytest.approx(45, abs=0.1)
+    assert {lap["num_pit_stops"] for lap in laps.values()} == {0}
+    assert car.excursions(paths, UID) == []
+    assert stints_of(paths) == [(1, 3, 3, MEDIUM, 0)]
+
+
+def test_a_recorder_that_was_opened_after_the_finish(paths: Paths) -> None:
+    """The game still shows the last lap, and no more of the race."""
+    with Race(paths, laps=3, shows={"completed_laps": 3, "last_time_ms": 15_000}) as recording:
+        recording.drive(5)
+    session = ingest(paths)[UID]
+    assert [(n, lap["lap_time_ms"]) for n, lap in laps_of(paths).items()] == [(3, 15_000)]
+    assert (session["started_late"], session["num_counting_laps"]) == (True, 0)
+    assert session["start_position"] is None
+
+
+def test_a_race_that_was_left_keeps_its_laps(paths: Paths) -> None:
+    """R1.8. The time left is below 0 during a race, and says nothing about its end."""
+    with Race(paths) as recording:
+        recording.drive_laps(6, 5, 4)
+        recording.drive(6)
+    session = ingest(paths)[UID]
+    laps = laps_of(paths)
+    assert [lap["lap_time_ms"] for lap in laps.values()] == [15_000] * 3 + [None]
+    assert reasons(paths) == ["first_lap", None, None, "incomplete"]
+    assert (session["ended_naturally"], session["end_reason"]) == (False, "abandoned")
+    assert (session["total_laps"], session["num_laps"]) == (5, 4)
+    assert stints_of(paths) == [(1, None, 4, MEDIUM, 0)]
+
+
+def test_a_stop_has_its_lap_its_time_and_both_tyres(paths: Paths) -> None:
+    with Race(paths) as recording:
+        recording.drive_laps(7, 7)
+        recording.game.set(tyre_wear=worn(0.44, 0.24, 0.34, 0.27))
+        recording.drive(1)
+        recording.stop(3.2, tyre=SOFT)
+        recording.drive_laps(3, 2, 1)
+    ingest(paths)
+    laps = laps_of(paths)
+    assert [lap["pit_box_ms"] for lap in laps.values()] == [
+        None, None, pytest.approx(3200, abs=40), None, None,
+    ]  # fmt: skip
+    assert [lap["num_pit_stops"] for lap in laps.values()] == [0, 0, 1, 1, 1]
+    assert reasons(paths) == ["first_lap", None, "pit", None, None]
+    # Wear and name changed in two copies, and that is one change.
+    assert stints_of(paths) == [(1, 3, 3, MEDIUM, 0), (4, 5, 2, SOFT, 1)]
+    assert [lap["tyre_age_laps"] for lap in laps.values()] == [0, 1, 2, 1, 2]
+    changes = [row["tyre_change_in_lap"] for row in car.lap_car(paths, UID)]
+    assert changes == [False, False, True, False, False]
+
+
+@pytest.mark.parametrize("finished", [True, False])
+def test_a_stop_on_the_last_lap_still_names_the_new_tyres(paths: Paths, finished: bool) -> None:
+    """As in the recorded race: no lap begins on them, so their stint has none."""
+    with Race(paths, laps=2) as recording:
+        recording.drive_laps(7)
+        recording.drive(1)
+        recording.stop(tyre=SOFT)
+        recording.drive_laps(7) if finished else recording.drive(1)
+    session = ingest(paths)[UID]
+    assert session["ended_naturally"] == finished
+    assert stints_of(paths) == [(1, 2, 2, MEDIUM, 0), (3, None, 0, SOFT, 1)]
+    assert [lap["stint_index"] for lap in laps_of(paths).values()] == [0, 0]
+
+
+def test_a_stop_without_a_tyre_change_starts_no_stint(paths: Paths) -> None:
+    with Race(paths) as recording:
+        recording.drive(2)
+        recording.stop()
+        recording.drive_laps(7)
+        recording.drive(2)
+        recording.stop(1.6)
+        recording.drive(1)
+        recording.stop(1.6)
+        recording.drive(1)
+    ingest(paths)
+    laps = laps_of(paths)
+    assert [lap["num_pit_stops"] for lap in laps.values()] == [1, 3]
+    stopped = [lap["pit_box_ms"] for lap in laps.values()]
+    assert stopped == [pytest.approx(3000, abs=40), pytest.approx(3200, abs=80)]
+    assert stints_of(paths) == [(1, None, 2, MEDIUM, 0)]
+
+
+def test_a_pause_is_not_time_in_the_box(paths: Paths) -> None:
+    with Race(paths) as recording:
+        recording.drive(1)
+        recording.pit = (True, True)
+        recording.drive(1)
+        recording.pause(5)
+        recording.drive(1)
+        recording.pit = None
+        recording.drive(1)
+    ingest(paths)
+    assert laps_of(paths)[1]["pit_box_ms"] == pytest.approx(2000, abs=40)
+
+
+def test_a_stop_whose_end_was_not_recorded_has_no_time(paths: Paths) -> None:
+    with Race(paths) as recording:
+        recording.drive(1)
+        recording.pit = (True, True)
+        recording.drive(1)
+        recording.restart_recorder(away_s=3)
+        recording.pit = None
+        recording.drive(1)
+    ingest(paths)
+    lap = laps_of(paths)[1]
+    assert (lap["num_pit_stops"], lap["pit_box_ms"]) == (1, None)
+
+
+def test_the_time_of_a_stop_goes_over_a_recorder_that_was_started_again(paths: Paths) -> None:
+    with Race(paths) as recording:
+        recording.drive(1)
+        recording.pit = (True, True)
+        recording.drive(1)
+        recording.restart_recorder(away_s=3)
+        recording.drive(1)
+        recording.pit = None
+        recording.drive(1)
+    ingest(paths)
+    assert laps_of(paths)[1]["pit_box_ms"] == pytest.approx(5000, abs=40)
+
+
+def test_a_change_to_the_same_type_of_tyre(paths: Paths) -> None:
+    """Nothing but the wear shows it. New tyres can have more wear than the old ones."""
+    with Race(paths) as recording:
+        recording.game.set(tyre_wear=worn(0.44, 0.24, 0.34, 0.27))
+        recording.drive_laps(7)
+        recording.stop(tyre=MEDIUM)
+        recording.drive_laps(7, 7)
+    ingest(paths)
+    assert stints_of(paths) == [(1, 2, 2, MEDIUM, 0), (3, None, 2, MEDIUM, 1)]
+
+
+def test_wear_that_gets_better_while_driving_is_no_change(paths: Paths) -> None:
+    """Measured on a new slick: from 0.5 % to 0 in steps of up to 0.0017 %."""
+    with AcRecording(paths) as recording:
+        recording.game.set(tyre_core_temp=[81.0, 80.0, 80.0, 80.0])
+        wear = 0.5
+        for number in range(1200):
+            recording.pit = (True, True) if number < 200 else None
+            recording.game.set(tyre_wear=worn(wear, wear, wear / 2, 0.0))
+            recording.drive(0.016)
+            wear = max(0.0, wear - 0.0016)
+        recording.game.set(tyre_core_temp=[99.0, 80.0, 80.0, 80.0])
+        recording.drive_lap()
+    ingest(paths)
+    assert [lap["tyre_age_laps"] for lap in laps_of(paths).values()] == [0, 1, 2]
+    assert stints_of(paths) == [(1, 3, 3, "Test tyre (TT)", 0)]
+    rows = car.lap_car(paths, UID)
+    assert [row["tyre_change_in_lap"] for row in rows] == [False] * 3
+    assert rows[1]["tyre_inner_max_fl"] == 99, "the whole lap is in its averages"
+
+
+def test_outside_the_pit_box_nothing_is_a_change(paths: Paths) -> None:
+    with Race(paths) as recording:
+        recording.game.set(tyre_wear=worn(1.0, 2.0, 3.0, 4.0))
+        recording.drive(2)
+        recording.pit = (False, True)
+        recording.game.set(tyre_wear=worn(0.5, 0.5, 0.5, 0.5))
+        recording.drive(2)
+        recording.pit = None
+        recording.drive_laps(7)
+    ingest(paths)
+    assert stints_of(paths) == [(1, None, 2, MEDIUM, 0)]
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "tyre", "changed"),
+    [
+        (worn(2, 1, 1, 1), worn(0.5, 0.4, 0.4, 0.4), MEDIUM, True),
+        (worn(0.6, 0.5, 0.5, 0.5), worn(0.5, 0.5, 0.5, 0.5), SOFT, True),
+        (worn(0.5, 0.5, 0.5, 0.5), worn(0.0, 0.1, 0.1, 0.2), MEDIUM, False),
+        (worn(0.2, 0.1, 0.1, 0.1), worn(0.9, 0.8, 0.8, 0.8), MEDIUM, False),
+    ],
+    ids=["clearly better", "other name", "as while driving", "worse"],
+)
+@pytest.mark.parametrize("away_s", [3, 14], ids=["in the lap", "over the line"])
+def test_a_change_while_nothing_was_recorded(
+    paths: Paths, before, after, tyre, changed, away_s
+) -> None:
+    with Race(paths) as recording:
+        recording.game.set(tyre_wear=before)
+        recording.drive_laps(7)
+        recording.drive(4)
+        recording.restart_recorder(away_s=away_s)
+        recording.game.set(tyre_wear=after, tyre_compound=tyre)
+        recording.drive_laps(7)
+        recording.drive(1)
+    ingest(paths)
+    stints, ages = stints_of(paths), [lap["tyre_age_laps"] for lap in laps_of(paths).values()]
+    if not changed:
+        assert (len(stints), ages[:3]) == (1, [0, 1, 2])
+    elif away_s == 3:
+        assert (stints[1], ages) == ((3, None, 1, tyre, 1), [0, 1, 1])
+    else:  # nobody knows on which lap
+        assert (stints[1], ages) == ((3, None, 2, tyre, None), [0, 1, None, None])
+
+
+@pytest.mark.parametrize("values", [{"number_of_laps": 0}, {"is_timed_race": 1}])
+def test_a_race_by_time_waits(paths: Paths, values: dict) -> None:
+    """R1.9: never measured."""
+    with Race(paths, shows=values) as recording:
+        recording.drive_lap()
+    assert ingest(paths) == {}
+    assert read_waiting(paths) == {UID: WaitingDrive("assetto_corsa", "Race", "Test circuit")}
+
+
+def test_a_race_that_waited_appears_by_itself(paths: Paths, monkeypatch) -> None:
+    """R1.1: recorded and listed by the version before, then an ordinary run."""
+    with Race(paths, laps=1) as recording:
+        recording.drive_laps(2)
+    with monkeypatch.context() as before:
+        before.setattr(sessions, "MEASURED_SESSIONS", frozenset({0}))
+        assert ingest(paths) == {}
+        assert set(read_waiting(paths)) == {UID}
+    assert ingest(paths)[UID]["ended_naturally"]
+    assert read_waiting(paths) == {}
+
+
+def test_a_first_lap_off_the_track_says_first_lap(paths: Paths) -> None:
+    """R1.7, as in the recorded race. How long it was off the track is still there."""
+    with Race(paths) as recording:
+        for _ in range(2):
+            recording.drive(3)
+            recording.game.set(tyres_out=4)
+            recording.drive(1)
+            recording.game.set(tyres_out=0)
+            recording.drive_lap()
+    ingest(paths)
+    laps = laps_of(paths)
+    assert reasons(paths)[:2] == ["first_lap", "off_track"]
+    assert [laps[n]["off_track_ms"] for n in (1, 2)] == pytest.approx([1000, 1000], abs=20)
+
+
+# --------------------------------------------------------------------------------------
+# A version for each game
+# --------------------------------------------------------------------------------------
+
+
+def test_a_new_version_of_one_game_leaves_the_other_alone(paths: Paths, monkeypatch) -> None:
+    f1_uid = "15975277775803518192"
+    shutil.copy(FIXTURE, paths.raw_dir / f"2026-09-04T14-11-23_{f1_uid}.f1raw")
+    with AcRecording(paths) as recording:
+        recording.drive_lap()
+    with monkeypatch.context() as before:
+        before.setitem(INGEST_VERSIONS, GAME_ASSETTO_CORSA, INGEST_VERSION)
+        ingest(paths)
+    old = {f1_uid: (GAME_F1_23, INGEST_VERSION), UID: (GAME_ASSETTO_CORSA, INGEST_VERSION)}
+    assert catalog.stored_ingest_versions(paths) == old
+    assert library.setups(paths)["waiting"] == 1
+
+    def sessions_written() -> list[str]:
+        events: list[dict] = []
+        ingest(paths, on_event=events.append)
+        return [event["uid"] for event in events if event["event"] == "session"]
+
+    f1_file = layout.session_dir(paths, f1_uid) / layout.SESSION_FILE
+    written = f1_file.stat().st_mtime_ns
+    assert sessions_written() == [UID]
+    new = INGEST_VERSIONS[GAME_ASSETTO_CORSA]
+    assert new != INGEST_VERSION
+    assert catalog.stored_ingest_versions(paths) == old | {UID: (GAME_ASSETTO_CORSA, new)}
+    for uid, version in ((f1_uid, INGEST_VERSION), (UID, new)):
+        file = layout.session_dir(paths, uid) / layout.RECORDINGS_FILE
+        [recorded] = pq.read_table(file, partitioning=None).to_pylist()
+        assert recorded["ingest_version"] == version
+    assert library.setups(paths)["waiting"] == 0
+    assert sessions_written() == []
+    assert f1_file.stat().st_mtime_ns == written
+
+
+def test_the_new_columns_are_empty_in_f1_23_and_in_a_practice(paths: Paths) -> None:
+    f1_uid = "15975277775803518192"
+    shutil.copy(FIXTURE, paths.raw_dir / f"2026-09-04T14-11-23_{f1_uid}.f1raw")
+    with AcRecording(paths, pit_box_ms=1000) as recording:
+        recording.drive_lap()
+        recording.pit = (True, True)
+        recording.drive(1)
+        recording.pit = None
+        recording.drive(1)
+    drives = ingest(paths)
+    for uid in (f1_uid, UID):
+        assert drives[uid]["start_position"] is None
+        assert {lap["pit_box_ms"] for lap in catalog.get_laps(paths, uid)} == {None}
+    assert laps_of(paths)[2]["num_pit_stops"] == 1, "as before in a practice"
 
 
 # --------------------------------------------------------------------------------------

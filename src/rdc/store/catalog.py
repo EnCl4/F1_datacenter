@@ -383,15 +383,20 @@ def session_count(paths: Paths) -> int:
     return read_retrying(read)
 
 
-def stored_ingest_versions(paths: Paths) -> dict[str, str]:
-    """Session uid -> the ingest version that produced it, for ingest to skip current ones."""
+def stored_ingest_versions(paths: Paths) -> dict[str, tuple[str, str]]:
+    """Session uid -> its game and the ingest version that produced it, for ingest to skip
+    current ones. Each game has a version of its own (feature 013)."""
 
-    def read() -> dict[str, str]:
+    def read() -> dict[str, tuple[str, str]]:
         found = {
-            uid: _column(paths, uid, folder, layout.SESSION_FILE, "ingest_version")
+            uid: _columns(paths, uid, folder, layout.SESSION_FILE, ("game", "ingest_version"))
             for uid, folder in layout.readable_session_dirs(paths).items()
         }
-        return {uid: values[0] for uid, values in found.items() if values}
+        return {
+            uid: ((columns.get("game") or [None])[0] or GAME_F1_23, versions[0])
+            for uid, columns in found.items()
+            if (versions := columns.get("ingest_version"))
+        }
 
     return read_retrying(read)
 
@@ -421,17 +426,24 @@ def _recording_ids(paths: Paths, session_uid: str, folder: Path) -> set[str]:
 
 def _column(paths: Paths, session_uid: str, folder: Path, filename: str, name: str) -> list:
     """One column of a session's file, or an empty list if it can't be read."""
+    return _columns(paths, session_uid, folder, filename, [name]).get(name, [])
+
+
+def _columns(
+    paths: Paths, session_uid: str, folder: Path, filename: str, names: Iterable[str]
+) -> dict[str, list]:
+    """Those of these columns that a session's file has, or none if it can't be read."""
     file = file_in(paths, session_uid, folder, filename)
     if file is None:
-        return []
+        return {}
     try:
         # Not `read_table`: its first use loads pandas, which takes longer than all the rest.
         with pq.ParquetFile(file) as parquet:
-            return parquet.read(columns=[name]).column(name).to_pylist()
+            return parquet.read(columns=list(names)).to_pydict()
     except (FileNotFoundError, PermissionError):
         raise  # replaced meanwhile: the caller reads again
     except (OSError, KeyError, pa.ArrowException):
-        return []
+        return {}
 
 
 def find_path(paths: Paths, session_uid: str) -> Path:

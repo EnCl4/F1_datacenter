@@ -4,7 +4,17 @@ All notable changes to this project. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
-## [0.3.0] - 2026-12-31
+### Added
+- The library shows races of Assetto Corsa: the place at the start, after each lap and at the finish, and each pit stop with its time in the box and its tyres. Races that were recorded before appear by themselves. Races limited by time still wait (013).
+
+### Changed
+- The library processes all drives of Assetto Corsa once more, in the background, at the first start after this change. Drives of F1 23 stay as they are (013).
+
+### Fixed
+- Some practices of Assetto Corsa showed a tyre change on lap 1 that never happened. So the tyre temperatures and pressures of that lap were wrong, and the next lap was a new stint (013).
+- The Lap page says so if a lap has no point on the track, instead of showing empty charts (013).
+
+## [0.3.0] - 2027-01-01
 
 Third version: features 011 and 012. The app records two games.
 

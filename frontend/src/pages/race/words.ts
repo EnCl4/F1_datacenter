@@ -2,7 +2,7 @@
  * What the Race page writes and draws from the server's answer (design 4.2): it chooses
  * and words the server's numbers. No JSX here: `npm test` loads this file.
  */
-import type { LapRow, RaceCar, RaceEvent, RaceResult, TyreSetRow } from "../../api.ts";
+import type { Drive, LapRow, RaceCar, RaceEvent, RaceResult, StintRow, TyreSetRow } from "../../api.ts";
 import type { LapRun } from "../../draw/LapChart.tsx";
 import { celsius, lapTime, MISSING, ordinal, plural, seconds } from "../../format.ts";
 
@@ -68,24 +68,82 @@ export function headline(race: RaceResult): { title: string; sub: string } {
 export const OTHERS_NOT_RECORDED =
   "The other cars of Assetto Corsa aren't recorded, so there are no gaps and no lap times of theirs.";
 
-/** The laps on which you went into your pit box. The game counts the times you did. */
-export const pitStopLaps = (laps: readonly LapRow[]): number[] =>
-  laps
-    .filter((lap, i) => (lap.num_pit_stops ?? 0) > (laps[i - 1]?.num_pit_stops ?? 0))
-    .map((lap) => lap.lap_number);
+/** The laps on which you went into your pit box, and how often. The game counts the times. */
+const stopsOn = (laps: readonly LapRow[]) =>
+  laps.flatMap((lap, i) => {
+    const count = (lap.num_pit_stops ?? 0) - (laps[i - 1]?.num_pit_stops ?? 0);
+    return count > 0 ? [{ lap, count }] : [];
+  });
 
-export function ownHeadline(laps: readonly LapRow[]): { title: string; sub: string } {
+/** The lap on which a race was left: the unfinished one, else the one after the last. */
+function lapLeft(laps: readonly LapRow[]): number {
+  const last = laps.at(-1);
+  if (!last) return 1;
+  return last.lap_time_ms === null ? last.lap_number : last.lap_number + 1;
+}
+
+export function ownHeadline(
+  drive: Pick<Drive, "start_position" | "ended_naturally">,
+  laps: readonly LapRow[],
+): { title: string; sub: string } {
   const last = laps.filter((lap) => lap.lap_time_ms !== null).at(-1);
-  const title = !last
-    ? "No lap of this race was finished."
-    : last.car_position
-      ? `You were ${ordinal(last.car_position)} after lap ${last.lap_number}.`
-      : `The recording ends after lap ${last.lap_number}.`;
-  const pits = pitStopLaps(laps);
-  const sub = pits.length
-    ? `${plural(pits.length, "pit stop")}, on ${pits.length > 1 ? "laps" : "lap"} ${list(pits)}.`
-    : "No pit stop.";
-  return { title, sub };
+  const start = drive.start_position || null;
+  const place = last?.car_position || null;
+  const noStart = "Your place at the start is not available.";
+  const told: string[] = [];
+  let title: string;
+
+  if (!drive.ended_naturally) {
+    title = `You left the race on lap ${lapLeft(laps)}.`;
+    told.push(start ? `You started ${ordinal(start)}.` : noStart);
+    if (last) {
+      told.push(
+        place
+          ? `You were ${ordinal(place)} after lap ${last.lap_number}.`
+          : `Your place after lap ${last.lap_number} is not available.`,
+      );
+    }
+  } else if (place) {
+    title = `You finished ${ordinal(place)}${start ? `, from ${ordinal(start)} on the grid` : ""}.`;
+    if (!start) told.push(noStart);
+  } else {
+    title = "You finished the race.";
+    told.push("Your place at the finish is not available.", start ? `You started ${ordinal(start)}.` : noStart);
+  }
+
+  const stops = stopsOn(laps);
+  const pits = stops.map((stop) => stop.lap.lap_number);
+  told.push(
+    pits.length
+      ? `${plural(stops.reduce((all, stop) => all + stop.count, 0), "pit stop")}, on ${pits.length > 1 ? "laps" : "lap"} ${list(pits)}.`
+      : "No pit stop.",
+  );
+  return { title, sub: told.join(" ") };
+}
+
+/** The tyres before and after a stop. The lap of a change is the last one of the old stint. */
+function tyresOfStop(lap: LapRow, stints: readonly StintRow[]): string {
+  const before = stints.find((s) => s.stint_index === lap.stint_index)?.tyre_visual_compound_name;
+  if (!before) return "The tyres are not available.";
+  // The new stint has no lap if the race ended on the lap of the stop.
+  const after = stints.find((s) => s.start_lap === lap.lap_number + 1);
+  if (!after) return `Same tyres: ${before}.`;
+  return `Tyre before: ${before}. Tyre after: ${after.tyre_visual_compound_name || "not available"}.`;
+}
+
+/** Each stop once: its lap, the time in the box and the tyres. */
+export function ownStops(
+  laps: readonly LapRow[],
+  stints: readonly StintRow[],
+): { lap: number; text: string }[] {
+  return stopsOn(laps).map(({ lap, count }) => {
+    const many = count > 1 ? `${count} stops, ` : "";
+    const time =
+      lap.pit_box_ms == null
+        ? "the time in the box wasn't recorded"
+        : `${seconds(lap.pit_box_ms, 1)} s in the box${count > 1 ? " together" : ""}`;
+    return { lap: lap.lap_number, text: `Lap ${lap.lap_number}: ${many}${time}. ${tyresOfStop(lap, stints)}` };
+  });
 }
 
 /** Where a car ended up against you, in words. "" for your own car. */

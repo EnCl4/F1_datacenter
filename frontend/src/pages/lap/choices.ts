@@ -179,3 +179,12 @@ export function offTrackWords(places: readonly ExcursionRow[]): string {
   });
   return `${told.join("; ")}.`;
 }
+
+export const NO_POINT = "This lap has no point on the track, so it has no charts.";
+
+/**
+ * `false` for a lap without a point on the track, as when the car never moved: its trace is
+ * empty or has no values, so there is nothing to draw (feature 013, R7.1).
+ */
+export const onTrack = (trace: { channels: { speed_kph: readonly (number | null)[] } }): boolean =>
+  trace.channels.speed_kph.filter((v) => v !== null).length > 1;

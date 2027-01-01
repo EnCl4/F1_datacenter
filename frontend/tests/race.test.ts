@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { LapRow, RaceCar, RaceResult } from "../src/api.ts";
+import type { LapRow, RaceCar, RaceResult, StintRow } from "../src/api.ts";
 import * as words from "../src/pages/race/words.ts";
 
 /** A car and a race made for the test. */
@@ -141,17 +141,81 @@ test("tyre sets by compound", () => {
   );
 });
 
-test("a race of Assetto Corsa: your place and your pit stops", () => {
-  const lap = (lap_number: number, num_pit_stops: number, lap_time_ms: number | null = 80_000) =>
-    ({ lap_number, num_pit_stops, lap_time_ms, car_position: 3 }) as LapRow;
-  const laps = [lap(1, 0), lap(2, 0), lap(3, 1), lap(4, 1), lap(5, 2), lap(6, 2, null)];
-  assert.deepEqual(words.pitStopLaps(laps), [3, 5]);
-  assert.deepEqual(words.ownHeadline(laps), {
-    title: "You were 3rd after lap 5.",
-    sub: "2 pit stops, on laps 3 and 5.",
-  });
-  assert.deepEqual(words.ownHeadline([lap(1, 0, null)]), {
-    title: "No lap of this race was finished.",
+// A race of Assetto Corsa: only your own car.
+
+const lap = (lap_number: number, more: Partial<LapRow> = {}) =>
+  ({ lap_number, lap_time_ms: 80_000, car_position: 3, num_pit_stops: 0, stint_index: 0, ...more }) as LapRow;
+const stint = (stint_index: number, start_lap: number, num_laps: number, tyre: string) =>
+  ({
+    stint_index,
+    start_lap,
+    end_lap: num_laps ? start_lap + num_laps - 1 : null,
+    num_laps,
+    tyre_visual_compound_name: tyre,
+  }) as StintRow;
+const finished = { start_position: 12, ended_naturally: true };
+const left = { start_position: 12, ended_naturally: false };
+
+test("a finished race says the places at the start and the finish, without a stop", () => {
+  const laps = [lap(1, { car_position: 2 }), lap(2, { car_position: 1 })];
+  assert.deepEqual(words.ownHeadline(finished, laps), {
+    title: "You finished 1st, from 12th on the grid.",
     sub: "No pit stop.",
   });
+  assert.deepEqual(words.ownStops(laps, [stint(0, 1, 2, "Soft")]), []);
+});
+
+test("a race left early says on which lap", () => {
+  const unfinished = [lap(1), lap(2), lap(3), lap(4, { lap_time_ms: null })];
+  assert.deepEqual(words.ownHeadline(left, unfinished), {
+    title: "You left the race on lap 4.",
+    sub: "You started 12th. You were 3rd after lap 3. No pit stop.",
+  });
+  assert.equal(words.ownHeadline(left, [lap(1), lap(2)]).title, "You left the race on lap 3.");
+  assert.equal(words.ownHeadline(left, []).title, "You left the race on lap 1.");
+});
+
+test("a place that isn't known is said, never written as 0", () => {
+  assert.deepEqual(words.ownHeadline({ start_position: null, ended_naturally: true }, [lap(1)]), {
+    title: "You finished 3rd.",
+    sub: "Your place at the start is not available. No pit stop.",
+  });
+  assert.deepEqual(words.ownHeadline(finished, [lap(1, { car_position: 0 })]), {
+    title: "You finished the race.",
+    sub: "Your place at the finish is not available. You started 12th. No pit stop.",
+  });
+  assert.equal(
+    words.ownHeadline({ ended_naturally: false }, [lap(1, { car_position: 0 })]).sub,
+    "Your place at the start is not available. Your place after lap 1 is not available. No pit stop.",
+  );
+});
+
+test("a stop with a change of tyres, and one without", () => {
+  const laps = [
+    lap(1),
+    lap(2, { num_pit_stops: 1, pit_box_ms: 31_240 }),
+    lap(3, { num_pit_stops: 1, stint_index: 1 }),
+    lap(4, { num_pit_stops: 2, pit_box_ms: 5_000, stint_index: 1 }),
+    lap(5, { num_pit_stops: 2, stint_index: 1 }),
+  ];
+  assert.deepEqual(words.ownStops(laps, [stint(0, 1, 2, "Medium"), stint(1, 3, 3, "Soft")]), [
+    { lap: 2, text: "Lap 2: 31.2 s in the box. Tyre before: Medium. Tyre after: Soft." },
+    { lap: 4, text: "Lap 4: 5.0 s in the box. Same tyres: Soft." },
+  ]);
+  assert.equal(words.ownHeadline(finished, laps).sub, "2 pit stops, on laps 2 and 4.");
+});
+
+test("a stop on the last lap has its tyres from the stint without a lap", () => {
+  const laps = [lap(1), lap(2, { num_pit_stops: 1, pit_box_ms: 31_240 })];
+  assert.deepEqual(words.ownStops(laps, [stint(0, 1, 2, "Medium"), stint(1, 3, 0, "Soft")]), [
+    { lap: 2, text: "Lap 2: 31.2 s in the box. Tyre before: Medium. Tyre after: Soft." },
+  ]);
+});
+
+test("a stop without a time or without tyres says so", () => {
+  const laps = [lap(1, { num_pit_stops: 1, pit_box_ms: null })];
+  assert.equal(
+    words.ownStops(laps, [])[0].text,
+    "Lap 1: the time in the box wasn't recorded. The tyres are not available.",
+  );
 });

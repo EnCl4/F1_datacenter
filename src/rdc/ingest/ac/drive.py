@@ -1,4 +1,5 @@
-"""One pass over the recordings of an Assetto Corsa drive (feature 012, design 5.2 and 5.3).
+"""One pass over the recordings of an Assetto Corsa drive (feature 012, design 5.2 and 5.3;
+races: feature 013, design 5.1).
 
 The game shows its current values and nothing else: no list of laps and no events. So a lap,
 its sectors and a tyre change are found where a value changes. Four things measured on the
@@ -13,6 +14,16 @@ test drive decide how:
 * **No car yet.** For the first 0.23 s all values of the car are 0. A tyre without pressure
   shows such a copy, and none of its values is used.
 * **A pause** stops the lap clock and the car, so its copies change nothing.
+
+Measured on the first race:
+
+* **The time left** is infinite until 10 s before the start.
+* **The finish** is the copy in which the finished laps reach the laps of the race. The game goes
+  on afterwards, also into the pits, but nothing of that belongs to the race.
+* **The place** changed at the line, in the copy with the new number of finished laps.
+* **Tyre wear** also gets better while driving: on a new slick from 0.5 % to 0 during the first
+  laps. So better wear doesn't show a change of tyres. A new set does: its four values are the
+  same. The name of the tyre follows one copy later.
 
 A drive can have several recordings, because the recorder was started again. They are fed in
 order. The number of the copy and the seconds of driving begin again in each, so only the
@@ -31,10 +42,12 @@ import numpy as np
 
 from rdc.capture.loss import CopyMeter
 from rdc.capture.rawlog import Record
+from rdc.ingest.ac.sessions import session_category
 from rdc.ingest.car import MERGE_GAP_M, WHEELS
 from rdc.ingest.sessionizer import LATE_START_SECONDS, RecordingPart
 from rdc.ingest.traces import GAP_THRESHOLD_M, TraceBuilder
 from rdc.wire.ac import Copy, FileCodec, Graphics, Physics, SavedFile, StateCodec, Static
+from rdc.wire.f1_2023.enums import RACE
 from rdc.wire.header import AC_COPY, AC_FILE, AC_FORMAT, AC_STATE, decode_header
 from rdc.wire.registry import Registry, default_registry
 
@@ -43,6 +56,14 @@ HOLE_MS = 1000
 the track that was measured is 2 s, so a shorter one hardly hides anything."""
 
 ALL_WHEELS = 4
+
+SAME_WEAR = 0.002
+"""The four wear values of a new set are no further apart than this."""
+WEAR_JUMP = 0.01
+"""More than wear changes from one copy to the next while driving: at most 0.0017."""
+WEAR_RISE = 0.5
+"""How much better the wear of one set got while driving, at most. A rise above it while nothing
+was recorded is another set."""
 
 #: Values that move whenever a car drives, one for each wheel. One that stays the same during
 #: the whole drive isn't simulated for this car (R5.6). Measured: the brake temperature.
@@ -103,6 +124,8 @@ class DrivenLap:
     pit_lane: bool = False
     pit_stops: int = 0
     """Of the whole drive, up to the end of this lap."""
+    pit_box_ms: int | None = None
+    """In a race: the time in the pit box, of the stops that began on this lap."""
 
     off_track_ms: int = 0
     off_track: list[OffTrack] = field(default_factory=list)
@@ -121,6 +144,9 @@ class DrivenLap:
     tyre_age: int | None = None
     """At the start of the lap."""
     tyre_change: bool = False
+    """During this lap."""
+    new_tyres: bool = False
+    """Changed while nothing was recorded, and already there when this lap was first seen."""
     wear_start: list[float] | None = None
     wear_end: list[float] | None = None
     fuel_start: float | None = None
@@ -176,13 +202,19 @@ class AcDrive:
         self.files: dict[str, bytes] = {}
         self.laps: dict[int, DrivenLap] = {}
         self.first: Graphics | None = None
-        """The first copy. Only what isn't old in it is used: session, wind and time left."""
+        """The first copy. Only what isn't old in it is used: session, number of laps and wind."""
+        self.finished = False
+        """A race reached its last lap. Every copy after that was ignored."""
+        self.start_position: int | None = None
+        """In a race: the place before its first lap ended."""
         self.started_late = False
         self.driven_s = 0.0
         self.time_left_ms = 0.0
         self.conditions: list[Conditions] = []
         self.moves: set[str] = set()
         """Those of ``MOVING`` that did."""
+        self.compound: str | None = None
+        """The name of the tyres in the last copy with a car."""
 
         self._lap: DrivenLap | None = None
         self._aside: DrivenLap | None = None
@@ -193,8 +225,13 @@ class AcDrive:
         self._open: OffTrack | None = None
         self._in_box: bool | None = None
         self._pit_stops = 0
+        self._stop: tuple[DrivenLap, float] | None = None
+        """The lap on which the current stop began, and when in seconds of driving."""
         self._tyre_age: int | None = None
         self._car: Physics | None = None
+        self._car_s = 0.0
+        """The seconds of driving when it was seen."""
+        self._left_at_start = math.inf
         self._first_values: dict[str, list[float]] = {}
         self._frame = 0
 
@@ -254,6 +291,8 @@ class AcDrive:
     # ------------------------------------------------------------------ copies
 
     def _on_copy(self, copy: Copy) -> None:
+        if self.finished:
+            return
         physics, graphics = copy
         if self.first is None:
             self.first = graphics
@@ -263,10 +302,14 @@ class AcDrive:
         elif graphics.current_time_ms < self._lap.clock_ms - HOLE_MS:
             self._start_lap_again(graphics)
 
-        left = self.first.session_time_left - graphics.session_time_left
+        if not math.isfinite(self._left_at_start):  # before the start of a race
+            self._left_at_start = graphics.session_time_left
+        before_s, left = self.driven_s, self._left_at_start - graphics.session_time_left
         if math.isfinite(left):
             self.driven_s = left / 1000
             self.time_left_ms = graphics.session_time_left
+        if self.finished:
+            return
 
         # A car without pressure in any tyre isn't there yet.
         car = physics if any(physics.tyre_pressure) else None
@@ -275,7 +318,7 @@ class AcDrive:
             distance = None
         self._on_clock(graphics)
         self._on_sector(graphics, distance)
-        self._on_pit(graphics)
+        self._on_pit(graphics, unseen=self._is_hole(before_s))
         if car is not None:
             self._on_car(car, graphics)
         self._on_off_track(car is not None and car.tyres_out == ALL_WHEELS, distance)
@@ -283,7 +326,14 @@ class AcDrive:
             self._on_sample(car, graphics, distance)
         self._distance = distance
         if car is not None:
-            self._car = car
+            self._car, self._car_s = car, self.driven_s
+
+    def _is_hole(self, since_s: float) -> bool:
+        return (self.driven_s - since_s) * 1000 > HOLE_MS
+
+    @property
+    def is_race(self) -> bool:
+        return self.first is not None and session_category(self.first.session) == RACE
 
     def _begin(self, graphics: Graphics) -> None:
         """The drive starts with this copy."""
@@ -291,14 +341,23 @@ class AcDrive:
         self.started_late = (
             self._laps_done > 0 or graphics.current_time_ms > LATE_START_SECONDS * 1000
         )
-        self._in_box, self._pit_stops = None, 0
+        self._in_box, self._pit_stops, self._stop = None, 0, None
+        self.start_position = None
+        if self.is_race and self._laps_done == 0:  # later, it's the place after a lap
+            self.start_position = graphics.position or None
         self._car, self._tyre_age = None, None
         self._distance, self._was_off, self._open = None, False, None
         self.conditions.clear()
         if self._laps_done > 0 and graphics.last_time_ms > 0:
             # The lap before the recording: the game still shows its time.
             self._finish(DrivenLap(self._laps_done), graphics)
-        self._new_lap(graphics)
+        self._next_lap(graphics)
+
+    def _next_lap(self, graphics: Graphics) -> None:
+        """None follows the last one of a race."""
+        self.finished = self.is_race and 0 < self.first.number_of_laps <= self._laps_done
+        if not self.finished:
+            self._new_lap(graphics)
 
     def _new_lap(self, graphics: Graphics) -> None:
         self._lap = DrivenLap(
@@ -339,11 +398,13 @@ class AcDrive:
             self._release(lap)
             lap = DrivenLap(done)
         self._finish(lap, graphics)
+        if self.is_race:
+            lap.position = graphics.position or lap.position
         if self._tyre_age is not None:
             self._tyre_age += done - self._laps_done
         self._laps_done = done
         self._aside = None
-        self._new_lap(graphics)
+        self._next_lap(graphics)
 
     def _finish(self, lap: DrivenLap, graphics: Graphics) -> None:
         """This lap ended at the line that was just crossed, so the last times are its own."""
@@ -402,11 +463,20 @@ class AcDrive:
                 lap.sector_starts[sector] = round(distance, 1)
         lap.sector = sector
 
-    def _on_pit(self, graphics: Graphics) -> None:
+    def _on_pit(self, graphics: Graphics, *, unseen: bool) -> None:
+        """``unseen``: nothing was recorded just before this copy, so a stop that began or ended
+        meanwhile has no time."""
         lap = self._lap
         in_box = bool(graphics.is_in_pit)
         if in_box and self._in_box is False:
             self._pit_stops += 1
+            self._stop = (lap, self.driven_s) if self.is_race and not unseen else None
+        elif not in_box and self._stop is not None:
+            began_on, since_s = self._stop
+            self._stop = None
+            if not unseen:
+                stopped_ms = round(1000 * (self.driven_s - since_s))
+                began_on.pit_box_ms = (began_on.pit_box_ms or 0) + stopped_ms
         self._in_box = in_box
         lap.pit_box |= in_box
         lap.pit_lane |= bool(graphics.is_in_pit_lane)
@@ -430,14 +500,15 @@ class AcDrive:
     def _on_car(self, car: Physics, graphics: Graphics) -> None:
         lap, before = self._lap, self._car
         wear = [100.0 - left for left in car.tyre_wear]
-        changed = before is not None and any(
-            now > then for now, then in zip(car.tyre_wear, before.tyre_wear, strict=True)
-        )
+        compound = graphics.text("tyre_compound").strip() or self.compound
+        changed = before is not None and self._other_tyres(car, before, compound, graphics)
+        self.compound = compound
         if before is None and not self.started_late:
             self._tyre_age = 0
         if changed:
             lap.tyre_change |= lap.has_car
             # Changed while nothing was recorded: nobody knows on which lap.
+            lap.new_tyres |= not lap.has_car
             self._tyre_age = 0 if lap.has_car else None
 
         if not lap.has_car:
@@ -469,6 +540,20 @@ class AcDrive:
             self.conditions.append(
                 Conditions(self.driven_s, lap.number, car.air_temp, car.road_temp)
             )
+
+    def _other_tyres(
+        self, car: Physics, before: Physics, compound: str | None, graphics: Graphics
+    ) -> bool:
+        """Tyres are changed in the pit box only (design 013, D5). If the change itself wasn't
+        recorded, another name shows it, or wear that got better than it does while driving."""
+        now, then = car.tyre_wear[:], before.tyre_wear[:]
+        better = [new - old for new, old in zip(now, then, strict=True)]
+        renamed = self.compound is not None and compound != self.compound
+        if graphics.is_in_pit:
+            new_set = max(now) - min(now) <= SAME_WEAR and max(map(abs, better)) > WEAR_JUMP
+            if renamed or new_set:
+                return True
+        return self._is_hole(self._car_s) and (renamed or max(better) > WEAR_RISE + WEAR_JUMP)
 
     def _past_the_line(self, distance: float) -> bool:
         """True if this place belongs to the next lap, although this one isn't finished yet.
@@ -536,7 +621,9 @@ class AcDrive:
     @property
     def ended_naturally(self) -> bool:
         """A practice without a time limit has no end but the driver's. With one, the time left
-        says whether it had run out."""
+        says whether it had run out. A race ends at its finish."""
+        if self.is_race:
+            return self.finished
         return self.time_left_ms <= 0
 
     def ended_at(self) -> datetime:

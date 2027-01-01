@@ -37,7 +37,7 @@ import pyarrow.parquet as pq
 
 from rdc.capture.rawlog import RawLogError, iter_records
 from rdc.config import Paths
-from rdc.ingest import INGEST_VERSION
+from rdc.ingest import INGEST_VERSIONS
 from rdc.ingest.ac import builder as ac
 from rdc.ingest.ac.drive import AcDrive
 from rdc.ingest.ac.sessions import packet_format, what_waits
@@ -45,7 +45,7 @@ from rdc.ingest.compress import ZST_SUFFIX, compress_log, is_compressed, open_ra
 from rdc.ingest.laps import build
 from rdc.ingest.sessionizer import RawSession, Sessionizer
 from rdc.ingest.traces import merge
-from rdc.models import IngestResult, Recording
+from rdc.models import GAME_ASSETTO_CORSA, GAME_F1_23, IngestResult, Recording
 from rdc.store import catalog, journal, layout
 from rdc.store.lock import WriteLockBusy, write_lock
 from rdc.store.recorder import is_gone, recorder_status
@@ -298,6 +298,7 @@ def _recordings_of(
     look like a new recording, and the session would be rebuilt, on every run.
     """
     parts = {part.index: part for part in raw.parts}
+    game = GAME_ASSETTO_CORSA if raw.packet_format == AC_FORMAT else GAME_F1_23
     ingested_at = datetime.now(UTC).isoformat()
     recordings: list[Recording] = []
     for index, log_path in enumerate(logs):
@@ -319,7 +320,7 @@ def _recordings_of(
                 unknown_packets=unknown_per_log[index],
                 compressed=is_compressed(log_path),
                 starred=False,
-                ingest_version=INGEST_VERSION,
+                ingest_version=INGEST_VERSIONS[game],
                 ingested_at=ingested_at,
             )
         )
@@ -490,11 +491,17 @@ def run_ingest(
 class _Known:
     """What the library holds, and what is being recorded, when the run starts."""
 
-    versions: dict[str, str]
+    versions: dict[str, tuple[str, str]]
+    """Session uid -> its game and its ingest version."""
     stored: dict[str, set[str]]
     live_uid: str | None
     waiting: frozenset[str]
     """Those listed as drives that this version can't show yet."""
+
+    def is_current(self, uid: str) -> bool:
+        """Whether this version of the program built it, by the version of its game."""
+        game, version = self.versions.get(uid, (None, None))
+        return version is not None and version == INGEST_VERSIONS.get(game)
 
 
 _CURRENT, _LIVE, _SHRINKS = "current", "being recorded", "would shrink"
@@ -506,7 +513,7 @@ def _why_not_built(group: list[Path], known: _Known, *, force: bool) -> str | No
     uid = session_uid_for(group[0])
     ids = {recording_id_for(path) for path in group}
     stored = known.stored.get(uid, set())
-    if not force and known.versions.get(uid) == INGEST_VERSION and ids <= stored:
+    if not force and known.is_current(uid) and ids <= stored:
         return _CURRENT
     if uid == known.live_uid:
         return _LIVE

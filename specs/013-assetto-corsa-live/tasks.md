@@ -41,14 +41,14 @@
 - At the same time, each task works in its own copy of the code. The main session joins them.
 
 ## Step A: races in the library
-### [~] T1. Race rules and builder
+### [x] T1. Race rules and builder
 - **Do:** the rules of design §5.1, the two columns, the version of processing for each game
 - **Files:** `ingest/ac/drive.py`, `builder.py`, `sessions.py`; `ingest/pipeline.py`, `ingest/__init__.py`, `store/schema.py`, `store/catalog.py`, `analysis/library.py`, `models.py`; their tests
 - **Read:** design D5, D6, §4.5, §5.1, §10
 - **Done when:** R1.1 to R1.10 of verification §2.1 pass, and no F1 23 drive is processed again
 - **Req:** R1.1 to R1.10
 
-### [ ] T2. Race page and Lap page
+### [x] T2. Race page and Lap page
 - **Do:** start, finish, stops and "wasn't finished" on the Race page; the sentence instead of empty charts
 - **Files:** `frontend/src/pages/Race.tsx`, `pages/race/`, the Lap page; their tests
 - **Read:** design §3 step A, §4.5, §5.1
@@ -57,11 +57,11 @@
 
 - In the same commit: the date of 0.3.0 in `CHANGELOG.md` becomes 2027-01-01
 
-### [ ] Join, review, all tests, commit message
+### [x] Join, review, all tests, commit message
 **Gate:** Enzo sees his race in the library, then approves the commit
 
 ## Step B: wheel and live page
-### [~] T3. Vault proposal
+### [x] T3. Vault proposal (vault `09077da`)
 - **Do:** the second proposal, design §9
 - **Files:** the vault only, on a branch of its own
 - **Read:** design §1, §4, §9
@@ -70,14 +70,14 @@
 
 **Gate:** Enzo approves the new branch, then the proposal, before any code of step B
 
-### [ ] T4. Pass on, and choice of the game
+### [~] T4. Pass on, and choice of the game
 - **Do:** forward each record; `GameSwitch`; order of the frames; larger buffers
 - **Files:** `capture/memory.py`, `capture/recorder.py` (only what §5.2 names), `live/switch.py`, `live/service.py`, `live/replay.py`; their tests
 - **Read:** design D2 to D4, §4.1, §4.2, §5.2, §5.3; `wheel-interface.md` §6
 - **Done when:** R2.1, R2.9 to R2.12, R6.1, Q3, Q6 and Q7 pass, with a made-up engine
 - **Req:** R2.1, R2.9 to R2.12, R6.1, Q1, Q3, Q6, Q7
 
-### [ ] T5. Engine, reference lap and wheel frames
+### [~] T5. Engine, reference lap and wheel frames
 - **Do:** `AcEngine`, the best earlier lap, the new fields of the frames, the protocol page
 - **Files:** `live/ac/engine.py`, `live/ac/reference.py`, `live/frames.py`, `live/engine.py` (only `game` and `driving`), `live/protocol_doc.py`, the protocol pages; their tests
 - **Read:** design D1, §4.2, §5.4; `wheel-interface.md`

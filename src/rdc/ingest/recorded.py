@@ -41,6 +41,7 @@ from rdc.store import layout
 from rdc.wire import f1_2023  # noqa: F401  registers the codecs
 from rdc.wire.ac import CopyCodec, Graphics, StateCodec, Static
 from rdc.wire.ac.settings import UI_TRACK
+from rdc.wire.f1_2023.enums import RACE
 from rdc.wire.f1_2023.session import SessionData
 from rdc.wire.f1_2023.session_history import SessionHistoryData
 from rdc.wire.header import (
@@ -66,6 +67,9 @@ END_BYTES = (8 << 20, 64 << 20)
 
 AC_END_BYTES = (1 << 18, 8 << 20)
 """The same for Assetto Corsa, where a copy has about 1 kB and nothing is written in menus."""
+
+AC_GRID_BYTES = 32 << 20
+"""How far the start of a race is looked for: about 9 minutes on the grid."""
 
 
 RECORDS_IN_A_ROW = 4
@@ -505,6 +509,26 @@ def _ac_start_of(file: _File, uid: int, strict: bool) -> _AcStart:
     return start
 
 
+def _ac_left_at_start(file: _File, uid: int, strict: bool) -> float:
+    """The time left in the first copy that has one: before the start of a race it is infinite."""
+    with _as_far_as_possible(strict), _open(file) as handle:
+        read_file_header(handle)
+        rest, read = b"", 0
+        while read < AC_GRID_BYTES and (block := handle.read(START_BYTES)):
+            read += len(block)
+            data, used = rest + block, 0
+            for payload in _records(data, 0):
+                used += RECORD_HEADER.size + len(payload)
+                header = decode_header(payload)
+                if header.packet_id != AC_COPY or header.session_uid != uid:
+                    continue
+                copy = _ac_decode(header, payload)
+                if copy and math.isfinite(copy.graphics.session_time_left):
+                    return copy.graphics.session_time_left
+            rest = data[used:]
+    return math.inf
+
+
 def _ac_end_of(file: _File, uid: int, strict: bool) -> Graphics | None:
     """The last copy of a recording."""
     with _as_far_as_possible(strict):
@@ -525,12 +549,14 @@ def _from_ac_recordings(uid: int, files: list[_File], strict: bool) -> dict:
     """As ``ac.drive`` and ``ac.builder``: the length is what the time left fell by, and a
     finished lap has a time. Also a drive of a type that waits (spec 012, D9)."""
     # Not at the top: it loads zstandard, which only some recordings of F1 23 need.
-    from rdc.ingest.ac.sessions import UNKNOWN_SESSION, session_name
+    from rdc.ingest.ac.sessions import UNKNOWN_SESSION, session_category, session_name
 
     static: Static | None = None
     ui_track = b""
     first: Graphics | None = None
     last: Graphics | None = None
+    left = math.inf
+    """The time left at the start."""
     timed: set[int] = set()
     done = 0
     """The most laps that a copy has shown as finished."""
@@ -543,6 +569,10 @@ def _from_ac_recordings(uid: int, files: list[_File], strict: bool) -> dict:
         if start.first is None:
             continue
         first = first or start.first
+        if not math.isfinite(left):
+            left = start.first.session_time_left
+            if not math.isfinite(left):
+                left = _ac_left_at_start(file, uid, strict)
         last = _ac_end_of(file, uid, strict) or start.first
         before = start.first.completed_laps
         # The lap before the recording: the game still shows its time.
@@ -557,12 +587,22 @@ def _from_ac_recordings(uid: int, files: list[_File], strict: bool) -> dict:
         values["track_id"] = track_number(track, track_layout)
         values["track_name"] = track_name(ui_track, track, track_layout)
     if first is not None:
-        seconds = (first.session_time_left - last.session_time_left) / 1000
+        seconds = (left - last.session_time_left) / 1000
+        race_laps = first.number_of_laps if session_category(first.session) == RACE else 0
+        finished = 0 < race_laps <= done
+        if finished:
+            # What the driver does after the finish isn't part of the race (feature 013). The
+            # lap clock counts from there. Of more laps after it, only the last one is known.
+            seconds -= last.current_time_ms / 1000
+            if done > race_laps:
+                seconds -= max(0, last.last_time_ms) / 1000
+            timed = {lap for lap in timed if lap <= race_laps}
+            done = race_laps
         values["session_type"] = first.session
         values["session_type_name"] = session_name(first.session)
         values["duration_s"] = round(max(0.0, seconds), 1) if math.isfinite(seconds) else 0.0
         values["full_laps"] = len(timed)
-        values["last_lap"] = done + 1
+        values["last_lap"] = done if finished else done + 1
     return values
 
 

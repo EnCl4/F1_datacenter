@@ -199,7 +199,8 @@ AC_CLEAN = {
         ({"lap_time_ms": 0}, "incomplete"),
         ({"recorded": False}, "incomplete"),
         ({"recorded": False, "off_track_ms": 16}, "off_track"),
-        ({"session_category": RACE, "lap_number": 1, "off_track_ms": 16}, "off_track"),
+        ({"session_category": RACE, "lap_number": 1, "off_track_ms": 16}, "first_lap"),
+        ({"session_category": RACE, "lap_number": 1, "in_pit": True}, "pit"),
         ({"session_category": "unknown"}, None),
     ],
 )

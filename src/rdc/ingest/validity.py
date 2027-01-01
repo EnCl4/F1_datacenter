@@ -106,12 +106,12 @@ def evaluate_ac(
         return False, EXCLUSION_INCOMPLETE
     if in_pit:
         return False, EXCLUSION_PIT
+    if session_category == RACE and lap_number <= 1:
+        return False, EXCLUSION_FIRST_LAP
     if off_track_ms:
         return False, EXCLUSION_OFF_TRACK
     if not recorded:
         return False, EXCLUSION_INCOMPLETE
-    if session_category == RACE and lap_number <= 1:
-        return False, EXCLUSION_FIRST_LAP
     return True, None
 
 

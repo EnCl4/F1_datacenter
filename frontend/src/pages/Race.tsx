@@ -9,7 +9,7 @@ import { AllCars, Standings } from "./race/Cars";
 import { Events } from "./race/Events";
 import { RaceChart, type Show } from "./race/RaceChart";
 import { TyreSets } from "./race/TyreSets";
-import { headline, OTHERS_NOT_RECORDED, ownHeadline, paceWords, tyreWords } from "./race/words";
+import { headline, OTHERS_NOT_RECORDED, ownHeadline, ownStops, paceWords, tyreWords } from "./race/words";
 
 const SHOWS: [Show, string][] = [
   ["positions", "Positions"],
@@ -23,22 +23,38 @@ export function Race(props: PageProps) {
   return own ? <OwnRace {...props} /> : <FullRace {...props} />;
 }
 
-/** A race of Assetto Corsa: your place, your laps and your pit stops. */
+/** A race of Assetto Corsa: your places, your laps and your pit stops. */
 function OwnRace({ drive, go }: PageProps) {
   const answer = useAnswer(ask.laps(drive.session_uid));
+  const stints = useAnswer(ask.stints(drive.session_uid));
   return (
     <Shown answer={answer}>
       {({ items }) => {
-        const { title, sub } = ownHeadline(items);
+        const { title, sub } = ownHeadline(drive, items);
         return (
           <>
             <Head title={title} sub={sub} />
             <p style={{ marginBottom: 16 }}>{OTHERS_NOT_RECORDED}</p>
             <OwnLaps laps={items} onLap={(lap) => go({ page: "lap", lap })} />
+            <Shown answer={stints}>{(data) => <OwnStops stops={ownStops(items, data.items)} />}</Shown>
           </>
         );
       }}
     </Shown>
+  );
+}
+
+function OwnStops({ stops }: { stops: readonly { lap: number; text: string }[] }) {
+  if (!stops.length) return null;
+  return (
+    <section className="rule">
+      <h2>Pit stops</h2>
+      {stops.map((stop) => (
+        <p key={stop.lap} style={{ marginTop: 6 }}>
+          {stop.text}
+        </p>
+      ))}
+    </section>
   );
 }
 

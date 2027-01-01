@@ -68,6 +68,8 @@ SESSION_SCHEMA = pa.schema(
         ("grip", pa.float64()),
         ("wind_kmh", pa.float64()),
         ("assists_known", pa.bool_()),
+        # Feature 013, empty for F1 23.
+        ("start_position", pa.int16()),
     ]
 )
 
@@ -136,6 +138,8 @@ LAP_SCHEMA = pa.schema(
         ("tyre_wear_start_rr", pa.float64()),
         ("tyre_wear_start_fl", pa.float64()),
         ("tyre_wear_start_fr", pa.float64()),
+        # Feature 013, empty for F1 23.
+        ("pit_box_ms", pa.int32()),
     ]
 )
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { LapRow, Zone } from "../src/api.ts";
-import { firstToWorkOn, lapTimes, rankZones, sectorsOf } from "../src/pages/drive/summary.ts";
+import type { LapRow, StintRow, Zone } from "../src/api.ts";
+import { drivenStints, firstToWorkOn, lapTimes, rankZones, sectorsOf } from "../src/pages/drive/summary.ts";
 
 const zone = (number: number, usual_loss_ms: number | null) => ({ number, usual_loss_ms }) as Zone;
 
@@ -44,4 +44,10 @@ test("the sector columns are as many as the circuit's", () => {
   assert.deepEqual(f1.names, ["Sector 1", "Sector 2", "Sector 3"]);
   assert.deepEqual(f1.of(laps[0]), [1, 2, 3]);
   assert.deepEqual(sectorsOf([{ sectors_ms: null } as unknown as LapRow], true).names, []);
+});
+
+test("a stint without a lap is not named for Assetto Corsa", () => {
+  const stints = [{ num_laps: 2 }, { num_laps: 0 }] as StintRow[];
+  assert.deepEqual(drivenStints(stints, true), [stints[0]]);
+  assert.equal(drivenStints(stints, false), stints, "F1 23 stays as it is");
 });

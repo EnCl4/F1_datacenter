@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 from rdc.api.main import create_app
 from rdc.api.processing import Problem, ProcessingState
 from rdc.capture.status import STATE_RECORDING, RecorderStatus, SessionStatus, write_status
-from rdc.ingest import INGEST_VERSION
+from rdc.ingest import INGEST_VERSION, INGEST_VERSIONS
 from tests.conftest import REFERENCE_LAPS, REFERENCE_UID
 
 
@@ -35,6 +35,7 @@ def test_health(client) -> None:
     body = client.get("/api/health").json()
     assert body["status"] == "ok"
     assert body["ingest_version"] == INGEST_VERSION
+    assert body["ingest_versions"] == INGEST_VERSIONS
     assert body["sessions"] == 1
 
 

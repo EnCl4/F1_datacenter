@@ -4,7 +4,7 @@ import type { Drive, ExcursionRow, LapRow, TrackLapRow, ZonesResult } from "../s
 import { offTrackWords } from "../src/pages/lap/choices.ts";
 import {
   byLoss, changeIn, closeUp, defaultLap, direction, hasValues, inPart, isPart, lapsByDrive, minus, nameOf,
-  onlyValue, partOf, referenceOf, viewOf, zoneRows,
+  NO_POINT, onlyValue, onTrack, partOf, referenceOf, viewOf, zoneRows,
 } from "../src/pages/lap/choices.ts";
 
 const row = (lap_number: number, counts: boolean, lap_time_ms: number | null = 90000) =>
@@ -115,4 +115,12 @@ test("where the car left the track, with and without the surface", () => {
     offTrackWords([place("grass,gravel", "fl,rl", 10)]),
     "Wheels left the track at 10 m, for 40 m on grass and gravel.",
   );
+});
+
+test("a lap without a point on the track has a sentence instead of charts", () => {
+  const lap = (speed_kph: (number | null)[]) => ({ channels: { speed_kph } });
+  assert.equal(onTrack(lap([])), false);
+  assert.equal(onTrack(lap([null, null, null])), false, "the car never moved");
+  assert.equal(onTrack(lap([null, 120, 121])), true, "a lap with data keeps its charts");
+  assert.equal(NO_POINT, "This lap has no point on the track, so it has no charts.");
 });

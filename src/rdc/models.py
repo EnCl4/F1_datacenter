@@ -126,6 +126,8 @@ class Session:
     wind_kmh: float | None = None
     assists_known: bool | None = None
     """False if the game's file with the assists couldn't be read."""
+    start_position: int | None = None
+    """In a race of Assetto Corsa: the place at the start (feature 013)."""
 
     @property
     def incomplete(self) -> bool:
@@ -221,6 +223,9 @@ class Lap:
     tyre_wear_start_fl: float | None = None
     tyre_wear_start_fr: float | None = None
     """At the start of the lap; ``tyre_wear_*`` is at its end."""
+    pit_box_ms: int | None = None
+    """In a race of Assetto Corsa: the time in the pit box, of the stops that began on this lap
+    (feature 013). None also if the start or the end of the stop wasn't recorded."""
 
     def to_row(self) -> dict[str, Any]:
         return asdict(self)

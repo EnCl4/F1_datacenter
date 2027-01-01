@@ -13,7 +13,7 @@ import numpy as np
 
 from rdc.analysis.compare import LapRef
 from rdc.config import Paths
-from rdc.ingest import INGEST_VERSION
+from rdc.ingest import INGEST_VERSIONS
 from rdc.store import catalog, layout
 
 OUTLINE_EVERY_M = 32
@@ -132,12 +132,10 @@ def setups(paths: Paths) -> Row:
                 f"JOIN {catalog.SESSION_VIEW} s USING (session_uid) "
                 f"ORDER BY s.started_at DESC, session_uid, lap_number",
             )
-            old = con.execute(
-                f"SELECT session_uid FROM {catalog.SESSION_VIEW} "
-                f"WHERE ingest_version IS DISTINCT FROM ?",
-                [INGEST_VERSION],
+            stored = con.execute(
+                f"SELECT session_uid, game, ingest_version FROM {catalog.SESSION_VIEW}"
             ).fetchall()
-        return laps, [uid for (uid,) in old]
+        return laps, [uid for uid, game, version in stored if version != INGEST_VERSIONS.get(game)]
 
     laps, old = catalog.read_retrying(read)
     items = []

@@ -15,8 +15,7 @@ STATUS_REPLAY = 1
 STATUS_LIVE = 2
 STATUS_PAUSE = 3
 
-#: The only session type that was measured. The others get their names with their first
-#: checked recording (R2.8).
+#: The first session type that was measured. ``rdc.ingest.ac.sessions`` has the others.
 SESSION_PRACTICE = 0
 
 

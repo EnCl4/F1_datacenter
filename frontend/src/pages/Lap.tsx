@@ -5,7 +5,7 @@ import * as format from "../format";
 import type { PageProps } from "../App";
 import { Head } from "../parts/Head";
 import { Switch } from "../parts/Toggles";
-import { defaultLap, nameOf, referenceOf, sameLap } from "./lap/choices";
+import { defaultLap, nameOf, NO_POINT, onTrack, referenceOf, sameLap } from "./lap/choices";
 import { CompareWith } from "./lap/CompareWith";
 import { Drawn } from "./lap/Drawn";
 import { useLapView } from "./lap/load";
@@ -142,6 +142,8 @@ export function Lap({ drive, drives, address, go, setParams }: PageProps) {
         </>
       ) : !shown ? (
         <p className="m" role="status">Loading…</p>
+      ) : !onTrack(shown.lap) ? (
+        <Head title={`Lap ${shown.lap.lap_number}`} sub={NO_POINT} />
       ) : (
         <div aria-busy={loading}>
           <Drawn
