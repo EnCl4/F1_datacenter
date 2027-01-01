@@ -71,6 +71,7 @@ export function NoteButton({
       {thumb}
       <span>
         {notes[0].track_name}
+        <span className="m">{format.gameName(notes[0].game)}</span>
         <span className="m">
           {laps}
           {notes.length > 1 ? `, ${notes.length} drives` : ""}, deleted
@@ -96,7 +97,7 @@ export function NoteBox({
   return (
     <>
       <DayBox
-        title={`${first.track_name}, ${format.dayMonth(first.started_at)}: ${what}`}
+        title={`${first.track_name}, ${format.gameName(first.game)}, ${format.dayMonth(first.started_at)}: ${what}`}
         onClose={onClose}
       >
         <p className="m s">The recording and the laps are gone. Only this note is left.</p>
@@ -203,7 +204,8 @@ function RemoveNote({
     >
       <h2 id="remove-title">Remove this note?</h2>
       <p>
-        {note.track_name}, {format.sessionType(note.session_type_name).toLowerCase()},{" "}
+        {format.gameName(note.game)}, {note.track_name},{" "}
+        {format.sessionType(note.session_type_name).toLowerCase()},{" "}
         {format.dayLong(note.started_at)} at {format.clock(note.started_at)},{" "}
         {format.plural(note.full_laps, "lap")}.
       </p>

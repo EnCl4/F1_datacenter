@@ -8,17 +8,17 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-from f1dc.wire.f1_2023.car_damage import CarDamageCodec
-from f1dc.wire.f1_2023.car_status import CarStatusCodec
-from f1dc.wire.f1_2023.car_telemetry import CarTelemetryCodec
-from f1dc.wire.f1_2023.event import EventCodec
-from f1dc.wire.f1_2023.lap_data import LapDataCodec
-from f1dc.wire.f1_2023.motion import MotionCodec
-from f1dc.wire.f1_2023.participants import ParticipantsCodec
-from f1dc.wire.f1_2023.session import FORECAST_OFFSET, MARSHAL_ZONES_OFFSET, SessionCodec
-from f1dc.wire.f1_2023.session_history import SessionHistoryCodec
-from f1dc.wire.f1_2023.tyre_sets import TyreSetsCodec
-from f1dc.wire.header import HEADER, MAX_CARS
+from rdc.wire.f1_2023.car_damage import CarDamageCodec
+from rdc.wire.f1_2023.car_status import CarStatusCodec
+from rdc.wire.f1_2023.car_telemetry import CarTelemetryCodec
+from rdc.wire.f1_2023.event import EventCodec
+from rdc.wire.f1_2023.lap_data import LapDataCodec
+from rdc.wire.f1_2023.motion import MotionCodec
+from rdc.wire.f1_2023.participants import ParticipantsCodec
+from rdc.wire.f1_2023.session import FORECAST_OFFSET, MARSHAL_ZONES_OFFSET, SessionCodec
+from rdc.wire.f1_2023.session_history import SessionHistoryCodec
+from rdc.wire.f1_2023.tyre_sets import TyreSetsCodec
+from rdc.wire.header import HEADER, MAX_CARS
 
 UID = 7
 LENGTH = 5000

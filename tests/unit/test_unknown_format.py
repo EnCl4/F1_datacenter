@@ -13,8 +13,10 @@ from __future__ import annotations
 
 import pytest
 
-from f1dc.wire.f1_2023 import CODECS
-from f1dc.wire.registry import DuplicateCodecError, Registry, default_registry
+from rdc.wire import ac
+from rdc.wire.f1_2023 import CODECS
+from rdc.wire.header import AC_FORMAT
+from rdc.wire.registry import DuplicateCodecError, Registry, default_registry
 
 
 @pytest.fixture
@@ -80,6 +82,6 @@ def test_reregistering_the_same_codec_is_idempotent(registry: Registry) -> None:
     assert len(registry.known_keys()) == len(CODECS)
 
 
-def test_the_shipped_registry_knows_only_2023(registry: Registry) -> None:
-    assert default_registry.known_formats() == {2023}
-    assert len(default_registry.known_keys()) == len(CODECS)
+def test_the_shipped_registry_knows_only_f1_23_and_assetto_corsa() -> None:
+    assert default_registry.known_formats() == {AC_FORMAT, 2023}
+    assert len(default_registry.known_keys()) == len(CODECS) + len(ac.CODECS)

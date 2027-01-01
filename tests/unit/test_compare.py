@@ -9,7 +9,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
-from f1dc.analysis.compare import (
+from rdc.analysis.compare import (
     CONTEXT_FIELDS,
     CompareError,
     LapRef,
@@ -19,8 +19,8 @@ from f1dc.analysis.compare import (
     pace,
     running_gap,
 )
-from f1dc.config import Paths
-from f1dc.store import layout
+from rdc.config import Paths
+from rdc.store import layout
 from tests.conftest import REFERENCE_LAPS, REFERENCE_UID
 
 OTHER_UID = "11111111111111111111"

@@ -3,7 +3,7 @@
 ## Hard rules
 The [constitution](.specify/memory/constitution.md) is authoritative; read it before changing capture, parsers or lap comparison. Its non-negotiables, in short:
 - Raw capture is the system of record: every datagram is appended verbatim before any parsing, and raw logs are never modified.
-- The capture path never blocks. `src/f1dc/capture/` is standard-library only (enforced by `tests/contract/test_capture_isolation.py`).
+- The capture path never blocks. `src/rdc/capture/` is standard-library only (enforced by `tests/contract/test_capture_isolation.py`).
 - Parsers are dispatched on (packetFormat, packetId, packetVersion), never a hardcoded format, and each one is tested against bytes from a real capture.
 - Laps are compared on a lap-distance grid, never on time, and are never shown side by side without their comparability context.
 - Claims about game behaviour need a measurement from a real capture, not an assumption.
@@ -35,4 +35,4 @@ Follow `C:\Projects\SysDev\Standards\Study Requests.md` (when to log, rules, for
 
 ## System map (SysDev vault)
 
-Map: `C:\Projects\SysDev\Projects\F1 Data Center\F1 Data Center.md`. Follow `C:\Projects\SysDev\AGENTS.md` §5 *Change review*: read the map to understand the problem, and get Enzo's approval of a vault proposal **before writing code** that changes structure or interfaces.
+Map: `C:\Projects\SysDev\Projects\Racing Data Center\Racing Data Center.md`. Follow `C:\Projects\SysDev\AGENTS.md` §5 *Change review*: read the map to understand the problem, and get Enzo's approval of a vault proposal **before writing code** that changes structure or interfaces.

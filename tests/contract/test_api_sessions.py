@@ -15,10 +15,10 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
-from f1dc.api.main import create_app
-from f1dc.api.processing import Problem, ProcessingState
-from f1dc.capture.status import STATE_RECORDING, RecorderStatus, SessionStatus, write_status
-from f1dc.ingest import INGEST_VERSION
+from rdc.api.main import create_app
+from rdc.api.processing import Problem, ProcessingState
+from rdc.capture.status import STATE_RECORDING, RecorderStatus, SessionStatus, write_status
+from rdc.ingest import INGEST_VERSION
 from tests.conftest import REFERENCE_LAPS, REFERENCE_UID
 
 
@@ -62,15 +62,16 @@ def test_status_reflects_a_live_recorder(client, ingested) -> None:
 
 
 def test_status_without_processing(client) -> None:
-    """Feature 007, design 4.5: `f1dc serve` processes nothing, and says so."""
+    """Feature 007, design 4.5: `rdc serve` processes nothing, and says so."""
     body = client.get("/api/status").json()
     assert body["processing"] == {
         "running": False, "done": 0, "total": 0, "library_revision": 0, "problems": []
     }
     assert set(body) == {
         "recording", "state", "since", "session", "stale", "loss_pct", "free_disk_gb",
-        "message", "processing",
+        "message", "processing", "waiting",
     }
+    assert body["waiting"] == []
 
 
 def test_status_reports_the_processing(client) -> None:

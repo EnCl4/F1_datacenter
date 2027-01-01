@@ -1,6 +1,6 @@
 /**
- * A single-seater from above: a plain shape with no brand and no colours of a team. It
- * knows nothing about a game. What stands at the tyres or beside the car, and which parts
+ * A car from above, a single-seater or one with covered wheels: a plain shape with no brand
+ * and no colours of a team. It knows nothing about a game. What stands at the tyres or beside the car, and which parts
  * are marked, comes in as data.
  */
 import type { KeyboardEvent, ReactNode } from "react";
@@ -50,6 +50,8 @@ export interface Callout {
 export interface CarDrawingProps {
   /** For screen readers. */
   title: string;
+  /** A car with covered wheels. It has no parts to outline and no callouts. */
+  covered?: boolean;
   /** Without them, the tyres are plain and there is no text at them. */
   tyres?: Record<Corner, DrawnTyre>;
   chosen?: Corner;
@@ -68,11 +70,19 @@ const WHEELS: Record<Corner, { x: number; y: number; wide: number }> = {
   rr: { x: 74, y: 300, wide: 38 },
 };
 
+/** At the same height, so that the text beside them stays where it is. */
+const COVERED_WHEELS: typeof WHEELS = {
+  fl: { x: -66, y: 70, wide: 30 },
+  fr: { x: 66, y: 70, wide: 30 },
+  rl: { x: -66, y: 300, wide: 32 },
+  rr: { x: 66, y: 300, wide: 32 },
+};
+
 const BODY = { fill: "var(--line)", stroke: "var(--mut)", strokeWidth: 1.5, strokeLinejoin: "round" } as const;
 const FRONT_WING = "M0 20C-26 18-52 22-66 32L-66 50L-58 50L-56 42C-40 34-20 34 0 36Z";
 
 export function CarDrawing(props: CarDrawingProps) {
-  const { title, tyres, chosen, onChoose, callouts = [], damaged = [] } = props;
+  const { title, covered = false, tyres, chosen, onChoose, callouts = [], damaged = [] } = props;
   const [host, width] = useWidth();
   const middle = width / 2;
   const mark = (part: CarPart, shape: ReactNode) =>
@@ -90,33 +100,9 @@ export function CarDrawing(props: CarDrawingProps) {
       ) : (
         <svg width={width} height={HEIGHT} role="group" aria-label={title} style={{ display: "block" }}>
           <g transform={`translate(${middle} 6)`}>
-            <path
-              d="M-70 84L-14 98M-70 118L-17 124M70 84L14 98M70 118L17 124M-62 318L-16 310M-62 346L-14 344M62 318L16 310M62 346L14 344"
-              stroke="var(--mut)"
-              strokeWidth={3}
-            />
-            <path d={FRONT_WING} {...BODY} />
-            <path d={FRONT_WING} {...BODY} transform="scale(-1 1)" />
-            {mark("frontLeftWing", <path d={FRONT_WING} />)}
-            {mark("frontRightWing", <path d={FRONT_WING} transform="scale(-1 1)" />)}
-            <path
-              d="M-7 24C-12 60-17 96-20 136L-26 158C-44 164-54 178-54 200L-50 262C-44 296-24 318-17 366L17 366C24 318 44 296 50 262L54 200C54 178 44 164 26 158L20 136C17 96 12 60 7 24Q0 18-7 24Z"
-              {...BODY}
-            />
-            {mark("floor", <path d="M-54 262L-50 262C-44 296-24 318-17 366L-34 362ZM54 262L50 262C44 296 24 318 17 366L34 362Z" />)}
-            {mark("sidepod", <path d="M-50 182L-30 176L-28 258L-47 254ZM50 182L30 176L28 258L47 254Z" />)}
-            <path d="M-15 176C-15 154 15 154 15 176L13 212L-13 212Z" fill="var(--bg)" stroke="var(--mut)" strokeWidth={1.5} />
-            <circle cy={192} r={9} fill="var(--me)" />
-            <path d="M0 158V174M-17 206C-19 166 19 166 17 206" fill="none" stroke="var(--ink)" strokeWidth={3} />
-            <path d="M-9 222L0 214L9 222L4 350L-4 350Z" fill="var(--road)" />
-            {mark("engine", <path d="M-16 226L0 214L16 226L12 298L-12 298Z" />)}
-            {mark("gearbox", <path d="M-11 306L11 306L8 346L-8 346Z" />)}
-            {mark("diffuser", <rect x={-30} y={352} width={60} height={16} />)}
-            <rect x={-52} y={374} width={104} height={22} rx={2} {...BODY} />
-            <path d="M-52 385H52" stroke="var(--mut)" />
-            {mark("rearWing", <rect x={-52} y={374} width={104} height={22} rx={2} />)}
+            {covered ? <Covered /> : <SingleSeater mark={mark} />}
             {(Object.keys(WHEELS) as Corner[]).map((corner) => {
-              const { x, y, wide } = WHEELS[corner];
+              const { x, y, wide } = (covered ? COVERED_WHEELS : WHEELS)[corner];
               const on = chosen === corner;
               return (
                 <rect
@@ -151,6 +137,55 @@ export function CarDrawing(props: CarDrawingProps) {
         </svg>
       )}
     </div>
+  );
+}
+
+function SingleSeater({ mark }: { mark: (part: CarPart, shape: ReactNode) => ReactNode }) {
+  return (
+    <>
+      <path
+        d="M-70 84L-14 98M-70 118L-17 124M70 84L14 98M70 118L17 124M-62 318L-16 310M-62 346L-14 344M62 318L16 310M62 346L14 344"
+        stroke="var(--mut)"
+        strokeWidth={3}
+      />
+      <path d={FRONT_WING} {...BODY} />
+      <path d={FRONT_WING} {...BODY} transform="scale(-1 1)" />
+      {mark("frontLeftWing", <path d={FRONT_WING} />)}
+      {mark("frontRightWing", <path d={FRONT_WING} transform="scale(-1 1)" />)}
+      <path
+        d="M-7 24C-12 60-17 96-20 136L-26 158C-44 164-54 178-54 200L-50 262C-44 296-24 318-17 366L17 366C24 318 44 296 50 262L54 200C54 178 44 164 26 158L20 136C17 96 12 60 7 24Q0 18-7 24Z"
+        {...BODY}
+      />
+      {mark("floor", <path d="M-54 262L-50 262C-44 296-24 318-17 366L-34 362ZM54 262L50 262C44 296 24 318 17 366L34 362Z" />)}
+      {mark("sidepod", <path d="M-50 182L-30 176L-28 258L-47 254ZM50 182L30 176L28 258L47 254Z" />)}
+      <path d="M-15 176C-15 154 15 154 15 176L13 212L-13 212Z" fill="var(--bg)" stroke="var(--mut)" strokeWidth={1.5} />
+      <circle cy={192} r={9} fill="var(--me)" />
+      <path d="M0 158V174M-17 206C-19 166 19 166 17 206" fill="none" stroke="var(--ink)" strokeWidth={3} />
+      <path d="M-9 222L0 214L9 222L4 350L-4 350Z" fill="var(--road)" />
+      {mark("engine", <path d="M-16 226L0 214L16 226L12 298L-12 298Z" />)}
+      {mark("gearbox", <path d="M-11 306L11 306L8 346L-8 346Z" />)}
+      {mark("diffuser", <rect x={-30} y={352} width={60} height={16} />)}
+      <rect x={-52} y={374} width={104} height={22} rx={2} {...BODY} />
+      <path d="M-52 385H52" stroke="var(--mut)" />
+      {mark("rearWing", <rect x={-52} y={374} width={104} height={22} rx={2} />)}
+    </>
+  );
+}
+
+/** The wheels are drawn on top of it, so that their colours can be seen. */
+function Covered() {
+  const glass = { fill: "var(--bg)", stroke: "var(--mut)", strokeWidth: 1.5, strokeLinejoin: "round" } as const;
+  return (
+    <>
+      <path
+        d="M0 8C-34 8-62 14-74 34C-84 52-88 74-88 104C-88 134-82 150-82 180L-82 250C-82 272-88 288-88 322C-88 356-84 376-72 388C-56 398-28 400 0 400C28 400 56 398 72 388C84 376 88 356 88 322C88 288 82 272 82 250L82 180C82 150 88 134 88 104C88 74 84 52 74 34C62 14 34 8 0 8Z"
+        {...BODY}
+      />
+      <path d="M-40 24C-46 60-48 100-50 138M40 24C46 60 48 100 50 138" fill="none" stroke="var(--mut)" />
+      <path d="M-62 172C-40 146 40 146 62 172L50 204C28 194-28 194-50 204Z" {...glass} />
+      <path d="M-50 296C-28 306 28 306 50 296L58 332C34 346-34 346-58 332Z" {...glass} />
+      <path d="M-68 184L-56 212L-56 288L-68 312ZM68 184L56 212L56 288L68 312Z" {...glass} />
+    </>
   );
 }
 

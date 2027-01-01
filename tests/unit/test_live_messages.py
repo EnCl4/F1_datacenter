@@ -7,9 +7,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from f1dc.live import messages
-from f1dc.live.board import Board, Visit
-from f1dc.live.engine import REF_PAST, LiveEngine, ReferenceLap
+from rdc.live import messages
+from rdc.live.board import Board, Visit
+from rdc.live.engine import REF_PAST, LiveEngine, ReferenceLap
 from tests import live_packets as p
 from tests.live_packets import LENGTH, TRIAL
 
@@ -63,7 +63,7 @@ def test_without_a_packet_everything_is_there_and_not_known() -> None:
 
 def test_every_moment_of_a_real_race_can_be_sent(fixture_path) -> None:
     """Whatever arrives, and in whatever order: no error, and nothing that isn't JSON."""
-    from f1dc.capture.rawlog import iter_records
+    from rdc.capture.rawlog import iter_records
 
     live, sent = Live(), 0
     for i, record in enumerate(iter_records(fixture_path)):

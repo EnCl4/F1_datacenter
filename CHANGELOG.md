@@ -4,6 +4,28 @@ All notable changes to this project. Format based on [Keep a Changelog](https://
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-31
+
+Third version: features 011 and 012. The app records two games.
+
+### Added
+- **Assetto Corsa** (012): the recorder finds out by itself which game runs, and records Assetto Corsa too. It needs no setting in the game.
+- The library shows practice drives of Assetto Corsa: laps, sectors, charts, braking zones, tyres, fuel, conditions and assists. Laps with all four wheels off the track don't count (012).
+- Every page and the recorder window say which game a drive is from. Home has a choice of the game if the library has both (012).
+- Races and other types of session of Assetto Corsa are recorded and wait: Home says how many. They appear once a version has been checked with a real recording of that type (012).
+
+### Changed
+- Laps of different games, circuits or layouts can't be compared (012).
+- On Home, each circuit's map fills its card. Before, all circuits had the same scale (012).
+- A circuit where no lap counts yet shows its map too, drawn from the fastest full lap (012).
+- The library processes all sessions once more, in the background, at the first start after this change (ingest 1.6.1). The values of F1 23 stay the same.
+- The live page says so if Assetto Corsa is recorded: it doesn't support that game yet (012).
+- The project is called Racing Data Center everywhere (011): the command and the package are `rdc`, the folder and the repository `Racing_data_center`. Recordings, the library and the wheel's data stay as they are. The few places that keep the old name are in [`docs/old-names.md`](docs/old-names.md).
+- The settings `F1DC_DATA_DIR` and `F1DC_ALLOW_SYNC_ROOT` are now `RDC_DATA_DIR` and `RDC_ALLOW_SYNC_ROOT`. The app stops if only the old one is set (011).
+
+### Fixed
+- When the recorder can't start, for example because of the data folder, its shortcut opens a window with the reason. Before, a click did nothing (011).
+
 ## [0.2.0] - 2026-12-30
 
 Second version: features 007 to 010.

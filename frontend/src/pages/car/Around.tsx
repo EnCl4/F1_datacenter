@@ -5,11 +5,12 @@ import { Chart } from "../../draw/Chart";
 import { CircuitMap } from "../../draw/Map";
 import * as format from "../../format";
 import { Shown } from "../../parts/Shown";
-import { CORNER_NAMES, extremes, heat, heatRuns, METRICS, peakMetre, zoneAt, type Metric } from "./values";
+import { CORNER_NAMES, extremes, heat, heatRuns, metricInfo, peakMetre, zoneAt, type Metric } from "./values";
 
 interface AroundProps {
   uid: string;
   lap: number;
+  assettoCorsa: boolean;
   metric: Metric;
   tyre: Wheel;
 }
@@ -24,10 +25,18 @@ export function Around(props: AroundProps) {
   );
 }
 
-function Drawn({ lap, metric, tyre, trace, zones }: AroundProps & { trace: LapTrace; zones: ZonesResult | null }) {
-  const { unit, digits, channel } = METRICS[metric];
+function Drawn({
+  lap,
+  assettoCorsa,
+  metric,
+  tyre,
+  trace,
+  zones,
+}: AroundProps & { trace: LapTrace; zones: ZonesResult | null }) {
+  const info = metricInfo(metric, assettoCorsa);
+  const { unit, digits, channel } = info;
   // Along the lap it is the temperature of the moment, not the lap's peak.
-  const name = metric === "brake" ? "Brake temperature" : METRICS[metric].name;
+  const name = metric === "brake" ? "Brake temperature" : info.name;
   const channels = trace.channels;
   const metres = channels.distance_m;
   const values = channel ? channels[`${channel}_${tyre}`] : undefined;

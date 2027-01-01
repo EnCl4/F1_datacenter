@@ -17,9 +17,9 @@ from pathlib import Path
 
 import pytest
 
-from f1dc.api import processing as module
-from f1dc.api.processing import Problem, Processing, ProcessingState
-from f1dc.capture.status import (
+from rdc.api import processing as module
+from rdc.api.processing import Problem, Processing, ProcessingState
+from rdc.capture.status import (
     STATE_ERROR,
     STATE_LISTENING,
     STATE_RECORDING,
@@ -27,8 +27,8 @@ from f1dc.capture.status import (
     RecorderStatus,
     write_status,
 )
-from f1dc.config import Paths
-from f1dc.store import layout
+from rdc.config import Paths
+from rdc.store import layout
 
 SRC = Path(__file__).resolve().parents[2] / "src"
 EVERY_S = 0.05
@@ -432,7 +432,7 @@ def test_a_busy_writer_is_tried_again(make, fake, paths) -> None:
 
 
 def test_the_busy_code_is_the_one_of_ingest() -> None:
-    from f1dc.ingest.pipeline import EXIT_BUSY
+    from rdc.ingest.pipeline import EXIT_BUSY
 
     assert module.EXIT_BUSY == EXIT_BUSY
 
@@ -562,7 +562,7 @@ def test_the_child_it_starts(make, paths, spawned, monkeypatch) -> None:
     [child] = spawned
 
     assert child.args == [
-        sys.executable, "-m", "f1dc.cli.main", "ingest", "--child",
+        sys.executable, "-m", "rdc.cli.main", "ingest", "--child",
         "--data-dir", str(paths.data_dir), "--allow-sync-root",
     ]
     assert child.kwargs["stdin"] == subprocess.PIPE
@@ -677,8 +677,8 @@ def test_serve_leaves_no_child_however_it_ends(
 
     import uvicorn
 
-    from f1dc.api import main as api
-    from f1dc.cli.port import take_port
+    from rdc.api import main as api
+    from rdc.cli.port import take_port
 
     fake.plan(lines=[START], hold=True)
     monkeypatch.setattr(api, "Processing", functools.partial(Processing, command=fake.command))
@@ -707,8 +707,8 @@ def test_serve_leaves_no_child_however_it_ends(
 def test_serve_without_processing_starts_no_child(paths, spawned, monkeypatch) -> None:
     import uvicorn
 
-    from f1dc.api import main as api
-    from f1dc.cli.port import take_port
+    from rdc.api import main as api
+    from rdc.cli.port import take_port
 
     seen: list[object] = []
     monkeypatch.setattr(

@@ -23,9 +23,9 @@ from pathlib import Path
 
 import pytest
 
-from f1dc.config import Paths
-from f1dc.ingest.pipeline import run_ingest
-from f1dc.store import catalog
+from rdc.config import Paths
+from rdc.ingest.pipeline import run_ingest
+from rdc.store import catalog
 from tests.conftest import FIXTURE_LOG_NAME, REFERENCE_LAPS, REFERENCE_UID
 
 pytestmark = [pytest.mark.needs_full_capture, pytest.mark.slow]
@@ -95,7 +95,7 @@ def test_the_known_corner_difference_is_visible(full: Paths) -> None:
 
 
 def test_front_tyre_cores_reach_105_to_107_by_lap_3(full: Paths) -> None:
-    from f1dc.analysis import car
+    from rdc.analysis import car
 
     lap3 = next(r for r in car.lap_car(full, REFERENCE_UID) if r["lap_number"] == 3)
     assert 104.5 <= lap3["tyre_inner_avg_fl"] <= 107.5
@@ -103,7 +103,7 @@ def test_front_tyre_cores_reach_105_to_107_by_lap_3(full: Paths) -> None:
 
 
 def test_the_front_right_runs_hotter_than_the_front_left(full: Paths) -> None:
-    from f1dc.analysis import car
+    from rdc.analysis import car
 
     for row in car.lap_car(full, REFERENCE_UID):
         if row["tyre_surface_avg_fl"] is not None:
@@ -111,7 +111,7 @@ def test_the_front_right_runs_hotter_than_the_front_left(full: Paths) -> None:
 
 
 def test_excursions_on_racing_laps_3_to_5(full: Paths) -> None:
-    from f1dc.analysis import car
+    from rdc.analysis import car
 
     laps = {r["lap_number"]: r for r in car.lap_car(full, REFERENCE_UID)}
     assert laps[2]["excursions"] == 0

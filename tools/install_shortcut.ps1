@@ -42,7 +42,8 @@ function Remove-Shortcuts($which) {
     foreach ($name in $which) {
         $path = Join-Path $targetDir "$name.lnk"
         if (-not (Test-Path $path)) { continue }
-        if ($shell.CreateShortcut($path).Arguments -notlike "*f1dc.cli.main*") { continue }
+        $starts = $shell.CreateShortcut($path).Arguments
+        if ($starts -notlike "*rdc.cli.main*" -and $starts -notlike "*f1dc.cli.main*") { continue }
         Remove-Item $path
         Write-Output "removed $path"
     }
@@ -66,9 +67,9 @@ if (Test-Path (Join-Path $venvDir "python.exe")) {
 }
 
 # Fail loudly here rather than leaving a shortcut that silently does nothing.
-& $python -c "import f1dc" 2>$null
+& $python -c "import rdc" 2>$null
 if ($LASTEXITCODE -ne 0) {
-    throw "f1dc is not installed for $python. Run:  $python -m pip install -e `"$repoRoot`""
+    throw "rdc is not installed for $python. Run:  $python -m pip install -e `"$repoRoot`""
 }
 
 $suffix = ""
@@ -88,9 +89,9 @@ function New-Shortcut($name, $exe, $arguments, $description) {
 }
 
 Write-Output "created in $targetDir :"
-New-Shortcut $names[0] $pythonw "-m f1dc.cli.main launch$suffix" `
+New-Shortcut $names[0] $pythonw "-m rdc.cli.main launch$suffix" `
     "Start recording. Open this before you play."
-New-Shortcut $names[1] $python "-m f1dc.cli.main open$suffix" `
+New-Shortcut $names[1] $python "-m rdc.cli.main open$suffix" `
     "Process new recordings and look at your drives."
 
 Remove-Shortcuts $oldNames  # last, so a failure above leaves them

@@ -12,7 +12,7 @@ import json
 import time
 from pathlib import Path
 
-from f1dc.capture.status import (
+from rdc.capture.status import (
     STALE_AFTER_SECONDS,
     STATE_LISTENING,
     STATE_RECORDING,

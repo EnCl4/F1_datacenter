@@ -150,3 +150,17 @@ test("a month: its drives and totals", () => {
     days: 3,
   });
 });
+
+test("each game is kept apart", () => {
+  const f1 = drive("2026-12-01T10:00:00");
+  const ac = drive("2026-12-02T10:00:00", { game: "assetto_corsa" });
+  assert.deepEqual(drives.gamesOf([ac, f1]), ["assetto_corsa", "f1_23"]);
+  assert.deepEqual(ids(drives.drivesOfGame([ac, f1], "f1_23")), [f1.session_uid]);
+  assert.notEqual(drives.comparableKey(ac), drives.comparableKey(f1));
+});
+
+test("a drive with unknown assists has a line of its own", () => {
+  const more = { game: "assetto_corsa", assists_known: false, assists_summary: "assists not known" } as const;
+  const two = [drive("2026-12-02T10:00:00", more), drive("2026-12-01T10:00:00", more)];
+  assert.equal(drives.bestLapLines(two, 1).length, 2);
+});

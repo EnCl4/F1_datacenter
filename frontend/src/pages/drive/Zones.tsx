@@ -6,7 +6,7 @@ import { firstToWorkOn, rankZones } from "./summary";
 type Go = PageProps["go"];
 
 /** Why there is no ranking of zones, or null when there is one. */
-function whyNone(zones: ZonesResult): string | null {
+function whyNone(zones: ZonesResult, assettoCorsa = false): string | null {
   if (!zones.full_laps) {
     return "There is no full lap in this drive, so there are no braking zones to rank.";
   }
@@ -17,7 +17,9 @@ function whyNone(zones: ZonesResult): string | null {
     );
   }
   if (!zones.defined_by || !zones.zones.length) {
-    return "There are no braking zones for this circuit and car type yet, because no lap counts there.";
+    // Assetto Corsa has car models, not types of car.
+    const car = assettoCorsa ? "car" : "car type";
+    return `There are no braking zones for this circuit and ${car} yet, because no lap counts there.`;
   }
   return null;
 }
@@ -30,14 +32,17 @@ const openZone = (go: Go, zone: number, lap: number | null) =>
 export function ZoneRanking({
   zones,
   counting,
+  assettoCorsa,
   go,
 }: {
   zones: ZonesResult;
   /** False when the reference is only the fastest full lap. */
   counting: boolean;
+  /** It has no safety car to name. */
+  assettoCorsa: boolean;
   go: Go;
 }) {
-  const none = whyNone(zones);
+  const none = whyNone(zones, assettoCorsa);
   const against = counting ? "your best lap" : "your fastest full lap";
   const largest = Math.max(1, ...zones.zones.map((z) => Math.abs(z.usual_loss_ms ?? 0)));
   return (
@@ -51,8 +56,9 @@ export function ZoneRanking({
             {counting ? null : "No lap counts in this drive. "}
             Usual loss is the middle value of your other full laps against {against}, leaving out
             differences of 1.5 s or more. Braking varies by is the standard deviation of where you
-            start braking, over your full laps without safety car laps and laps in the pit lane. A
-            zone can hold several turns.
+            start braking, over your full laps without{" "}
+            {assettoCorsa ? null : "safety car laps and "}laps in the pit lane. A zone can hold
+            several turns.
           </p>
           <div className="crow m s" style={{ border: 0 }}>
             <span>Zone</span>

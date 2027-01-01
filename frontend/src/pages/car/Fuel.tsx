@@ -7,12 +7,14 @@ import { Head } from "../../parts/Head";
 import { LapBar, LapTimes, type CarLaps } from "./common";
 import { constant, extremes } from "./values";
 
-export function Fuel({ data, children }: { data: CarLaps; children: ReactNode }) {
+/** `game` says the unit of the fuel: the columns are named after kilograms for both. */
+export function Fuel({ data, game, children }: { data: CarLaps; game?: string; children: ReactNode }) {
   const { shown, numbers, lap, rows, choose } = data;
   const car = rows.find((r) => r.lap_number === lap);
   const column = (name: keyof LapCarRow) => shown.map((r) => r[name] as number | null);
   const one = (v: number) => format.number(v, 1);
   const two = (v: number) => format.number(v, 2);
+  const unit = format.fuelUnit(game);
 
   const used = column("fuel_used_kg");
   const spent = extremes(used.filter((v) => v !== null && v > 0));
@@ -29,12 +31,12 @@ export function Fuel({ data, children }: { data: CarLaps; children: ReactNode })
       ? "This drive used no fuel."
       : car?.fuel_used_kg == null
         ? `The fuel used on lap ${lap} isn't known.`
-        : `You used ${format.kg(car.fuel_used_kg, 2)} of fuel on lap ${lap}.`;
+        : `You used ${format.fuel(car.fuel_used_kg, game, 2)} of fuel on lap ${lap}.`;
   const detail = [
     load !== null
-      ? `The game kept the fuel at ${format.kg(load)} in this drive.`
+      ? `The game kept the fuel at ${format.fuel(load, game)} in this drive.`
       : spent && numbers.length > 1
-        ? `Laps of this drive used between ${two(spent[0])} and ${two(spent[1])} kg.`
+        ? `Laps of this drive used between ${two(spent[0])} and ${two(spent[1])} ${unit}.`
         : "",
     level !== null
       ? `The game kept the battery at ${one(level)} MJ in this drive.`
@@ -65,9 +67,9 @@ export function Fuel({ data, children }: { data: CarLaps; children: ReactNode })
         spent && (
           <LapChart
             title="Fuel used"
-            value={format.kg(car?.fuel_used_kg, 2)}
+            value={format.fuel(car?.fuel_used_kg, game, 2)}
             laps={numbers}
-            lines={[{ name: "Fuel used, kg", values: used, colour: "var(--road)" }]}
+            lines={[{ name: `Fuel used, ${unit}`, values: used, colour: "var(--road)" }]}
             kind="bars"
             height={150}
             format={two}

@@ -12,11 +12,11 @@ from pathlib import Path
 
 import pytest
 
-from f1dc.capture.recorder import Recorder
-from f1dc.live.config import STATUS_FILE, WheelConfig
-from f1dc.live.engine import LiveEngine
-from f1dc.live.frames import TYPE_CAR, TYPE_FAST, TYPE_SESSION, StreamDecoder
-from f1dc.live.service import LiveService, PassOn
+from rdc.capture.recorder import Recorder
+from rdc.live.config import STATUS_FILE, WheelConfig
+from rdc.live.engine import LiveEngine
+from rdc.live.frames import TYPE_CAR, TYPE_FAST, TYPE_SESSION, StreamDecoder
+from rdc.live.service import LiveService, PassOn
 from tests.integration.test_recorder_lossless import (
     free_port,
     replay,
@@ -181,7 +181,7 @@ def test_nothing_is_sent_to_itself_or_to_port_0() -> None:
 
 
 def test_the_port_of_the_page_can_be_set(tmp_path: Path) -> None:
-    from f1dc.live import config
+    from rdc.live import config
 
     assert config.load(tmp_path).page_port == 20779
     (tmp_path / config.CONFIG_FILE).write_text('{"page_port": 5}', encoding="utf-8")

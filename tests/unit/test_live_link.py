@@ -12,9 +12,9 @@ from types import SimpleNamespace
 import pytest
 import serial
 
-from f1dc.live import link as link_mod
-from f1dc.live.frames import TYPE_LOG, WheelMessage, encode
-from f1dc.live.link import MAX_PENDING_BYTES, SerialLink, detect_port
+from rdc.live import link as link_mod
+from rdc.live.frames import TYPE_LOG, WheelMessage, encode
+from rdc.live.link import MAX_PENDING_BYTES, SerialLink, detect_port
 
 
 def wait_until(cond, timeout=3.0) -> bool:

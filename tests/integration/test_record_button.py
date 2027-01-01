@@ -2,7 +2,7 @@
 (design 5.1 to 5.3).
 
 The window is the real tkinter one, made invisible. The recorder is a stand-in process whose
-statuses the test writes, and ``f1dc window`` a stand-in script that follows design 4.2 and
+statuses the test writes, and ``rdc window`` a stand-in script that follows design 4.2 and
 4.3. Skipped without a display.
 """
 
@@ -20,17 +20,17 @@ from pathlib import Path
 
 import pytest
 
-from f1dc.capture.status import (
+from rdc.capture.status import (
     STATE_LISTENING,
     STATE_RECORDING,
     STATE_STOPPED,
     read_status,
 )
-from f1dc.config import Paths
-from f1dc.launcher import app as launcher_app
-from f1dc.launcher import question as question_module
-from f1dc.launcher.question import AMBER, GREEN, confirm_text
-from f1dc.store.window import STATE_CHOOSING
+from rdc.config import Paths
+from rdc.launcher import app as launcher_app
+from rdc.launcher import question as question_module
+from rdc.launcher.question import AMBER, GREEN, confirm_text
+from rdc.store.window import STATE_CHOOSING
 
 A, B = "1111", "2222"
 INTERLAGOS, MONZA, RACE, QUALIFYING = 16, 11, 10, 5
@@ -423,6 +423,40 @@ def test_the_texts_of_design_5_1(window) -> None:
     assert window.line == ("This drive will not be saved. You choose when you close this window")
     assert window.app.saving_label.cget("fg") == AMBER
     assert window.app.toggle.cget("text") == "Turn saving on"
+
+
+def test_the_texts_for_assetto_corsa(window, monkeypatch) -> None:
+    """Spec 012, R1.2: the game and the circuit, by its short name until the recording says
+    the name the game shows. The button works at the 62.5 copies per second of that game."""
+    names: dict[str, str | None] = {A: None, B: None}
+    looked: list[str] = []
+    monkeypatch.setattr(
+        launcher_app.recorded,
+        "circuit_name",
+        lambda _paths, uid: looked.append(uid) or names[uid],
+    )
+
+    def status(uid: str, circuit: str, per_second: float = 62.5) -> str:
+        session = {"uid": uid, "track_id": -1, "session_type": 0, "current_lap": 2,
+                   "started_late": False, "game": "assetto_corsa", "circuit": circuit}  # fmt: skip
+        window.status(uid, per_second, session=session)
+        return window.app.detail_label.cget("text")
+
+    assert status(A, "mugello") == "Assetto Corsa, mugello, lap 2"
+    names[A] = "Mugello"
+    assert status(A, "mugello") == "Assetto Corsa, Mugello, lap 2"
+    seen = len(looked)
+    assert status(A, "mugello") == "Assetto Corsa, Mugello, lap 2" and len(looked) == seen
+    assert status(B, "ks_nurburgring/gp") == "Assetto Corsa, ks_nurburgring/gp, lap 2"
+
+    assert (window.title, window.line) == ("Recording", "This drive will be saved")
+    window.press()
+    assert window.title == "Not saving" and window.window_json()["unwanted"] == [B]
+    window.status(None, 0)
+    assert window.line == "The next drive will not be saved"
+    status(A, "mugello")
+    status(A, "mugello")
+    assert window.window_json()["unwanted"] == [A, B]
 
 
 def test_the_text_changes_at_once_and_the_button_stays_in_place(window) -> None:
@@ -1022,7 +1056,7 @@ def test_a_command_ends_with_the_window_however_it_ends(tmp_path: Path) -> None:
     wait = f"import time, pathlib; time.sleep(3); pathlib.Path({str(mark)!r}).touch()"
     parent = (
         "import sys, time\n"
-        "from f1dc.launcher.app import Child\n"
+        "from rdc.launcher.app import Child\n"
         f"Child([sys.executable, '-c', {wait!r}])\n"
         "print('started', flush=True)\n"
         "time.sleep(60)\n"
@@ -1207,7 +1241,7 @@ def test_the_command_of_the_live_page(tmp_path: Path, monkeypatch) -> None:
 
     [(command, options)] = started
     assert command[1:] == [
-        "-m", "f1dc.cli.main", "open", "--page", "live", "--data-dir", str(tmp_path)
+        "-m", "rdc.cli.main", "open", "--page", "live", "--data-dir", str(tmp_path)
     ]
     assert command[0] == launcher_app.library_command(tmp_path, 1.0)[0]
     assert options == {"creationflags": 7}

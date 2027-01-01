@@ -3,7 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { audit, placeholder } from "./audit.mjs";
 import { unexpected } from "./kit.mjs";
-import { lapTime, localMonth, sessionType } from "./util.mjs";
+import { gameOf, lapTime, localMonth, sessionType } from "./util.mjs";
 
 const PAGES = ["Home", "After the drive", "Lap", "Car", "Race", "Month"];
 const CHECKS = [
@@ -32,6 +32,11 @@ function listViews({ drives, bare, notes }) {
   const views = [];
   const add = (page, name, hash, open) => views.push({ page, name, hash, open });
   add("Home", "home", "#/");
+  // Home shows one game at a time (feature 012).
+  const games = [...new Set(drives.all.map(gameOf))];
+  if (games.length > 1) for (const game of games) add("Home", `home, ${game}`, `#/?game=${game}`);
+  // The circuits are opened in the game of the race, which has the most of them.
+  const wall = `#/?game=${gameOf(drives.race ?? drives.all[0])}`;
   const months = [...new Set([...drives.full, ...notes].map((d) => localMonth(d.started_at)))].sort();
   for (const month of months) add("Month", `month ${month}`, `#/month/${month}`);
   if (notes.length) {
@@ -70,16 +75,18 @@ function listViews({ drives, bare, notes }) {
 
   // The states behind a click or a parameter, on drives that differ most.
   for (const card of [0, 1]) {
-    add("Home", `home, circuit ${card + 1} open`, "#/", async (tab) => {
+    add("Home", `home, circuit ${card + 1} open`, wall, async (tab) => {
       await tab.run((i) => {
         const open = window.$$(".wall > button[aria-expanded=true]")[0];
         if (open) open.click();
-        window.$$(".wall > button")[i].click();
+        const cards = window.$$(".wall > button");
+        cards[Math.min(i, cards.length - 1)].click();
       }, card);
       await tab.ready();
     });
   }
-  const sample = [drives.race, drives.partRace].filter(Boolean);
+  // A race of Assetto Corsa has no other cars to chart.
+  const sample = [drives.race, drives.partRace].filter((d) => d && gameOf(d) === "f1_23");
   for (const d of sample) {
     const u = d.session_uid;
     add("Race", `race ${u}, gap`, `#/race/${u}?show=gap`);
@@ -102,9 +109,25 @@ function listViews({ drives, bare, notes }) {
     add("Lap", `lap ${u}, compare with`, `#/lap/${u}`, press("main button", "Compare with…"));
     for (const show of ["surface", "brake", "pressure", "wear"]) add("Car", `car ${u}, ${show}`, `#/car/${u}?show=${show}`);
     add("Car", `car ${u}, all values`, `#/car/${u}?view=all`);
-    for (const table of ["Damage", "Battery and fuel", "Tyre temperatures", "Brakes, pressure and wear"]) {
-      add("Car", `car ${u}, ${table}`, `#/car/${u}?view=all`, press("main button", table));
+    const fuel = gameOf(drives.race) === "f1_23" ? "Battery and fuel" : "Fuel";
+    for (const table of ["Damage", fuel, "Tyre temperatures", "Brakes, pressure and wear"]) {
+      add("Car", `car ${u}, ${table}`, `#/car/${u}?view=all`, press(".car-metrics button", table));
     }
+  }
+  // What only a drive of Assetto Corsa shows.
+  const assetto = drives.full.find((d) => gameOf(d) === "assetto_corsa");
+  if (assetto) {
+    const u = assetto.session_uid;
+    for (const show of ["surface_in", "surface", "surface_out", "brake", "pressure", "wear"]) {
+      add("Car", `car ${u}, ${show}`, `#/car/${u}?show=${show}`);
+    }
+    add("Car", `car ${u}, fuel`, `#/car/${u}?view=fuel`);
+    add("Car", `car ${u}, all values`, `#/car/${u}?view=all`);
+    for (const table of ["Damage", "Fuel", "Tyre temperatures", "Brakes, pressure and wear"]) {
+      add("Car", `car ${u}, ${table}`, `#/car/${u}?view=all`, press(".car-metrics button", table));
+    }
+    add("Lap", `lap ${u}, alone`, `#/lap/${u}?against=none`);
+    add("Lap", `lap ${u}, more charts`, `#/lap/${u}`, press("main button", "More charts"));
   }
   if (bare) add("Lap", "a lap without a trace", bare);
   if (drives.twoSetups) {

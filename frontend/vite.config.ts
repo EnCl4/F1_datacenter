@@ -3,7 +3,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 // The built bundle is served by FastAPI from frontend/dist, so assets are relative.
-// In dev, /api is proxied to `f1dc serve` so the frontend can run against real data. The
+// In dev, /api is proxied to `rdc serve` so the frontend can run against real data. The
 // connections last: on Windows, uvicorn can cut off a large answer when it has to close one.
 export default defineConfig({
   plugins: [react()],

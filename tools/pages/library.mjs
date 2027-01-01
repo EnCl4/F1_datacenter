@@ -8,7 +8,7 @@ import { join, relative, isAbsolute } from "node:path";
 import { atEnd, killTree, sleep, tempFolder } from "./util.mjs";
 
 const REAL = "C:/F1Data";
-const PYTHON = process.env.F1DC_PYTHON ?? "python";
+const PYTHON = process.env.RDC_PYTHON ?? "python";
 
 const real = (path) => (existsSync(path) ? realpathSync.native(path) : path);
 const inside = (folder, path) => {
@@ -44,10 +44,10 @@ const freePort = () =>
     });
   });
 
-/** `f1dc serve` with the code of `app` (its src/ and frontend/dist) on the library `data`. */
+/** `rdc serve` with the code of `app` (its src/ and frontend/dist) on the library `data`. */
 export async function serve(app, data) {
   const port = await freePort();
-  const child = spawn(PYTHON, ["-m", "f1dc.cli.main", "serve", "--data-dir", data, "--port", String(port)], {
+  const child = spawn(PYTHON, ["-m", "rdc.cli.main", "serve", "--data-dir", data, "--port", String(port)], {
     env: { ...process.env, PYTHONPATH: join(app, "src"), PYTHONUNBUFFERED: "1" },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -118,7 +118,8 @@ export async function drivesOf(api) {
   const runs = new Map();
   for (const item of setups.items) runs.set(item.session_uid, (runs.get(item.session_uid) ?? 0) + 1);
   pick.twoSetups = full.find((d) => runs.get(d.session_uid) > 1);
-  pick.noSetup = full.find((d) => !runs.has(d.session_uid));
+  // Only F1 23 has setups, so only its drives can be without one.
+  pick.noSetup = full.find((d) => (d.game ?? "f1_23") === "f1_23" && !runs.has(d.session_uid));
   // A race that was recorded only in part.
   for (const race of races) {
     const data = await api.once(`sessions/${race.session_uid}/race`).catch(() => null);

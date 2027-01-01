@@ -12,18 +12,18 @@ from pathlib import Path
 
 import pytest
 
-from f1dc.capture.rawlog import RawLogWriter, Record
-from f1dc.cli.main import build_parser, main
-from f1dc.config import Paths
-from f1dc.ingest import recorded
-from f1dc.ingest.compress import compress_log
-from f1dc.ingest.laps import build
-from f1dc.ingest.pipeline import SMALL_SESSION_BYTES, run_ingest
-from f1dc.ingest.recorded import drives_since
-from f1dc.ingest.sessionizer import scan
-from f1dc.store import catalog
-from f1dc.wire.f1_2023.session_history import SessionHistoryCodec
-from f1dc.wire.header import HEADER, HEADER_SIZE, decode_header
+from rdc.capture.rawlog import RawLogWriter, Record
+from rdc.cli.main import build_parser, main
+from rdc.config import Paths
+from rdc.ingest import recorded
+from rdc.ingest.compress import compress_log
+from rdc.ingest.laps import build
+from rdc.ingest.pipeline import SMALL_SESSION_BYTES, run_ingest
+from rdc.ingest.recorded import drives_since
+from rdc.ingest.sessionizer import scan
+from rdc.store import catalog
+from rdc.wire.f1_2023.session_history import SessionHistoryCodec
+from rdc.wire.header import HEADER, HEADER_SIZE, decode_header
 from tests.conftest import FIXTURE_LOG_NAME, REFERENCE_UID
 
 STARTED = datetime(2026, 9, 4, 11, 4, 12, tzinfo=UTC).timestamp()
@@ -86,6 +86,7 @@ def test_a_real_race(paths, fixture_path, ingested) -> None:
     assert drive.to_dict() == {
         "session_uid": REFERENCE_UID,
         "started_at": "2026-09-04T11:04:12Z",
+        "game": "f1_23",
         "track_id": 16,
         "track_name": "Interlagos",
         "session_type": 10,
@@ -348,7 +349,7 @@ def test_as_the_recorder_window_calls_it(paths, fixture_path, program, processed
     if processed:
         run_ingest(paths, compress_logs=False)
     child = subprocess.Popen(
-        [str(executable), "-m", "f1dc.cli.main", "window", "list", "--since", str(int(STARTED)),
+        [str(executable), "-m", "rdc.cli.main", "window", "list", "--since", str(int(STARTED)),
          "--data-dir", str(paths.data_dir)],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         env={**os.environ, "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1"},
@@ -379,7 +380,7 @@ def test_listing_a_new_drive_loads_no_database(paths, fixture_path) -> None:
     """R3.1: loading it would take longer than reading the recordings."""
     shutil.copy(fixture_path, paths.raw_dir / FIXTURE_LOG_NAME)
     code = (
-        "import sys; from f1dc.cli.main import main; "
+        "import sys; from rdc.cli.main import main; "
         f"main(['window', 'list', '--since', '0', '--data-dir', {str(paths.data_dir)!r}]); "
         "print([m for m in ('duckdb', 'pyarrow', 'fastapi', 'numpy') if m in sys.modules])"
     )

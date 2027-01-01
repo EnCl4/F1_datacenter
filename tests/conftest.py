@@ -15,8 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from f1dc.capture.rawlog import Record, iter_records
-from f1dc.wire.header import PacketHeader, decode_header
+from rdc.capture.rawlog import Record, iter_records
+from rdc.wire.header import PacketHeader, decode_header
 
 FIXTURE = Path(__file__).parent / "fixtures" / "calibration_slice.f1raw"
 
@@ -96,8 +96,8 @@ def ingested(tmp_path_factory, fixture_path: Path):
     """
     import shutil
 
-    from f1dc.config import Paths
-    from f1dc.ingest.pipeline import run_ingest
+    from rdc.config import Paths
+    from rdc.ingest.pipeline import run_ingest
 
     root = tmp_path_factory.mktemp("derived-store")
     paths = Paths(root)

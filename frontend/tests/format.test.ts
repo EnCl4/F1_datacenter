@@ -107,3 +107,38 @@ test("session types and reasons in plain words", () => {
   assert.equal(format.exclusion("something_new"), "something_new");
   assert.equal(format.exclusion(null), "");
 });
+
+test("the game, its fuel and why a lap doesn't count", () => {
+  assert.equal(format.gameName("assetto_corsa"), "Assetto Corsa");
+  assert.equal(format.gameName("f1_23"), "F1 23");
+  assert.equal(format.gameName(undefined), "F1 23");
+  assert.equal(format.fuel(2.7358, "assetto_corsa", 2), "2.74 L");
+  assert.equal(format.fuel(2.7358, "f1_23", 2), "2.74 kg");
+  assert.equal(format.fuelUnit("assetto_corsa"), "L");
+  assert.equal(format.exclusion("off_track"), "Off track");
+  assert.equal(format.exclusion("pit", 2337), "Pit lap, off track");
+  assert.equal(format.exclusion("pit", 0), "Pit lap");
+  assert.equal(format.exclusion("off_track", 2337), "Off track");
+});
+
+test("the line about drives that wait", () => {
+  const ac = (session_type_name: string, drives: number) => ({ game: "assetto_corsa", session_type_name, drives });
+  assert.equal(format.waitingLine([]), "");
+  assert.equal(
+    format.waitingLine([ac("Race", 1)]),
+    "1 Assetto Corsa race is saved. This version can't show it yet.",
+  );
+  assert.equal(
+    format.waitingLine([ac("Race", 2)]),
+    "2 Assetto Corsa races are saved. This version can't show them yet.",
+  );
+  assert.equal(
+    format.waitingLine([ac("Hotlap", 2), ac("Qualifying", 1), ac("Unknown", 1)]),
+    "2 Assetto Corsa hotlap sessions, 1 qualifying session and 1 drive of an unknown type are saved. " +
+      "This version can't show them yet.",
+  );
+  assert.equal(
+    format.waitingLine([ac("Time attack", 1), ac("Drift", 3)]),
+    "1 Assetto Corsa time attack session and 3 drift sessions are saved. This version can't show them yet.",
+  );
+});

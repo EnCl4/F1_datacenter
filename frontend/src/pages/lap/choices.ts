@@ -2,10 +2,19 @@
  * What the Lap page shows, worked out from the address and the server's answers. No JSX
  * here: `npm test` loads this file.
  */
-import type { Drive, LapKey, LapRow, TrackLapRow, Zone, ZoneLapValues, ZonesResult } from "../../api.ts";
+import type {
+  Drive,
+  ExcursionRow,
+  LapKey,
+  LapRow,
+  TrackLapRow,
+  Zone,
+  ZoneLapValues,
+  ZonesResult,
+} from "../../api.ts";
 import type { Params } from "../../address.ts";
 import { parseLapRef } from "../../address.ts";
-import { dayMonth, dayShort, EQUAL_BELOW_MS } from "../../format.ts";
+import { dayMonth, dayShort, EQUAL_BELOW_MS, metres } from "../../format.ts";
 import { byMetre, SHORTEST_PART, type Range, type Values } from "../../draw/scale.ts";
 
 export type View = "map" | "zones" | "replay";
@@ -154,4 +163,19 @@ export function lapsByDrive(rows: readonly TrackLapRow[], uid: string): TrackLap
       if ((a.session_uid === uid) !== (b.session_uid === uid)) return a.session_uid === uid ? -1 : 1;
       return Date.parse(b.started_at) - Date.parse(a.started_at);
     });
+}
+
+/**
+ * Where the car left the track, in one sentence. A game that doesn't say on what gives a
+ * place only with all four wheels off.
+ */
+export function offTrackWords(places: readonly ExcursionRow[]): string {
+  const told = places.map((p, i) => {
+    const count = p.wheels.split(",").length;
+    const who = count === 4 && p.surface === null ? "All four wheels" : count > 1 ? "Wheels" : "A wheel";
+    const where = p.surface === null ? "" : ` on ${p.surface.replace(/,/g, " and ")}`;
+    const start = i ? who.charAt(0).toLowerCase() + who.slice(1) : who;
+    return `${start} left the track at ${metres(p.start_m)}, for ${metres(Math.max(1, p.length_m))}${where}`;
+  });
+  return `${told.join("; ")}.`;
 }

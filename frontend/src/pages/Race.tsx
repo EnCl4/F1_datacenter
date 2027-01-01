@@ -1,5 +1,6 @@
-import { ask, useAnswer, type Drive, type RaceResult } from "../api";
+import { ask, useAnswer, type Drive, type LapRow, type RaceResult } from "../api";
 import { newestWithFullLap } from "../drives";
+import * as format from "../format";
 import type { PageProps } from "../App";
 import { Head } from "../parts/Head";
 import { Shown } from "../parts/Shown";
@@ -8,7 +9,7 @@ import { AllCars, Standings } from "./race/Cars";
 import { Events } from "./race/Events";
 import { RaceChart, type Show } from "./race/RaceChart";
 import { TyreSets } from "./race/TyreSets";
-import { headline, paceWords, tyreWords } from "./race/words";
+import { headline, OTHERS_NOT_RECORDED, ownHeadline, paceWords, tyreWords } from "./race/words";
 
 const SHOWS: [Show, string][] = [
   ["positions", "Positions"],
@@ -17,6 +18,66 @@ const SHOWS: [Show, string][] = [
 ];
 
 export function Race(props: PageProps) {
+  const { drive } = props;
+  const own = format.isAssettoCorsa(drive.game) && drive.session_category === "race";
+  return own ? <OwnRace {...props} /> : <FullRace {...props} />;
+}
+
+/** A race of Assetto Corsa: your place, your laps and your pit stops. */
+function OwnRace({ drive, go }: PageProps) {
+  const answer = useAnswer(ask.laps(drive.session_uid));
+  return (
+    <Shown answer={answer}>
+      {({ items }) => {
+        const { title, sub } = ownHeadline(items);
+        return (
+          <>
+            <Head title={title} sub={sub} />
+            <p style={{ marginBottom: 16 }}>{OTHERS_NOT_RECORDED}</p>
+            <OwnLaps laps={items} onLap={(lap) => go({ page: "lap", lap })} />
+          </>
+        );
+      }}
+    </Shown>
+  );
+}
+
+function OwnLaps({ laps, onLap }: { laps: readonly LapRow[]; onLap: (lap: number) => void }) {
+  const done = laps.filter((lap) => lap.lap_time_ms !== null);
+  if (!done.length) return null;
+  return (
+    <table className="tight">
+      <thead>
+        <tr>
+          <th>Lap</th>
+          <th className="n">Time</th>
+          <th className="n">Place</th>
+          <th>Counts</th>
+          <th>
+            <span className="unseen">Open</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {done.map((lap) => (
+          <tr key={lap.lap_number}>
+            <td>{lap.lap_number}</td>
+            <td className="n">{format.lapTime(lap.lap_time_ms)}</td>
+            <td className="n">{lap.car_position ? format.ordinal(lap.car_position) : format.MISSING}</td>
+            <td>{lap.counts ? "Yes" : `No: ${format.exclusion(lap.exclusion_reason, lap.off_track_ms)}`}</td>
+            <td className="n">
+              <button type="button" className="s" aria-label={`Open lap ${lap.lap_number}`} onClick={() => onLap(lap.lap_number)}>
+                Open
+              </button>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+function FullRace(props: PageProps) {
   const answer = useAnswer(ask.race(props.drive.session_uid));
   if (answer.error?.code === "not_a_race") {
     return <NotARace message={answer.error.message} {...props} />;

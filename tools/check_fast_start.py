@@ -12,7 +12,7 @@ of the library; the real one is refused.
 """
 
 # Only light imports here: the BROWSER helper is this file and its start time is measured.
-# pyarrow and f1dc are imported where they are used.
+# pyarrow and rdc are imported where they are used.
 import argparse
 import contextlib
 import gzip
@@ -64,11 +64,11 @@ def free_port() -> int:
 
 @contextlib.contextmanager
 def app(command: str, data: Path, port: int, env: dict | None = None):
-    """Run ``f1dc <command>`` and always end it, with its child processes."""
+    """Run ``rdc <command>`` and always end it, with its child processes."""
     args = [
         sys.executable,
         "-m",
-        "f1dc.cli.main",
+        "rdc.cli.main",
         command,
         "--data-dir",
         str(data),
@@ -81,7 +81,7 @@ def app(command: str, data: Path, port: int, env: dict | None = None):
             yield process
         except BaseException:
             output.seek(0)
-            print(f"--- output of f1dc {command} ---", file=sys.stderr)
+            print(f"--- output of rdc {command} ---", file=sys.stderr)
             print(output.read().decode(errors="replace")[-3000:], file=sys.stderr)
             raise
         finally:
@@ -131,7 +131,7 @@ def first_answer(process: subprocess.Popen, port: int, url: str) -> tuple[int, b
 
 @contextlib.contextmanager
 def served(data: Path):
-    """``f1dc serve``, ready to answer. Yields ``get(url) -> (status, parsed body)``."""
+    """``rdc serve``, ready to answer. Yields ``get(url) -> (status, parsed body)``."""
     port = free_port()
     with app("serve", data, port) as process:
         first_answer(process, port, "/api/health")
@@ -503,7 +503,7 @@ def copy_recording(files: dict[bool, Path], compressed: bool | None, raw: Path) 
     The library's copy is compressed after processing, and the processed files record the
     form and size of what was read, so it is expanded again when that was uncompressed.
     """
-    from f1dc.ingest.compress import open_raw
+    from rdc.ingest.compress import open_raw
 
     if compressed is False and False not in files:
         source = files[True]
@@ -545,7 +545,7 @@ def rebuild_one(data: Path, root: Path, uid: str, group: list, stored: dict):
         [
             sys.executable,
             "-m",
-            "f1dc.cli.main",
+            "rdc.cli.main",
             "ingest",
             "--data-dir",
             str(library),
@@ -613,7 +613,7 @@ def cmd_rebuild(args) -> int:
     print(f"rebuilding {len(order)} session(s), {args.jobs} at a time", flush=True)
     started = time.monotonic()
     with (
-        tempfile.TemporaryDirectory(prefix="f1dc-rebuild-") as root,
+        tempfile.TemporaryDirectory(prefix="rdc-rebuild-") as root,
         ThreadPoolExecutor(args.jobs) as pool,
     ):
         results = list(

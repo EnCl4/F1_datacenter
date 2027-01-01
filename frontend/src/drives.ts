@@ -4,7 +4,7 @@
  * Every function takes the list as the server sends it, newest first. No JSX here:
  * `npm test` loads this file.
  */
-import type { DeletedDrive, Drive } from "./api.ts";
+import type { DeletedDrive, Drive, Game } from "./api.ts";
 import { localDay, localMonth } from "./format.ts";
 
 /** A drive with at least one lap that has a lap time (glossary: full lap). */
@@ -84,11 +84,24 @@ export function circuitsOf(drives: readonly Drive[]): { track_id: number; track_
     .sort((a, b) => a.track_name.localeCompare(b.track_name));
 }
 
+// --- games ----------------------------------------------------------------------------
+
+/** The games of the drives, the one of the newest drive first. */
+export const gamesOf = (drives: readonly Drive[]): Game[] => [
+  ...new Set(drives.map((d) => d.game ?? "f1_23")),
+];
+
+export const drivesOfGame = (drives: readonly Drive[], game: Game): Drive[] =>
+  drives.filter((d) => (d.game ?? "f1_23") === game);
+
 // --- comparing ------------------------------------------------------------------------
 
-/** Lap times of two drives can stand side by side when this is the same (design 5.2). */
+/**
+ * Lap times of two drives can stand side by side when this is the same (design 5.2).
+ * The circuit's and the car's number are a game's own, so laps of two games never meet.
+ */
 export const comparableKey = (d: Drive): string =>
-  `${d.track_id}|${d.session_type_name}|${d.formula}`;
+  `${d.game ?? "f1_23"}|${d.track_id}|${d.session_type_name}|${d.formula}`;
 
 const timed = (d: Drive): d is Drive & { best_lap_ms: number } => d.best_lap_ms !== null;
 
@@ -122,7 +135,9 @@ export function bestLapLines(drives: readonly Drive[], trackId: number): BestLap
   const lines = new Map<string, BestLapLine>();
   for (const d of [...drives].reverse()) {
     if (d.track_id !== trackId || d.best_lap_ms === null) continue;
-    const key = `${comparableKey(d)}|${d.assists_summary}`;
+    // Assists that aren't known may differ from any other drive's, so its line stays alone.
+    const assists = d.assists_known === false ? d.session_uid : d.assists_summary;
+    const key = `${comparableKey(d)}|${assists}`;
     let line = lines.get(key);
     if (!line) {
       const { session_type_name, formula, car_type_name, assists_summary } = d;

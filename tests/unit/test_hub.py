@@ -13,7 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from f1dc.capture.status import (
+from rdc.capture.status import (
+    GAME_ASSETTO_CORSA,
     STATE_LISTENING,
     STATE_RECORDING,
     STATE_STOPPED,
@@ -21,12 +22,12 @@ from f1dc.capture.status import (
     SessionStatus,
     write_status,
 )
-from f1dc.config import Paths
-from f1dc.live import hub as module
-from f1dc.live.board import Board
-from f1dc.live.config import STATUS_FILE
-from f1dc.live.earlier import Earlier
-from f1dc.live.hub import Hub, to_json
+from rdc.config import Paths
+from rdc.live import hub as module
+from rdc.live.board import Board
+from rdc.live.config import STATUS_FILE
+from rdc.live.earlier import Earlier
+from rdc.live.hub import Hub, to_json
 from tests import live_packets as make
 from tests.unit.test_catch_up import race, write
 
@@ -319,7 +320,7 @@ def test_a_page_opened_on_the_way_gets_the_laps_before(rig: Rig) -> None:
 
 @pytest.mark.parametrize("broken", [None, b"not a recording at all"])
 def test_a_recording_that_cant_be_read(rig: Rig, broken: bytes | None, monkeypatch) -> None:
-    monkeypatch.setattr("f1dc.live.catch_up.WAIT_S", 0.0)
+    monkeypatch.setattr("rdc.live.catch_up.WAIT_S", 0.0)
     if broken is not None:
         (rig.paths.raw_dir / f"2026-09-04T10-00-00_{make.UID}.f1raw").write_bytes(broken)
     for t in (50.0, 50.02, 50.04):
@@ -371,6 +372,88 @@ def test_opened_in_a_pause_the_drive_so_far_shows(rig: Rig, monkeypatch) -> None
     rig.turn(0.1)
     assert [lap["lap"] for lap in rig.message("laps")] == [1, 2]
     assert not rig.hub._drive.incomplete
+
+
+# ---------------------------------------------------------------- Assetto Corsa (feature 012)
+
+
+def ac_records(rig: Rig, state: str = STATE_RECORDING) -> None:
+    """What the recorder writes while it records a drive in Assetto Corsa."""
+    session = SessionStatus(
+        "4611686018427387905", -1, 0, 2, False, game=GAME_ASSETTO_CORSA, circuit="mugello"
+    )
+    write_status(rig.paths.status_path, RecorderStatus(
+        state=state, since=time.time() - 100,
+        session=session if state == STATE_RECORDING else None))
+    rig.hub._look()
+
+
+def test_assetto_corsa_is_said_to_be_not_supported_yet(rig: Rig, monkeypatch) -> None:
+    ac_records(rig)
+    rig.turn()
+    assert rig.state == ("waiting", "assetto_corsa")
+    assert rig.message("state")["silent_s"] is None
+    assert list(rig.hub._newest) == ["state"]
+    # Its recording is none that this page reads, also not to fill in a drive so far.
+    monkeypatch.setattr(module, "SoFar", lambda *_: pytest.fail("read the recording"))
+    rig.hub._started_at = rig.now - 60
+    rig.turn()
+    assert rig.hub._catch_up is None
+    ac_records(rig, STATE_LISTENING)  # the drive ended
+    rig.turn()
+    assert rig.state == ("waiting", None)
+
+
+def test_also_in_the_place_of_an_older_f1_23_drive_which_comes_back(rig: Rig) -> None:
+    rig.frame(0.1)
+    rig.settle()
+    ac_records(rig)
+    rig.turn(1.0)
+    assert rig.state == ("live", None)  # the last values of F1 23 are only a second old
+    rig.turn(1.5)
+    assert rig.state == ("waiting", "assetto_corsa")
+    rig.send(make.event(0.1, "BUTN"))  # a button in the pause menu of F1 23 isn't data
+    assert rig.state == ("waiting", "assetto_corsa")
+
+    rig.frame(0.2)  # F1 23 sends again, before the recorder's status says so
+    rig.turn(0.1)
+    assert rig.state == ("live", None)
+    assert rig.message("fast")["lap_ms"] == 200
+    rig.recorder(STATE_RECORDING, uid=make.UID)
+    rig.turn(3.0)
+    assert rig.state == ("silent", None)
+
+
+def test_f1_23_stays_live_while_both_games_are_driven(rig: Rig) -> None:
+    ac_records(rig)
+    rig.frame(0.1)
+    for i in range(2, 30):
+        rig.turn(0.5)
+        rig.frame(i / 10)
+        assert rig.state == ("live", None)
+
+
+def test_an_ended_f1_23_drive_shows_again_when_assetto_corsa_ends(rig: Rig) -> None:
+    rig.frame(0.1)
+    rig.send(make.event(0.2, "SEND"))
+    rig.settle()
+    ac_records(rig)
+    rig.turn(3.0)
+    assert rig.state == ("waiting", "assetto_corsa")
+    ac_records(rig, STATE_LISTENING)
+    rig.turn(1.0)
+    assert rig.state == ("ended", None)
+
+
+@pytest.mark.parametrize("trouble", ["no live service", "no port"])
+def test_it_says_so_also_without_what_only_f1_23_needs(rig: Rig, trouble: str) -> None:
+    ac_records(rig)
+    if trouble == "no port":
+        rig.hub._sock = None
+    else:
+        rig.service(None)
+    rig.turn()
+    assert rig.state == ("waiting", "assetto_corsa")
 
 
 # ---------------------------------------------------------------- errors

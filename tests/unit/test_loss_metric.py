@@ -17,9 +17,9 @@ from pathlib import Path
 
 import pytest
 
-from f1dc.capture.loss import BURST_GAP_FRAMES, LossMeter
-from f1dc.capture.recorder import Recorder, SessionRecord
-from f1dc.wire.header import HEADER, HEADER_SIZE
+from rdc.capture.loss import BURST_GAP_FRAMES, LossMeter
+from rdc.capture.recorder import Recorder, SessionRecord
+from rdc.wire.header import HEADER, HEADER_SIZE
 
 SESSION_UID = 999
 SIZES = {0: 1349, 1: 644, 2: 1131, 3: 45, 6: 1352, 7: 1239}

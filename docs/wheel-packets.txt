@@ -1,5 +1,5 @@
-F1 DATA CENTER -> STEERING WHEEL: WHAT IS SENT ON THE COM PORT
-==============================================================
+RACING DATA CENTER -> STEERING WHEEL: WHAT IS SENT ON THE COM PORT
+==================================================================
 Protocol version 1. Contract: docs/wheel-protocol.md (this file is the practical companion).
 Every example below is a real frame produced by the PC's encoder while replaying the
 Interlagos race of 2026-09-04; nothing in the examples is hand-written.
@@ -271,8 +271,8 @@ void loop() {
 }
 
 Tip: test the firmware without the game. On the PC:
-    f1dc wheel replay 15975277775803518192            (sends this race at real speed)
-    f1dc wheel inspect --replay 15975277775803518192  (shows what is sent, no port used)
+    rdc wheel replay 15975277775803518192            (sends this race at real speed)
+    rdc wheel inspect --replay 15975277775803518192  (shows what is sent, no port used)
 
 
 6. REAL FRAMES, DECODED BYTE BY BYTE

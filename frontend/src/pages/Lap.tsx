@@ -146,6 +146,7 @@ export function Lap({ drive, drives, address, go, setParams }: PageProps) {
         <div aria-busy={loading}>
           <Drawn
             shown={shown}
+            laps={known.laps}
             drive={drive}
             drives={drives}
             best={best}

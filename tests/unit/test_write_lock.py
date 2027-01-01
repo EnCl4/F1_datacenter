@@ -10,15 +10,15 @@ from pathlib import Path
 
 import pytest
 
-import f1dc
-from f1dc.config import Paths
-from f1dc.store.lock import WriteLockBusy, lock_path, write_lock
+import rdc
+from rdc.config import Paths
+from rdc.store.lock import WriteLockBusy, lock_path, write_lock
 
 HOLD_UNTIL_KILLED = """
 import sys
 from pathlib import Path
-from f1dc.config import Paths
-from f1dc.store.lock import write_lock
+from rdc.config import Paths
+from rdc.store.lock import write_lock
 with write_lock(Paths(Path(sys.argv[1])), "child"):
     print("held", flush=True)
     sys.stdin.read()
@@ -81,7 +81,7 @@ def test_a_killed_holder_frees_it_at_once(paths: Paths) -> None:
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         text=True,
-        env={**os.environ, "PYTHONPATH": str(Path(f1dc.__file__).parents[1])},
+        env={**os.environ, "PYTHONPATH": str(Path(rdc.__file__).parents[1])},
     )
     try:
         assert child.stdout.readline().strip() == "held"

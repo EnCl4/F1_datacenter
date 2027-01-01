@@ -1,6 +1,6 @@
 import { Fragment, useState } from "react";
-import type { Circuit, Drive } from "../../api";
-import { commonScale } from "../../draw/geometry";
+import type { Circuit, Drive, Game } from "../../api";
+import { fitScale } from "../../draw/geometry";
 import { Outline } from "../../draw/Map";
 import * as format from "../../format";
 import type { PageProps } from "../../App";
@@ -12,25 +12,23 @@ const WIDTH = 240;
 const HEIGHT = 166;
 
 export function Wall({
+  game,
   circuits,
   drives,
   go,
 }: {
+  /** All of these circuits and drives are of this game. */
+  game: Game;
   circuits: Circuit[];
   drives: readonly Drive[];
   go: PageProps["go"];
 }) {
   const [open, setOpen] = useState<number | null>(null);
-  const scale = commonScale(
-    circuits.map((c) => c.outline),
-    WIDTH - 14,
-    HEIGHT - 16,
-  );
   return (
     <>
       <div className="head wallhead">
-        <h2>Your circuits</h2>
-        <p className="m s">All at the same scale. A thicker line means more drives.</p>
+        <h2>Your circuits in {format.gameName(game)}</h2>
+        <p className="m s">Each map fills its card: compare shapes, not sizes. A thicker line means more drives.</p>
       </div>
       <div className="wall wallflow">
         {circuits.map((c) => {
@@ -46,7 +44,7 @@ export function Wall({
               >
                 <Outline
                   points={c.outline}
-                  perMetre={scale}
+                  perMetre={fitScale(c.outline, WIDTH - 14, HEIGHT - 16)}
                   width={WIDTH}
                   height={HEIGHT}
                   line={Math.min(Math.max(2 + c.drives * 0.55, 3), 10)}
@@ -86,6 +84,7 @@ function Opened({
   const here = drives.filter((d) => d.track_id === circuit.track_id && d.num_full_laps > 0);
   const openDrive = (uid: string) => go({ page: "drive", drive: uid });
   const bestDrive = here.find((d) => d.session_uid === best?.session_uid);
+  const sameCar = format.isAssettoCorsa(circuit.game) ? "the same car" : "the same type of car";
   // Named only when they differ, so that two lines of the chart can be told apart.
   const assists = new Set(here.map((d) => d.assists_summary)).size > 1;
 
@@ -94,7 +93,7 @@ function Opened({
       <div>
         <Outline
           points={circuit.outline}
-          perMetre={commonScale([circuit.outline], 300, 250)}
+          perMetre={fitScale(circuit.outline, 300, 250)}
           width={320}
           height={270}
           line={9}
@@ -113,8 +112,8 @@ function Opened({
               {format.dayShort(bestDrive.started_at)}.{" "}
             </>
           ) : null}
-          Lines join only drives of the same type, with the same driving assists and the same type
-          of car. Other drives stand alone.
+          Lines join only drives of the same type, with the same driving assists and {sameCar}.
+          Other drives stand alone.
         </p>
         <Progress drives={drives} trackId={circuit.track_id} onOpen={openDrive} />
         <p className="m s">Open a drive:</p>

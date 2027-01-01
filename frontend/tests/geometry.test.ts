@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  between, boxOf, brakingAndThrottle, commonScale, fit, lostAndGained, makeRoad, nearestMetre, outlinePath, outlineSize,
+  between, boxOf, brakingAndThrottle, fit, fitScale, lostAndGained, makeRoad, nearestMetre, outlinePath, outlineSize,
   placeNumbers, roomFor, sameRoad, toPixels, unroll, type Road,
 } from "../src/draw/geometry.ts";
 import { metreScale, type Range } from "../src/draw/scale.ts";
@@ -206,11 +206,11 @@ test("a box between two others", () => {
   assert.deepEqual(between([0, 10, 0, 20], [10, 20, 10, 10], 0.5), [5, 15, 5, 15]);
 });
 
-test("outlines share one scale", () => {
+test("each outline fills its own box", () => {
   const small = [[0, 0], [100, 0], [100, 50]] as const;
   const large = [[-400, 0], [400, 1000]] as const;
   assert.deepEqual(outlineSize(large), [800, 1000]);
-  const perMetre = commonScale([small, large], 200, 100);
-  assert.equal(perMetre, 0.1);
-  assert.equal(outlinePath(small, perMetre), "M-5.0 -2.5L5.0 -2.5L5.0 2.5Z");
+  assert.equal(fitScale(large, 200, 100), 0.1);
+  assert.equal(fitScale(small, 200, 100), 2);
+  assert.equal(outlinePath(small, 2), "M-100.0 -50.0L100.0 -50.0L100.0 50.0Z");
 });

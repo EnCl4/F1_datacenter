@@ -11,9 +11,9 @@ from pathlib import Path
 
 import pytest
 
-from f1dc.config import Paths
-from f1dc.ingest.pipeline import run_ingest
-from f1dc.store import catalog
+from rdc.config import Paths
+from rdc.ingest.pipeline import run_ingest
+from rdc.store import catalog
 from tests.conftest import REFERENCE, REFERENCE_LAPS, REFERENCE_UID
 
 EXPECTED_EXCLUSIONS = {

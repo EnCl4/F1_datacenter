@@ -94,7 +94,7 @@ function lapText(lap: TrackLapRow, best: boolean, chosen: boolean): string {
   if (lap.lap_time_ms === null) return `Lap ${lap.lap_number}, not finished`;
   const notes = [
     best ? "best" : "",
-    lap.counts ? "" : `does not count: ${format.exclusion(lap.exclusion_reason).toLowerCase()}`,
+    lap.counts ? "" : `does not count: ${format.exclusion(lap.exclusion_reason, lap.off_track_ms).toLowerCase()}`,
     lap.has_trace ? "" : "no charts",
     chosen ? "the lap you are looking at" : "",
   ].filter(Boolean);

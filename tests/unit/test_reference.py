@@ -11,10 +11,10 @@ import numpy as np
 import pyarrow.parquet as pq
 import pytest
 
-from f1dc.config import Paths
-from f1dc.ingest.traces import TraceBuilder
-from f1dc.live import reference
-from f1dc.live.engine import (
+from rdc.config import Paths
+from rdc.ingest.traces import TraceBuilder
+from rdc.live import reference
+from rdc.live.engine import (
     REF_PAST,
     REF_SESSION,
     LiveEngine,
@@ -23,8 +23,8 @@ from f1dc.live.engine import (
     differences,
     times_by_metre,
 )
-from f1dc.live.reference import day_in_words, local_day, make_provider
-from f1dc.store import layout, schema
+from rdc.live.reference import day_in_words, local_day, make_provider
+from rdc.store import layout, schema
 
 TRACK, LENGTH, ASSISTS = 90, 1000, "TC full, ABS, manual gearbox"
 NAN = float("nan")
@@ -101,7 +101,7 @@ def test_the_drive_being_driven_is_left_out(paths: Paths) -> None:
 def test_an_empty_or_broken_library_gives_none(paths: Paths, monkeypatch) -> None:
     assert find(paths) is None
     add_drive(paths, "11")
-    monkeypatch.setattr("f1dc.store.catalog.RETRIES", 1)
+    monkeypatch.setattr("rdc.store.catalog.RETRIES", 1)
     (layout.session_dir(paths, "11") / layout.LAPS_FILE).write_bytes(b"broken")
     assert find(paths) is None
 

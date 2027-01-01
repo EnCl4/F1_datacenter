@@ -2,15 +2,22 @@
 
 The only place in this repo that says what comes next. Finished work is in [`CHANGELOG.md`](CHANGELOG.md) and [`specs/`](specs/README.md).
 
-## Next version (v0.3)
+## Next version (v0.4)
 
-Not decided yet. Proposed: the rename (#16), then other games, starting with Assetto Corsa (#10).
+The gaps and places of the other cars, and the live page and the wheel for Assetto Corsa (#10).
+
+Small fix: a drive in which the car never moved shows two empty charts on the Lap page. It should say that the lap has no charts.
 
 ## Pending checks
 
 | Check | Needs | From |
 |---|---|---|
+| The Lap page opens in 1.2 s with 1,000 drives, the limit is 1 s. It takes 0.45 s with 53 drives, and was the same before 012 | a library of several hundred drives | 008 Q1, 012 Q5 |
+| A deleted drive takes 1.03 s to disappear in a library with both games, the limit is 1 s. Sometimes it takes 1.3 to 4.9 s, which also happened before 012 | a look at what the server and the PC do at that moment | 008 R12.3 |
 | The live page says "not known" behind a real safety car (checked with a virtual one) | a race with a safety car | 010 R4.10 |
+| The new name in Strategists: `CLAUDE.md`, `Implementation.md` and the speed test, where the command to record is now `rdc record` | `feature/speed-test` merged there | 011 R5.4 |
+| The line of this project in the vault's `Standards/Version Control.md`: the name, and that it has `dev` | the open changes in that file committed | 011 R5.1 |
+| The wheel's screen shows the old name while it waits for data | the next update of `WHL-FW` | 011 |
 | Quickstart scenarios 1–4, then all 9 | the game running | 001 T043, T087 |
 | Frame loss below 0.1 % (the vault map lists 0.205 % as the baseline) | a new recording | 001 SC-002 |
 
@@ -52,13 +59,12 @@ Everything below isn't built yet:
 | 7 | Saved comparisons | analysis | spec 002 |
 | 8 | Vertical forces and elevation | analysis | spec 002 |
 | 9 | Automatic raw-log pruning | data | plan 001 *Deferred by design* |
-| 10 | Other games: Assetto Corsa, iRacing, F1 24 and 25 | capture + wire | spec 001; owner, 2026-12-27 |
+| 10 | Other games: the rest of Assetto Corsa, iRacing, F1 24 and 25 | capture + wire + live | spec 001, 012; owner, 2026-12-27 |
 | 11 | Red flag on the wheel | live | spec 004 FR-022 |
 | 12 | Penalty reasons on the wheel | live | owner, 2026-12-18 |
 | 13 | More wheel data (damage, fuel mix, lap/sector times, pit window, rain) | live | owner, 2026-12-18 |
 | 14 | Acting on wheel → PC messages | live | spec 004 FR-021 |
 | 15 | Chip temperatures of the wheel | live + data | F1 Steering Wheel, 2026-12-26 |
-| 16 | Rename the project to Racing Data Center | all | owner, 2026-12-27 |
 | 18 | Safer check before an original recording is removed | data | spec 007 |
 | 19 | **Bug:** closing the window can lose the last seconds of a recording | capture | spec 009; owner, 2026-12-28 and 2026-12-30: later |
 | 20 | What a stop costs behind a safety car | live | spec 010 |
@@ -111,13 +117,13 @@ Everything below isn't built yet:
 
 - **What**: delete raw logs older than the retention window (90 days) automatically.
 - **Why deferred**: plan 001 shipped pruning disabled so that features 002 and 003 could re-ingest old recordings. Both have landed, so this now only needs the owner's decision.
-- **How it integrates**: `run_prune()` in `cli/prune.py` (`f1dc prune --older-than 90d`) already does it and keeps starred sessions; it only needs calling after ingest, e.g. from the launcher.
+- **How it integrates**: `run_prune()` in `cli/prune.py` (`rdc prune --older-than 90d`) already does it and keeps starred sessions; it only needs calling after ingest, e.g. from the launcher.
 
 ## 10. Other games
 
-- **What**: record and analyse Assetto Corsa, iRacing and newer F1 games. The pages of 008 and 010 are already designed for more than F1.
-- **Why deferred**: v0.1 targets F1 23 only (spec 001); the design must not prevent other titles (constitution III). How Assetto Corsa and iRacing send their data must be found out first.
-- **How it integrates**: for a newer F1 game, add a `wire/f1_2024/` package of codecs registered with `@register` (`wire/registry.py`), which dispatches on (packetFormat, packetId, packetVersion). Each codec must be tested against real bytes (constitution IV).
+- **What**: for Assetto Corsa: races, qualifying, hotlaps, time attacks and online sessions in the library, the gaps and places of the other cars, and the live page and the wheel. Then iRacing and newer F1 games.
+- **Why deferred**: 012 was built from one recorded practice. Each other type of session needs a real recording first. How iRacing sends its data must be found out first.
+- **How it integrates**: a type of session of Assetto Corsa appears once it is in `MEASURED_SESSIONS` (`ingest/ac/sessions.py`); its waiting recordings are then processed by themselves. The live page and the wheel read F1 23 packets in `LiveEngine.feed()`, and `Hub` (`live/hub.py`) says that Assetto Corsa isn't supported. For iRacing, `capture/memory.py` shows how a game without packets is recorded. For a newer F1 game, add a `wire/f1_2024/` package of codecs registered with `@register` (`wire/registry.py`), which dispatches on (packetFormat, packetId, packetVersion). Each codec must be tested against real bytes (constitution IV).
 
 ## 11. Red flag on the wheel
 
@@ -149,12 +155,6 @@ Everything below isn't built yet:
 - **Why deferred**: the firmware part was put aside by the owner on 2026-12-26 (F1 Steering Wheel, `Specs/chip-temps-v1/`), and nothing arrives without it.
 - **How it integrates**: the Wheelbase sends a text line such as `temp wb=41.2 rf=36.4 whl=58.9 io=--` every 5 s in a LOG frame (0x82), which already reaches `SerialLink.on_message` (`live/link.py`).
 
-## 16. Rename the project to Racing Data Center
-
-- **What**: use the new name everywhere: the repository and its folder, the `f1dc` package and command, the documents and the SysDev vault.
-- **Why deferred**: the owner decided on 2026-12-27 that only what the app shows changes for now (spec 008), and asked to be reminded of the rest.
-- **How it integrates**: best done before Assetto Corsa support, because the current name says F1. The vault part needs an approved proposal, and F1 Steering Wheel and Strategists refer to this project by its current name. The library in `C:\F1Data` can stay where it is.
-
 ## 18. Safer check before an original recording is removed
 
 - **What**: before the original of a compressed recording is removed, compare the full content instead of only its size, and make sure the copy is really on the disk.
@@ -165,7 +165,7 @@ Everything below isn't built yet:
 
 - **What**: the recorder writes to the disk in blocks of 1 MB (about 3 s of driving), and the recorder window ends it by force. What is still in memory then is lost: up to 3 s, which can hold the time of the last lap if the window is closed right after the line. A drive that is followed by another one is complete.
 - **Why deferred**: found while testing 009 on 2026-12-28, but it is as old as the recorder. The owner chose to fix it separately.
-- **How it integrates**: `_stop_process(self._proc)` in `LauncherApp.on_close` (`launcher/app.py`) would first ask: start `f1dc record` with a pipe as stdin, and let `cmd_record` (`cli/main.py`) call `recorder.stop()` when it reads "stop". An end of the pipe must not stop it, so that it goes on recording if the window crashes. Force only after 5 s. `src/f1dc/capture/` needs no change.
+- **How it integrates**: `_stop_process(self._proc)` in `LauncherApp.on_close` (`launcher/app.py`) would first ask: start `rdc record` with a pipe as stdin, and let `cmd_record` (`cli/main.py`) call `recorder.stop()` when it reads "stop". An end of the pipe must not stop it, so that it goes on recording if the window crashes. Force only after 5 s. `src/rdc/capture/` needs no change.
 
 ## 20. What a stop costs behind a safety car
 

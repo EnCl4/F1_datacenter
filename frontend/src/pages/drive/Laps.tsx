@@ -1,6 +1,7 @@
 import type { LapRow, StintRow, Wheel } from "../../api";
 import { WHEEL_NAMES, WHEELS } from "../../api";
 import { exclusion, lapTime, MISSING, number, percent, sectorTime } from "../../format";
+import { sectorsOf } from "./summary";
 
 const SHORT: Record<Wheel, string> = { fl: "FL", fr: "FR", rl: "RL", rr: "RR" };
 
@@ -9,14 +10,22 @@ export function AllLaps({
   laps,
   stints,
   race,
+  assettoCorsa,
   onLap,
 }: {
   laps: readonly LapRow[];
   stints: readonly StintRow[];
   /** Position is shown only in races. */
   race: boolean;
+  assettoCorsa: boolean;
   onLap: (lap: number) => void;
 }) {
+  // As many sectors as the circuit has. A column that no lap has a value for is left out,
+  // where the game may not give it at all.
+  const sectors = sectorsOf(laps, assettoCorsa);
+  const given = (values: (lap: LapRow) => unknown) => !assettoCorsa || laps.some((l) => values(l) != null);
+  const ages = given((l) => l.tyre_age_laps);
+  const worn = WHEELS.filter((w) => given((l) => l[`tyre_wear_${w}`]));
   return (
     <>
       {stints.length ? (
@@ -37,12 +46,14 @@ export function AllLaps({
               <tr>
                 <th>Lap</th>
                 <th className="n">Time</th>
-                <th className="n">Sector 1</th>
-                <th className="n">Sector 2</th>
-                <th className="n">Sector 3</th>
+                {sectors.names.map((name) => (
+                  <th key={name} className="n">
+                    {name}
+                  </th>
+                ))}
                 <th>Tyre</th>
-                <th className="n">Age in laps</th>
-                {WHEELS.map((w) => (
+                {ages ? <th className="n">Age in laps</th> : null}
+                {worn.map((w) => (
                   <th key={w} className="n">
                     <abbr title={`${WHEEL_NAMES[w]} wear`}>{SHORT[w]} wear</abbr>
                   </th>
@@ -70,18 +81,22 @@ export function AllLaps({
                     )}
                   </td>
                   <td className="n">{lapTime(lap.lap_time_ms)}</td>
-                  <td className="n">{sectorTime(lap.sector1_ms)}</td>
-                  <td className="n">{sectorTime(lap.sector2_ms)}</td>
-                  <td className="n">{sectorTime(lap.sector3_ms)}</td>
+                  {sectors.of(lap).map((ms, i) => (
+                    <td key={i} className="n">
+                      {sectorTime(ms)}
+                    </td>
+                  ))}
                   <td>{lap.tyre_visual_compound_name || MISSING}</td>
-                  <td className="n">{number(lap.tyre_age_laps)}</td>
-                  {WHEELS.map((w) => (
+                  {ages ? <td className="n">{number(lap.tyre_age_laps)}</td> : null}
+                  {worn.map((w) => (
                     <td key={w} className="n">
                       {percent(lap[`tyre_wear_${w}`], 0)}
                     </td>
                   ))}
                   {race ? <td className="n">{lap.car_position || MISSING}</td> : null}
-                  <td>{lap.counts ? "Yes" : `No: ${exclusion(lap.exclusion_reason) || MISSING}`}</td>
+                  <td>
+                    {lap.counts ? "Yes" : `No: ${exclusion(lap.exclusion_reason, lap.off_track_ms) || MISSING}`}
+                  </td>
                 </tr>
               ))}
             </tbody>

@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
 
-from f1dc.config import Paths
-from f1dc.store.lock import write_lock
-from f1dc.store.notes import Note, add_note, read_notes
+from rdc.config import Paths
+from rdc.store.lock import write_lock
+from rdc.store.notes import Note, add_note, read_notes
 from tests.contract.test_api_pages import Library
 
 
@@ -41,6 +42,7 @@ def test_the_notes_come_newest_first_with_their_names(library: Library) -> None:
     assert items[2] == {
         "session_uid": "1",
         "started_at": "2026-10-24T14:19:04Z",
+        "game": "f1_23",
         "track_id": 11,
         "track_name": "Monza",
         "session_type": 10,
@@ -50,6 +52,31 @@ def test_the_notes_come_newest_first_with_their_names(library: Library) -> None:
     }
     assert (items[1]["track_name"], items[1]["session_type_name"]) == ("Interlagos", "Time Trial")
     assert items[0]["track_name"] == "unknown track 99"
+
+
+def test_a_note_of_assetto_corsa_brings_its_names(library: Library) -> None:
+    add_note(library.paths, note(
+        "1", "2026-10-24T14:19:04Z", track_id=1_500_000_000, session_type=0,
+        track_name="Circuit - Long", session_type_name="Practice",
+    ))
+    [item] = library.get("/deleted-drives")["items"]
+    assert (item["game"], item["track_name"], item["session_type_name"]) == (
+        "assetto_corsa", "Circuit - Long", "Practice"
+    )
+
+
+def test_a_deleted_drive_keeps_the_name_of_its_circuit(library: Library) -> None:
+    """Of Assetto Corsa. The note of an F1 23 drive is the same as before."""
+    values = {"session_type": 0, "duration_s": 600.0}
+    library.drive("111", {1: 90_000}, track=1_500_000_000, type_name="Practice",
+                  session_values=values | {"game": "assetto_corsa", "track_name": "Mine"})
+    library.drive("222", {1: 90_000}, track=11, session_values=values)
+    for uid, name in (("111", "Mine"), ("222", "Circuit 11")):
+        response = library.client.delete(f"/api/sessions/{uid}?confirm={name}")
+        assert response.status_code == 200, response.text
+    ours, theirs = json.loads((library.paths.data_dir / "deleted_drives.json").read_text("utf-8"))
+    assert (ours.pop("track_name"), ours.pop("session_type_name")) == ("Mine", "Practice")
+    assert ours.keys() == theirs.keys()
 
 
 def test_a_drive_in_the_library_hides_its_note(library: Library) -> None:

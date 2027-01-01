@@ -10,11 +10,15 @@ is the check that stands between us and silently corrupt analysis.
 
 from __future__ import annotations
 
+import ctypes
+from pathlib import Path
+
 import pytest
 
-from f1dc.capture.rawlog import Record
-from f1dc.wire.f1_2023 import CODECS, OBSERVED_WIRE_SIZES, UNDECODED_PACKET_IDS
-from f1dc.wire.header import decode_header
+from rdc.capture.rawlog import Record, iter_records
+from rdc.wire import ac
+from rdc.wire.f1_2023 import CODECS, OBSERVED_WIRE_SIZES, UNDECODED_PACKET_IDS
+from rdc.wire.header import decode_header
 
 
 @pytest.mark.parametrize("codec", CODECS, ids=lambda c: c.name)
@@ -72,3 +76,51 @@ def test_undecoded_ids_are_declared_not_forgotten() -> None:
 def test_packet_format_is_2023(records: list[Record]) -> None:
     formats = {decode_header(r.payload).packet_format for r in records}
     assert formats == {2023}, f"expected only format 2023, saw {formats}"
+
+
+# --------------------------------------------------------------------------------------
+# Assetto Corsa: the sizes of the three areas in the recorded drive (spec 012)
+# --------------------------------------------------------------------------------------
+
+AC_SLICE = Path(__file__).parents[1] / "fixtures" / "ac_slice.f1raw"
+
+
+def test_ac_areas_have_the_observed_sizes() -> None:
+    sizes = {
+        area.__name__.lower(): ctypes.sizeof(area) for area in (ac.Physics, ac.Graphics, ac.Static)
+    }
+    assert sizes == ac.OBSERVED_AREA_SIZES == {"physics": 592, "graphics": 304, "static": 684}
+
+
+@pytest.mark.parametrize("area", [ac.Physics, ac.Graphics, ac.Static], ids=lambda a: a.__name__)
+def test_ac_fields_leave_no_gap_except_after_a_text(area) -> None:
+    """The structure pads by itself, so an uneven text must be the only reason for a gap."""
+    end = 0
+    for name, _type in area._fields_:
+        field = getattr(area, name)
+        aligned = end if field.size % 4 else (end + 3) // 4 * 4  # texts need only 2 bytes
+        assert field.offset == aligned, name
+        end = field.offset + field.size
+    assert ctypes.sizeof(area) == (end + 3) // 4 * 4
+
+
+@pytest.mark.parametrize("codec", ac.CODECS, ids=lambda c: c.name)
+def test_ac_fields_sum_to_declared_size(codec) -> None:
+    assert codec.computed_size() == codec.wire_size
+
+
+def test_every_ac_record_in_its_fixture_has_its_expected_size() -> None:
+    codecs = {codec.packet_id: codec for codec in ac.CODECS}
+    seen = set()
+    for record in iter_records(AC_SLICE):
+        header = decode_header(record.payload)
+        assert (header.packet_format, header.packet_version) == (1, 1)
+        codec = codecs[header.packet_id]
+        if codec is ac.FileCodec:
+            name, content = codec.decode(record.payload)
+            assert len(record.payload) == codec.wire_size + len(name) + len(content)
+        else:
+            assert len(record.payload) == codec.wire_size
+        seen.add(header.packet_id)
+    assert seen == set(codecs)
+    assert AC_SLICE.stat().st_size <= 500_000

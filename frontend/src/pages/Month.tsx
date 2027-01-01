@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ask, useAnswer, type Circuit, type DeletedDrive, type Drive } from "../api";
-import { commonScale } from "../draw/geometry";
+import { fitScale } from "../draw/geometry";
 import { Outline } from "../draw/Map";
 import {
   drivesOfMonth,
@@ -206,6 +206,7 @@ export function Month({
                     <Thumb circuit={outlines.get(first.track_id)} />
                     <span>
                       {first.track_name}
+                      <span className="m">{format.gameName(first.game)}</span>
                       <span className="m">
                         {lapsOf(here)}
                         {several ? `, ${here.length} drives` : ""}
@@ -239,7 +240,8 @@ export function Month({
         <section className="rule">
           <h2>New best laps</h2>
           <p className="m s">
-            Faster than every earlier drive at the same circuit, with the same type and car type.
+            Faster than every earlier drive at the same circuit, with the same type and{" "}
+            {better.some((d) => format.isAssettoCorsa(d.game)) ? "car" : "car type"}.
           </p>
           <DriveTable drives={better} bests={bests} onOpen={open} circuit />
         </section>
@@ -260,7 +262,7 @@ function Thumb({
     <span className="thumb">
       <Outline
         points={circuit.outline}
-        perMetre={commonScale([circuit.outline], 30, 30)}
+        perMetre={fitScale(circuit.outline, 30, 30)}
         width={34}
         height={34}
         line={2.5}
@@ -288,8 +290,9 @@ function DriveTable({
         <tr>
           {circuit ? <th>Circuit</th> : null}
           <th>{circuit ? "Date" : "Start"}</th>
+          <th>Game</th>
           <th>Type</th>
-          <th>Car type</th>
+          <th>{drives.some((d) => format.isAssettoCorsa(d.game)) ? "Car" : "Car type"}</th>
           <th className="n">Full laps</th>
           <th className="n">Best lap</th>
           <th>
@@ -302,6 +305,7 @@ function DriveTable({
           <tr key={d.session_uid}>
             {circuit ? <td>{d.track_name}</td> : null}
             <td>{circuit ? format.dayShort(d.started_at) : format.clock(d.started_at)}</td>
+            <td>{format.gameName(d.game)}</td>
             <td>{format.sessionType(d.session_type_name)}</td>
             <td>{d.car_type_name}</td>
             <td className="n">{format.number(d.num_full_laps)}</td>
