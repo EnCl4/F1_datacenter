@@ -1,6 +1,6 @@
 # Assetto Corsa, Races and Live: Requirements
 
-> Status: approved 2027-01-01
+> Status: approved 2027-01-01, with the changes of design §10 approved the same day
 > Branch: `013-assetto-corsa-live` · Interface with the wheel: `wheel-interface.md` · Design: `design.md` · Verification: `verification.md` · Tasks: `tasks.md`
 
 ## 1. Goal
@@ -102,7 +102,7 @@ The race of 2027-01-01: Mugello, 5 laps, 7 cars, one stop, 14.7 minutes. "All dr
 | R1.7 | Lap 1, and laps that touch the pit lane, SHALL NOT count, and SHALL say why |
 | R1.8 | IF a race is left before its finish, its laps SHALL be kept, and the race SHALL say that it wasn't finished |
 | R1.9 | IF a race is limited by time, or has another form that wasn't measured, it SHALL wait, as the types of session that weren't checked |
-| R1.10 | The practices that are in the library today SHALL keep their values |
+| R1.10 | The practices that are in the library today SHALL keep their values, except where a tyre change was shown that didn't happen |
 
 ### R2. The wheel (step B)
 **User story:** As the driver, I want the same wheel in both games, so that I don't have to set anything.
@@ -121,7 +121,7 @@ The race of 2027-01-01: Mugello, 5 laps, 7 cars, one stop, 14.7 minutes. "All dr
 | R2.10 | WHEN the driver changes the game, the wheel SHALL follow in ≤ 5 s, without a restart of the recorder |
 | R2.11 | IF both games run, the wheel and the page SHALL show the one in which a car is driven, and SHALL NOT mix their values |
 | R2.12 | WHEN a drive starts, the wheel SHALL be told which game it is, in ≤ 5 s, and again at least every 2 s, so that a wheel that was switched on later knows it too |
-| R2.13 | The wheel SHALL also get the values that its layout for Assetto Corsa needs and F1 23 doesn't have. Enzo chooses them from a drawing of the layout that comes with the design |
+| R2.13 | The wheel SHALL also get the values that its layout for Assetto Corsa needs and F1 23 doesn't have. The layout is drawn in the project F1 Steering Wheel, and Enzo chooses the values there. `wheel-interface.md` has the list to choose from |
 | R2.14 | A further game, such as iRacing, SHALL only need a new number for the game. IF the wheel doesn't know a number, it SHALL be able to show its pages of today |
 
 ### R3. The live page (step B)

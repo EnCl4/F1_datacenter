@@ -55,7 +55,7 @@ The number only counts while bit 0 of the flags says that a session is active.
 | 81 | i8 | `track_c` | track, °C | 0x7F |
 | 82 | u8 | `car_has` | bit 0: the car has DRS · bit 1: the car has a battery (ERS or KERS) | 0xFF |
 
-**This list is a proposal.** Enzo chooses the values from the drawing of the layout (R2.13). IF a frame is shorter than a field needs, the wheel SHALL treat that field as not available.
+**This list is what the layout can use.** The layout is drawn in the project F1 Steering Wheel. If it needs a value that isn't here, this page is changed first. A new value is always added after byte 82. IF a frame is shorter than a field needs, the wheel SHALL treat that field as not available.
 
 ## 5. What Assetto Corsa sends in the fields of today
 Fields that aren't named mean the same as in F1 23.
@@ -120,7 +120,7 @@ sequenceDiagram
 | | `pages.h`, `items.cpp` | the pages and the new values of Assetto Corsa |
 | | `dash.cpp` | the waiting screen still says "F1 DATA CENTER" |
 
-The part for `WHL-FW` is a feature of the project F1 Steering Wheel, with its own spec and approval. It isn't built from this repo.
+The layout and the part for `WHL-FW` are a feature of the project F1 Steering Wheel, with its own spec and approval. They aren't built from this repo. The full protocol is in `C:\Projects\Racing_data_center\docs\wheel-protocol.md`; read it together with this page.
 
 ## 8. All combinations
 | PC program | Wheel firmware | F1 23 | Assetto Corsa |

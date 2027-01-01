@@ -1,5 +1,20 @@
 <!--
 SYNC IMPACT REPORT
+Version change: 1.6.0 -> 1.7.0 (MINOR: materially expanded guidance; no principle removed)
+Date: 2027-01-01
+Trigger: feature 013 (Assetto Corsa, races and live): the wheel and the live page get this
+game too, and an add-on inside the game gives the other cars.
+Modified principles:
+  - I (NON-NEGOTIABLE): what the project's own add-on shows is raw data too, and the forward
+    may come before the append.
+  - II (NON-NEGOTIABLE): records of a game's shared memory are forwarded like datagrams. An
+    add-on may be installed or removed only by a separate command that the owner starts.
+  Owner approval, required for NON-NEGOTIABLE principles: given 2027-01-01, on the exact
+  text in specs/013-assetto-corsa-live/design.md section 8.
+Added / removed sections: none
+Deferred TODOs: none
+
+Previous report (1.6.0, 2026-12-31):
 Version change: 1.5.1 -> 1.6.0 (MINOR: materially expanded guidance; no principle removed)
 Date: 2026-12-31
 Trigger: feature 012 (Assetto Corsa): the first game that is read from shared memory.
@@ -118,18 +133,20 @@ Templates requiring review: .specify/templates/plan-template.md,
 
 ### I. Raw Capture Is Immutable and Authoritative (NON-NEGOTIABLE)
 
-Every UDP datagram received, and every copy taken of a game's shared memory, MUST be
-appended to a raw log before any parsing, filtering, or interpretation occurs. A copy is
-stored exactly as it was read. For a game that keeps its settings in files, the recording of
-a drive MUST also hold those files as they were when the drive started. The raw log is the
-single source of truth and MUST be treated as append-only: once written, its bytes are never
-modified. A whole recording MAY be removed, but only by an explicit owner action (pruning by
-age, or deleting a session), and never as a side effect of any other operation. Removing a
-session MAY leave a note of it: when it was driven, where, its type, its length and its
-number of full laps. A note is the only information that can't be rebuilt from raw logs, so
-nothing but the calendar of what was driven may use it. Every derived artifact — parsed
-tables, resampled laps, aggregates, charts — MUST be fully reproducible from raw logs alone.
-No feature may depend on data that was not first captured raw.
+Every UDP datagram received, and every copy taken of a game's shared memory or of the shared
+memory of this project's own add-on, MUST be appended to a raw log before any parsing,
+filtering, or interpretation occurs. The forward of principle II may come before the append,
+because it doesn't interpret anything. A copy is stored exactly as it was read. For a game
+that keeps its settings in files, the recording of a drive MUST also hold those files as they
+were when the drive started. The raw log is the single source of truth and MUST be treated as
+append-only: once written, its bytes are never modified. A whole recording MAY be removed, but
+only by an explicit owner action (pruning by age, or deleting a session), and never as a side
+effect of any other operation. Removing a session MAY leave a note of it: when it was driven,
+where, its type, its length and its number of full laps. A note is the only information that
+can't be rebuilt from raw logs, so nothing but the calendar of what was driven may use it.
+Every derived artifact — parsed tables, resampled laps, aggregates, charts — MUST be fully
+reproducible from raw logs alone. No feature may depend on data that was not first captured
+raw.
 
 Rationale: F1 23 broadcasts one-way UDP with no replay and no backfill; a session not
 captured is gone permanently. Parsers and schemas will change repeatedly, and raw logs make
@@ -140,13 +157,15 @@ contained all 13 packet types, including four the project cannot yet parse.
 
 The recorder MUST perform only socket reads, reads of a game's shared memory, reads of its
 settings files at the start of a drive, and byte appends -- plus, from the writer thread and
-never from the receive loop, one non-blocking forward of each datagram to a single loopback
-port for the live service. That forward MUST NOT wait, retry or raise into the capture path:
-if nothing is listening, or the send fails, the datagram is simply not forwarded. Parsing,
-database access, compression, aggregation, and UI updates are FORBIDDEN inside the capture
-path. Every session MUST record and report its own measured packet loss. A thread that reads
-from a game MUST NOT write to the disk. The recorder MUST NOT write to a game's memory,
-files or settings.
+never from the receive loop, one non-blocking forward of each datagram and of each record of a
+game's shared memory to a single loopback port for the live service. That forward MUST NOT
+wait, retry or raise into the capture path: if nothing is listening, or the send fails, the
+datagram is simply not forwarded. Parsing, database access, compression, aggregation, and UI
+updates are FORBIDDEN inside the capture path. Every session MUST record and report its own
+measured packet loss. A thread that reads from a game MUST NOT write to the disk. The recorder
+MUST NOT write to a game's memory, files or settings. An add-on for a game MAY be installed or
+removed only by a separate command that the owner starts. It MUST touch only the add-on's own
+folder. The add-on MUST only read from the game, and MUST NOT send anything outside this PC.
 
 Rationale: measured baseline on 2026-09-04 was 82 lost frames (0.205%) at ~108 Hz,
 including one 79-frame gap attributed to a filesystem stall. Any work added to the socket
@@ -281,4 +300,4 @@ Compliance is verified during `/speckit-analyze` before `/speckit-implement`. An
 task that violates a principle MUST either be revised or accompanied by a documented,
 approved exception recorded in the relevant plan file.
 
-**Version**: 1.6.0 | **Ratified**: 2026-09-04 | **Last Amended**: 2026-12-31
+**Version**: 1.7.0 | **Ratified**: 2026-09-04 | **Last Amended**: 2027-01-01
