@@ -68,6 +68,7 @@ Everything below isn't built yet:
 | 18 | Safer check before an original recording is removed | data | spec 007 |
 | 19 | **Bug:** closing the window can lose the last seconds of a recording | capture | spec 009; owner, 2026-12-28 and 2026-12-30: later |
 | 20 | What a stop costs behind a safety car | live | spec 010 |
+| 21 | New style: logo, colors, and a review of every page | app | owner, 2027-01-01 |
 
 ---
 
@@ -172,3 +173,12 @@ Everything below isn't built yet:
 - **What**: the live page says "not known" for the place and the time lost while a safety car is out. A stop is much cheaper then, which is when a forecast would help most.
 - **Why deferred**: no recording has a real safety car, so nothing could be measured (spec 010, R4.10).
 - **How it integrates**: `stopLoss` and `rejoin` in `frontend/src/live/forecast.ts` return null while `safetyCarOut` is true. `Board` (`live/board.py`) leaves such stops out of the time lost.
+
+## 21. New style
+
+- **What**: a new logo and new colors for the whole app, from the documents and the palette that the owner brings, adapted so that every text stays readable in light and dark mode. Every page is reviewed. One agent builds it and another one reviews it, and the owner sees example pictures of the pages before the code.
+- **Given by the owner, 2027-01-01**: two logos (for dark and for light backgrounds, kept outside the repo for now), the colors `#E11D2E`, `#F4F5F7` and `#121518`, and the fonts Chakra Petch and Inter. Changes are allowed, but the owner reviews them.
+- **Measured**: `#E11D2E` is too dark for small text on the dark background (3.85:1, the limit is 4.5:1), so small red text needs a lighter red there and a darker one on light. The logos use another red, `#FA1C29`, and hold hidden data about where they come from, which has to be removed before they are in the repo. The fonts aren't on the PC, so they have to come with the app.
+- **Example pictures liked by the owner, 2027-01-01**, for the pages and the live page of 013. Colors, dark / light: background `#121518` / `#F4F5F7`, boxes `#1B2025` / `#FFFFFF`, text `#F4F5F7` / `#121518`, quiet text `#9AA4AE` / `#4F5A65`, you `#FF4D5B` / `#D01528`, time gained `#62B5F5` / `#0B62A8`, time lost `#FFB020` / `#8F5400`, a line of `#E11D2E` above the header. Still to solve: the amber looks brown in light mode, the labels of the charts keep the old font, and numbers that change quickly need Inter, because the digits of Chakra Petch have different widths.
+- **Why deferred**: only one feature is built at a time.
+- **How it integrates**: all colors of the pages are the variables at the top of `frontend/src/theme.css`, and the logo is `frontend/src/parts/Logo.tsx`. The recorder window has its own list of colors in `src/rdc/launcher/question.py`. Pages built before it change with the variables.
